@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="ElectricalWire.cs" />
+    <Compile Remove="StructuralWire.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\CAD_Library\CAD_Library\CAD_Library.csproj" />
+    <ProjectReference Include="..\..\..\MathematicsLibrary\MathematicsLibrary\MathematicsLibrary.csproj" />
+    <ProjectReference Include="..\..\..\SystemsEngineeringLibrary\SystemsEngineeringLibrary\SystemsEngineeringLibrary.csproj" />
+  </ItemGroup>
+</Project>

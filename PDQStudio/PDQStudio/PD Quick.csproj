@@ -28,5 +28,6 @@
     <ProjectReference Include="..\..\UModelLibrary\UModelLibrary\UModelLibrary\UModelLibrary.csproj" />
     <ProjectReference Include="..\..\SystemsEngineeringLibrary\SystemsEngineeringLibrary\SystemsEngineeringLibrary.csproj" />
     <ProjectReference Include="..\..\MathematicsLibrary\MathematicsLibrary\MathematicsLibrary.csproj" />
+    <ProjectReference Include="..\..\SysML_Library\SysML_Library\SysML_Library\SysML_Library.csproj" />
   </ItemGroup>
 </Project>
