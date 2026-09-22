@@ -26,7 +26,7 @@
 //   THE COMMAND SET. FusionStageService asks for "massProperties"; something has to turn that
 //   into Python. Scripts DWM already owns go through as they are; anything expressible in the
 //   IR goes through the generator, which is what makes sketches, extrudes and revolves
-//   reachable from DWMStudio at all.
+//   reachable from PDQStudio at all.
 //
 // WHAT IT DELIBERATELY DOES NOT DO is judge the answer. Refusing a zero mass, spotting an
 // aggregate root, naming the wrong document -- all of that is FusionStageService's, and it
@@ -244,7 +244,7 @@ namespace DWM.Shared.Tooling.Cad
                 return _factory.CreateScript(ops, new ScriptMetadata
                 {
                     Name = "DWM_Operations",
-                    Description = $"{ops.Operations.Count} operation(s) from DWMStudio"
+                    Description = $"{ops.Operations.Count} operation(s) from PDQStudio"
                 });
             }
 
@@ -266,7 +266,7 @@ namespace DWM.Shared.Tooling.Cad
                 {
                     Format = export.Format,
                     OutputPath = export.OutputPath,
-                    Comment = "Export requested by DWMStudio"
+                    Comment = "Export requested by PDQStudio"
                 });
 
                 return _factory.CreateScript(ops, new ScriptMetadata

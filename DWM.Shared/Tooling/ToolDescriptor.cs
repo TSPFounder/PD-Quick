@@ -1,5 +1,5 @@
 // ToolDescriptor.cs / ToolAvailability.cs / ToolStatus.cs
-// What DWMStudio knows about one external tool. DATA, not code -- adding FEMAP should be a
+// What PDQStudio knows about one external tool. DATA, not code -- adding FEMAP should be a
 // row in a registry, not an enum member plus a boolean plus a ViewModel property plus a
 // XAML slot.
 

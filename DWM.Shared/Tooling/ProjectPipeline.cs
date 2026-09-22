@@ -1,5 +1,5 @@
 // ProjectPipeline.cs / PipelineStageDefinition.cs
-// A project's stages as an ORDERED LIST OF DATA, replacing DWMStudio's
+// A project's stages as an ORDERED LIST OF DATA, replacing PDQStudio's
 // `enum PipelineStage { SysML, Cad, Matlab, CoSim, Runtime }`.
 //
 // WHY THE ENUM HAS TO GO
@@ -67,7 +67,7 @@ namespace DWM.Shared.Tooling
         }
 
         /// <summary>
-        /// The five stages DWMStudio has always had, expressed as data. Exists so switching to
+        /// The five stages PDQStudio has always had, expressed as data. Exists so switching to
         /// this model changes nothing visible on day one -- a migration nobody notices is the
         /// only kind worth attempting on a UI that cannot be built on the test agent.
         /// </summary>

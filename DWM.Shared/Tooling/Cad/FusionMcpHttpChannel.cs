@@ -12,7 +12,7 @@
 //
 // Confirmed by netstat on 2026-08-05: 127.0.0.1:65517 LISTENING. The server is ALREADY
 // RUNNING and reachable over HTTP, which is better than the assumption in every way --
-// DWMStudio launches nothing, owns no child process, and cannot leave one orphaned.
+// PDQStudio launches nothing, owns no child process, and cannot leave one orphaned.
 //
 // TWO THINGS ABOUT STREAMABLE HTTP THAT WILL BITE IF SKIPPED
 //
@@ -152,7 +152,7 @@ namespace DWM.Shared.Tooling.Cad
         /// notifications before the real reply, and the reply is what was asked for.
         ///
         /// PUBLIC SO IT CAN BE TESTED. DWM.Shared declares no InternalsVisibleTo, so an
-        /// internal member is invisible to DWMStudio.Tests -- and the failure arrives as
+        /// internal member is invisible to PDQStudio.Tests -- and the failure arrives as
         /// CS0117 "does not contain a definition for ParseMessage", which reads like the
         /// method is missing rather than merely out of reach. This is the second member on
         /// this tool to be written internal and then have to be opened up; the first was

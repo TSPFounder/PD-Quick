@@ -1,5 +1,5 @@
 // FusionScripts.cs
-// Python that DWMStudio sends to the add-in's /scripts/execute route.
+// Python that PDQStudio sends to the add-in's /scripts/execute route.
 //
 // WHY GENERATED SCRIPTS RATHER THAN ENDPOINTS
 //

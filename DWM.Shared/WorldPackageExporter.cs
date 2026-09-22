@@ -196,7 +196,7 @@ namespace DWM.Shared
                 CreateEconomySchema(conn);
                 SeedEconomySnapshot(conn, worldId, economyDbPath);
             } // conn disposed here -- releases the write handle before this method returns
-              // (Task 4b: DWMStudio must not hold the .db handle after export completes).
+              // (Task 4b: PDQStudio must not hold the .db handle after export completes).
         }
 
         // ------------------------------------------------------------------

@@ -1,5 +1,5 @@
 // ToolRegistry.cs
-// The tools DWMStudio knows about, as data. Adding one is a row here, not a schema change.
+// The tools PDQStudio knows about, as data. Adding one is a row here, not a schema change.
 //
 // WHAT IS VERIFIED HERE AND WHAT IS NOT, as of 2026-08-03:
 //

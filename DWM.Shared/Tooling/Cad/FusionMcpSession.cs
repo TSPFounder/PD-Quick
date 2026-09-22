@@ -5,7 +5,7 @@
 //
 // Autodesk ships a Fusion connector for Claude Desktop, which is an MCP server talking to
 // Fusion on the same machine. A DWM user who already has it working should not have to
-// install an add-in as well; a user who does not have it, or who wants DWMStudio running
+// install an add-in as well; a user who does not have it, or who wants PDQStudio running
 // unattended with no Claude in the loop, needs the bridge. Neither is a subset of the other:
 //
 //   BRIDGE   Our code, our command set, runs headless, needs the add-in installed.
@@ -72,7 +72,7 @@ namespace DWM.Shared.Tooling.Cad
         /// Commands panel prints "MCP - http://127.0.0.1:65517/mcp", and netstat confirmed
         /// 127.0.0.1:65517 LISTENING on 2026-08-05.
         ///
-        /// Preferred over ServerCommand because the server is ALREADY RUNNING -- DWMStudio
+        /// Preferred over ServerCommand because the server is ALREADY RUNNING -- PDQStudio
         /// launches nothing, owns no child process, and cannot orphan one.
         /// </summary>
         public Uri? ServerUrl { get; init; } = new("http://127.0.0.1:65517/mcp");
@@ -101,7 +101,7 @@ namespace DWM.Shared.Tooling.Cad
             };
 
         public string ProtocolVersion { get; init; } = "2024-11-05";
-        public string ClientName { get; init; } = "DWMStudio";
+        public string ClientName { get; init; } = "PDQStudio";
         public string ClientVersion { get; init; } = "1.0.0";
     }
 
@@ -209,7 +209,7 @@ namespace DWM.Shared.Tooling.Cad
                     Ok = false,
                     Error = $"The Fusion MCP server did not answer '{toolName}': {ex.Message}\n\n" +
                             "If this server is only launchable by Claude Desktop, use the " +
-                            "DwmBridge add-in instead -- DWMStudio needs a transport it can " +
+                            "DwmBridge add-in instead -- PDQStudio needs a transport it can " +
                             "start itself."
                 };
             }
@@ -278,7 +278,7 @@ namespace DWM.Shared.Tooling.Cad
         /// Build the session a project has asked for.
         ///
         /// PER PROJECT, NOT PER INSTALL. One user may have Autodesk's connector working and
-        /// another may not, and the same DWMStudio has to serve both. The choice belongs
+        /// another may not, and the same PDQStudio has to serve both. The choice belongs
         /// beside the other per-project tool settings -- the same argument that put a MATLAB
         /// ProgID in WorldProjectRecord.ToolVersions rather than in a constant.
         /// </summary>

@@ -97,7 +97,7 @@ namespace DWM.Shared.Tooling
             Render = name =>
 $@"$ ============================================================
 $ {name} -- normal modes (SOL 103)
-$ Created by DWMStudio from its built-in template.
+$ Created by PDQStudio from its built-in template.
 $
 $ A 5-element cantilever beam, fixed at GRID 1, steel, SI units
 $ (metres, Pascals, kg/m^3).

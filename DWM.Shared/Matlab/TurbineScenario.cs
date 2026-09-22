@@ -3,7 +3,7 @@
 //
 // WHY AN ENUM WHEN MATLAB ONLY WANTS A STRING: the scenario name is interpolated into a
 // MATLAB command, so a typo is not a compile error on either side -- MATLAB would report
-// an unknown scenario at run time, after DWMStudio had already opened a COM session and
+// an unknown scenario at run time, after PDQStudio had already opened a COM session and
 // added a path. Making it a type moves that failure to the C# call site.
 
 using System;

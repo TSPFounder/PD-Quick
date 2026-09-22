@@ -12,12 +12,12 @@
 //    not transport. Behind this interface all of it is testable with a fake.
 //
 // 2. THE TRANSPORT IS EXPECTED TO CHANGE. MatlabComSession is deliberately dependency-free
-//    late binding, so DWMStudio gains this stage without taking a reference on anything.
+//    late binding, so PDQStudio gains this stage without taking a reference on anything.
 //    TSPFounder/MatlabLibrary is the richer .NET interface and is the likely long-term
 //    transport; when it is swapped in, it implements this interface and MatlabStageService
 //    does not change.
 //
-// DIRECTION OF THE ARROW. DWMStudio drives MATLAB, never the reverse. MATLAB can load .NET
+// DIRECTION OF THE ARROW. PDQStudio drives MATLAB, never the reverse. MATLAB can load .NET
 // assemblies via NET.addAssembly, so "wtGui calls WriteTurbine directly" looks tempting --
 // but the MVP turbine model runs under R2011a (SCOPE.md 2026-08-02), whose .NET bridge
 // targets .NET Framework 4.0, and DWM.Shared targets net10.0. R2011a cannot load it. This

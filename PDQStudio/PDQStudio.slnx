@@ -1,0 +1,7 @@
+<Solution>
+  <Project Path="../DWM.Shared/DWM.Shared.csproj" />
+  <Project Path="PDQStudio/PD Quick.csproj" />
+  <Project Path="PDQStudio.EconomyCli/PDQStudio.EconomyCli.csproj" />
+  <Project Path="PDQStudio.WorldPackageCli/PDQStudio.WorldPackageCli.csproj" />
+  <Project Path="PDQStudio.Tests/PDQStudio.Tests.csproj" />
+</Solution>

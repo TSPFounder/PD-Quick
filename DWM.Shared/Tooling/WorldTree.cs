@@ -3,7 +3,7 @@
 // their tools produced, and this session's runs.
 //
 // THERE IS NO DATABASE BEHIND THIS, and the tree is built the way it is because of that.
-// A world's identity lives in %APPDATA%\DWMStudio\worlds.json; its artifacts are ordinary
+// A world's identity lives in %APPDATA%\PDQStudio\worlds.json; its artifacts are ordinary
 // files scattered wherever the engineering work happens; its run history is in memory and
 // dies with the window. The only SQLite in the project is the EXPORTED package -- an output,
 // not a store. So this is a live view over config plus the filesystem, recomputed on demand,

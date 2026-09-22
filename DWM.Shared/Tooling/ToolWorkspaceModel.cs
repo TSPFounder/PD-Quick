@@ -27,7 +27,7 @@ namespace DWM.Shared.Tooling
         Create,
 
         /// <summary>
-        /// Launch the native application on the artifact. DWMStudio does not edit these
+        /// Launch the native application on the artifact. PDQStudio does not edit these
         /// formats and should not try to -- editing belongs to whatever owns the format.
         /// </summary>
         Edit,

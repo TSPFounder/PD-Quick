@@ -66,7 +66,7 @@ namespace DWM.Shared.Matlab
 
         /// <summary>
         /// Slack allowed when deciding whether a CSV predates this run. Covers filesystem
-        /// timestamp granularity, NOT clock skew -- MATLAB and DWMStudio are the same machine.
+        /// timestamp granularity, NOT clock skew -- MATLAB and PDQStudio are the same machine.
         /// Keep it small: every second of slack is a second of staleness that can pass.
         /// </summary>
         public TimeSpan StaleFileTolerance { get; init; } = TimeSpan.FromSeconds(2);
