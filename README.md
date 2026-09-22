@@ -15,3 +15,13 @@ The main window and executable are named PD Quick. Saved world-library data uses
 The original DWMStudio, DWM, and DWM_Dev projects were not modified. This copy retains existing functionality; the proposed multi-agent orchestration has not been implemented.
 
 The solution builds with inherited compiler/analyzer warnings and NU1903 for SQLitePCLRaw.lib.e_sqlite3 2.1.11. Runtime interaction with external applications has not been verified for this copy.
+
+## MATLAB R2011a and R2025b
+
+Open a project's MATLAB / Simulink workspace. Choose **R2011a** or **R2025b**, adjust the executable path if needed, and click **Save MATLAB choice**. **Check connection / toolboxes** verifies the selected COM server and reports installed Simulink/Simscape products and license-test results. A license test is not a guarantee that a seat can be checked out.
+
+Existing projects default to R2011a. Choices are stored per world ID under `%APPDATA%\PD Quick\Matlab`; no license credentials are stored. Run, MATLAB file editing, and the application turbine-stage runner use the selected release. Standalone CLI commands retain their existing behavior.
+
+R2025b was verified with a temporary Constant -> Integrator Simulink model (input 2, final time 1, expected output 2). MATLAB, Simulink, and Simscape availability were detected; this does not validate all older turbine models or a Simscape model. Use a copy before saving legacy models from R2025b. The executable path controls desktop launching; automation uses that release's Windows COM registration and rejects a mismatched release.
+
+The connection check can take a cold MATLAB startup to complete. An existing MATLAB session remains open; a temporary automation session created for the check is closed afterward.

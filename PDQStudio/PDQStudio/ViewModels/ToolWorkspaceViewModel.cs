@@ -32,7 +32,7 @@ namespace PDQStudio.ViewModels
         public string RunLabel => Model.RunLabel;
         public string Subtitle => Model.Subtitle;
         public string AccentColor => Model.AccentColor;
-        public string? KnownLimitation => Model.KnownLimitation;
+        public string? KnownLimitation => IsMatlab ? "R2011a remains the default. Choose and save a release for this project. Test model compatibility before saving older models in R2025b." : Model.KnownLimitation;
         public bool HasLimitation => !string.IsNullOrWhiteSpace(Model.KnownLimitation);
 
         public string ArtifactLabel => Model.ArtifactPath ?? "No artifact configured for this stage";
@@ -88,11 +88,71 @@ namespace PDQStudio.ViewModels
             EditCommand.NotifyCanExecuteChanged();
         }
 
+        public bool IsMatlab => Model.ToolId == ToolRegistry.Matlab;
+        public IReadOnlyList<string> MatlabReleases => MatlabInstallation.Releases;
+        private readonly MatlabSelectionStore _matlabStore = new();
+        private readonly string _matlabProjectId;
+        [ObservableProperty] private string _matlabRelease = "R2011a";
+        [ObservableProperty] private string _matlabExecutablePath = MatlabInstallation.ForRelease("R2011a").ExecutablePath;
+        [ObservableProperty] private bool _isCheckingMatlab;
+        public bool MatlabControlsEnabled => !IsBusy && !IsCheckingMatlab;
+        partial void OnIsBusyChanged(bool value) => OnPropertyChanged(nameof(MatlabControlsEnabled));
+        partial void OnIsCheckingMatlabChanged(bool value)
+        {
+            OnPropertyChanged(nameof(MatlabControlsEnabled));
+            RunCommand.NotifyCanExecuteChanged();
+        }
+        partial void OnMatlabReleaseChanged(string value) => MatlabExecutablePath = MatlabInstallation.ForRelease(value).ExecutablePath;
+        private MatlabInstallation SaveMatlabSelection()
+        {
+            var selected = new MatlabInstallation(MatlabRelease, MatlabExecutablePath.Trim());
+            _matlabStore.Save(_matlabProjectId, selected);
+            return selected;
+        }
+        [RelayCommand]
+        private void SaveMatlabSettings()
+        {
+            try { SaveMatlabSelection(); StatusMessage = $"Saved MATLAB {MatlabRelease} for this project."; }
+            catch (Exception ex) { StatusMessage = ex.Message; }
+        }
+        [RelayCommand]
+        private async Task CheckMatlabAsync()
+        {
+            IsCheckingMatlab = true;
+            StatusMessage = $"Connecting to MATLAB {MatlabRelease}...";
+            try
+            {
+                var selected = SaveMatlabSelection();
+                StatusMessage = await Task.Run(() =>
+                {
+                    using var session = new MatlabComSession(allowLaunch: true, progId: selected.ProgId);
+                    selected.VerifySession(session);
+                    session.Execute("pdq_toolbox_check = ''; pdq_toolbox_check = sprintf('Simulink installed=%d, license test=%d; Simscape installed=%d, license test=%d', ~isempty(ver('simulink')), license('test','SIMULINK'), ~isempty(ver('simscape')), license('test','Simscape'));");
+                    var report = session.GetCharArray("pdq_toolbox_check");
+                    if (string.IsNullOrWhiteSpace(report)) throw new MatlabStageException("MATLAB did not return a toolbox report.");
+                    return $"Connected to {selected.Release}. " + report
+                        + " (1=yes, 0=no). License tests do not guarantee checkout availability.";
+                });
+            }
+            catch (Exception ex) { StatusMessage = "MATLAB check failed: " + ex.Message; }
+            finally { IsCheckingMatlab = false; }
+        }
         private readonly ToolRegistry _registry = new();
 
-        public ToolWorkspaceViewModel(ToolWorkspaceModel model)
+        public ToolWorkspaceViewModel(ToolWorkspaceModel model, string? projectId = null)
         {
             Model = model ?? throw new ArgumentNullException(nameof(model));
+            _matlabProjectId = projectId ?? model.ProjectRoot;
+            if (IsMatlab)
+            {
+                try
+                {
+                    var selected = _matlabStore.Load(_matlabProjectId);
+                    _matlabRelease = selected.Release;
+                    _matlabExecutablePath = selected.ExecutablePath;
+                }
+                catch (Exception ex) { StatusMessage = "Could not load MATLAB settings: " + ex.Message; }
+            }
             foreach (var run in model.Runs) Runs.Add(run);
             RefreshTree();
         }
@@ -142,7 +202,7 @@ namespace PDQStudio.ViewModels
                  && Model.Availability != ToolAvailability.NotFound
                  && ArtifactOnDisk));
 
-        private bool CanRun() => Model.CanRun && !IsBusy;
+        private bool CanRun() => Model.CanRun && !IsBusy && !IsCheckingMatlab;
 
         [RelayCommand(CanExecute = nameof(CanCreate))]
         private void Create()
@@ -230,7 +290,15 @@ namespace PDQStudio.ViewModels
 
             try
             {
-                Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
+                if (IsMatlab)
+                {
+                    var selected = SaveMatlabSelection();
+                    var start = new ProcessStartInfo(selected.ExecutablePath) { UseShellExecute = false };
+                    start.ArgumentList.Add("-r");
+                    start.ArgumentList.Add($"assert(strcmp(version('-release'),'{selected.Release[1..]}'),'Wrong MATLAB release'); open({MatlabStageService.MatlabLiteral(target)});");
+                    Process.Start(start);
+                }
+                else Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
                 StatusMessage = $"Opened {Path.GetFileName(target)} in its associated application.";
             }
             catch (Exception ex)
@@ -403,7 +471,8 @@ namespace PDQStudio.ViewModels
 
             try
             {
-                var attached = await Task.Run(() => TryOpenInRunningMatlab(codeDirectory));
+                var selected = SaveMatlabSelection();
+                var attached = await Task.Run(() => TryOpenInRunningMatlab(codeDirectory, selected));
 
                 if (attached)
                 {
@@ -413,9 +482,9 @@ namespace PDQStudio.ViewModels
                 }
                 else
                 {
-                    LaunchMatlabWithGui(codeDirectory);
+                    LaunchMatlabWithGui(codeDirectory, selected);
                     StatusMessage =
-                        "Starting MATLAB with wtGui. A cold R2011a start takes a little while, and " +
+                        $"Starting MATLAB {MatlabRelease} with wtGui. Startup can take a little while, and " +
                         "this session is yours -- closing PDQStudio will not close it.";
                 }
             }
@@ -438,14 +507,14 @@ namespace PDQStudio.ViewModels
         /// Run wtGui in an ALREADY-RUNNING MATLAB. Returns false when there is none, which is
         /// not a failure -- it is the signal to launch one instead.
         /// </summary>
-        private static bool TryOpenInRunningMatlab(string codeDirectory)
+        private static bool TryOpenInRunningMatlab(string codeDirectory, MatlabInstallation selected)
         {
             MatlabComSession session;
             try
             {
                 // allowLaunch: false is the whole point. Letting this launch would recreate
                 // the bug: a COM-launched MATLAB dies with our reference.
-                session = new MatlabComSession(allowLaunch: false, progId: MatlabProgId);
+                session = new MatlabComSession(allowLaunch: false, progId: selected.ProgId);
             }
             catch (MatlabStageException)
             {
@@ -454,7 +523,8 @@ namespace PDQStudio.ViewModels
 
             using (session)
             {
-                session.Detach();   // belt and braces; we did not launch it, so it is not ours
+                session.Detach();   // The existing session belongs to the user.
+                selected.VerifySession(session);
 
                 session.Execute(MatlabStageService.BuildGuardedCommand(
                     $"addpath({MatlabStageService.MatlabLiteral(codeDirectory)});"));
@@ -483,35 +553,24 @@ namespace PDQStudio.ViewModels
         /// Start matlab.exe with -r, so the session is an ordinary user process rather than an
         /// automation server we own.
         /// </summary>
-        private void LaunchMatlabWithGui(string codeDirectory)
+        private void LaunchMatlabWithGui(string codeDirectory, MatlabInstallation selected)
         {
-            var descriptor = new ToolRegistry().Require(ToolRegistry.Matlab);
-            var executable = ProcessRunner.ResolveExecutable(descriptor);
-
-            if (executable is null)
-                throw new MatlabStageException(
-                    "No MATLAB is running, and matlab.exe was not found to start one. Looked for:\n  " +
-                    string.Join("\n  ", descriptor.ExecutableCandidates) +
-                    "\n\nOpen MATLAB yourself and press this again -- it will attach to it.");
-
-            // Single-quoted MATLAB strings need no backslash escaping, which is what makes a
-            // Windows path safe to drop straight in; a quote inside one is doubled.
-            var command = $"addpath({MatlabStageService.MatlabLiteral(codeDirectory)}); wtGui";
-
-            Process.Start(new ProcessStartInfo
+            selected.Validate();
+            var command = $"assert(strcmp(version('-release'),'{selected.Release[1..]}'),'Wrong MATLAB release'); addpath({MatlabStageService.MatlabLiteral(codeDirectory)}); wtGui";
+            var start = new ProcessStartInfo(selected.ExecutablePath)
             {
-                FileName = executable,
-                Arguments = $"-r \"{command}\"",
                 WorkingDirectory = codeDirectory,
-                UseShellExecute = true
-            });
+                UseShellExecute = false
+            };
+            start.ArgumentList.Add("-r");
+            start.ArgumentList.Add(command);
+            Process.Start(start);
         }
-
         /// <summary>
         /// R2011a. Verified present on this machine 2026-08-03 via
         /// `reg query HKCR /f "matlab.application" /k`, alongside 25.2.
         /// </summary>
-        private const string MatlabProgId = "Matlab.Application.7.12";
+        private string MatlabProgId => MatlabInstallation.ForRelease(MatlabRelease).ProgId;
 
         /// <summary>
         /// Where the packaged game might be, nearest first.

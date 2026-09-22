@@ -1,0 +1,18 @@
+fprintf('PDQ_RELEASE=%s\n',version('-release'));
+assert(strcmp(version('-release'),'2025b'));
+fprintf('SIMULINK_INSTALLED=%d LICENSE_TEST=%d\n',~isempty(ver('simulink')),license('test','SIMULINK'));
+fprintf('SIMSCAPE_INSTALLED=%d LICENSE_TEST=%d\n',~isempty(ver('simscape')),license('test','Simscape'));
+[~,n]=fileparts(tempname); m=['pdq_' n];
+new_system(m);
+c=onCleanup(@() close_system(m,0));
+add_block('simulink/Sources/Constant',[m '/Input'],'Value','2');
+add_block('simulink/Continuous/Integrator',[m '/Integral']);
+add_block('simulink/Sinks/Out1',[m '/Output']);
+add_line(m,'Input/1','Integral/1');
+add_line(m,'Integral/1','Output/1');
+set_param(m,'StopTime','1','SaveOutput','on','OutputSaveName','yout','SaveFormat','Array');
+r=sim(m,'ReturnWorkspaceOutputs','on');
+y=r.get('yout');
+assert(abs(y(end)-2)<1e-6);
+fprintf('PDQ_SIMULATION_PASS final=%g\n',y(end));
+clear c;

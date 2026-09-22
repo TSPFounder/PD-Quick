@@ -27,7 +27,7 @@ namespace PDQStudio.Services
 {
     public sealed class TurbineStageRunner
     {
-        private readonly Func<IMatlabSession> _sessionFactory;
+        private readonly Func<IMatlabSession>? _sessionFactory;
 
         /// <summary>
         /// Defaults to COM, attaching to a MATLAB the user already has open when there is one.
@@ -38,7 +38,7 @@ namespace PDQStudio.Services
         /// </param>
         public TurbineStageRunner(Func<IMatlabSession>? sessionFactory = null)
         {
-            _sessionFactory = sessionFactory ?? (() => new MatlabComSession(allowLaunch: true));
+            _sessionFactory = sessionFactory;
         }
 
         /// <summary>
@@ -59,7 +59,13 @@ namespace PDQStudio.Services
             if (project is null) throw new ArgumentNullException(nameof(project));
             if (request is null) throw new ArgumentNullException(nameof(request));
 
-            var service = new MatlabStageService(_sessionFactory);
+            var selected = new MatlabSelectionStore().Load(project.WorldId.ToString());
+            var service = new MatlabStageService(_sessionFactory ?? (() =>
+            {
+                var session = new MatlabComSession(allowLaunch: true, progId: selected.ProgId);
+                try { selected.VerifySession(session); return session; }
+                catch { session.Dispose(); throw; }
+            }));
             var result = await service.RunAndExportAsync(request, cancellationToken)
                                       .ConfigureAwait(false);
 

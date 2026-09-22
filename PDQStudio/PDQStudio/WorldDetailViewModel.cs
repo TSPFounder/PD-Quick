@@ -154,7 +154,7 @@ namespace PDQStudio.ViewModels
         {
             if (tile is null) return;
 
-            var window = new ToolWorkspaceWindow(new ToolWorkspaceViewModel(tile))
+            var window = new ToolWorkspaceWindow(new ToolWorkspaceViewModel(tile, World.WorldId.ToString()))
             {
                 Owner = Application.Current?.MainWindow
             };

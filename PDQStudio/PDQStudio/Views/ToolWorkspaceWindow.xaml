@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="{Binding Title}"
         Icon="../Resources/PDQStudio.ico"
-        Width="820" Height="640"
+        Width="900" Height="820"
         WindowStartupLocation="CenterOwner"
         Background="{StaticResource DwmShellBrush}">
 
@@ -48,6 +48,19 @@
 
         <!-- Artifact + the three verbs -->
         <StackPanel Grid.Row="2" Margin="0 16 0 0">
+            <StackPanel Margin="0 0 0 12" IsEnabled="{Binding MatlabControlsEnabled}"
+                        Visibility="{Binding IsMatlab, Converter={StaticResource BooleanToVisibilityConverter}}">
+                <TextBlock Text="MATLAB release for this project" Style="{StaticResource MutedLabelStyle}" />
+                <ComboBox ItemsSource="{Binding MatlabReleases}" SelectedItem="{Binding MatlabRelease}"
+                          Width="180" HorizontalAlignment="Left" Margin="0 4 0 8" />
+                <TextBox Text="{Binding MatlabExecutablePath, UpdateSourceTrigger=PropertyChanged}" />
+                <StackPanel Orientation="Horizontal" Margin="0 8 0 0">
+                    <Button Content="Save MATLAB choice" Command="{Binding SaveMatlabSettingsCommand}"
+                            Style="{StaticResource GhostButtonStyle}" Margin="0 0 8 0" />
+                    <Button Content="Check connection / toolboxes" Command="{Binding CheckMatlabCommand}"
+                            Style="{StaticResource GhostButtonStyle}" />
+                </StackPanel>
+            </StackPanel>
             <TextBlock Text="Artifact" Style="{StaticResource MutedLabelStyle}" />
             <TextBlock Text="{Binding ArtifactLabel}"
                        Foreground="#C8D0DC" TextTrimming="CharacterEllipsis"
