@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+  </PropertyGroup>
+  <!-- Exclude legacy root-level files that use Microsoft.Office.Interop.Word,
+       ApplicationLibrary, CAD_Library and MathematicsLibrary — none of which
+       exist in the DWM dotnet build. The DWM pipeline only needs the OOSEM\
+       subfolder (DWM_Project, Actor, UseCase, DWM_SE_Requirement, Architecture,
+       OOSEMBuilder). The wildcard without ** removes root-level files only;
+       OOSEM\*.cs are still included automatically by the SDK glob. -->
+  <ItemGroup>
+    <Compile Remove="*.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <Reference Include="ApplicationLibrary">
+      <HintPath>..\..\CAD_Library\CAD_Library\lib\ApplicationLibrary.dll</HintPath>
+    </Reference>
+    <ProjectReference Include="..\..\CAD_Library\CAD_Library\CAD_Library.csproj" />
+    <ProjectReference Include="..\..\MathematicsLibrary\MathematicsLibrary\MathematicsLibrary.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,12 @@
+[Bb]in/
+[Oo]bj/
+.vs/
+*.user
+*.suo
+*.log
+TestResults/
+.env
+.env.*
+*.pfx
+*.p12
+~$*

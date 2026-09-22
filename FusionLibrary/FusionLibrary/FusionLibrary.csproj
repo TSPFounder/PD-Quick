@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>FusionLibrary</AssemblyName>
+    <RootNamespace>Fusion</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
+    <PackageReference Include="Microsoft.Extensions.Http" Version="10.0.0" />
+  </ItemGroup>
+
+  <!--
+    A PROJECT REFERENCE IS SAFE HERE, unlike inside CAD_Library. Nothing references
+    FusionLibrary back, so there is no cycle to break and no reason to bind a DLL.
+
+    It used to be a HintPath into ..\..\CAD_Library\CAD_Library\bin\Debug\net10.0. That
+    binds whatever DLL is sitting there rather than the one the current build produced, so
+    a consumer building both projects had two assemblies claiming the identity CAD_Library
+    and the stale one could win. The symptom pointed everywhere except here: types added to
+    CAD_Library minutes earlier reported as not found, and a type in an entirely current
+    assembly (DWM.Shared's FusionExportRequest, whose Format is a CAD_Library enum) failing
+    with it.
+
+    ApplicationLibrary, CommonObjectsLibrary and MathematicsLibrary were referenced here
+    too and are removed. Nothing in this project's source names them; they only required
+    three more repositories to be present and built.
+  -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\CAD_Library\CAD_Library\CAD_Library.csproj" />
+  </ItemGroup>
+
+</Project>

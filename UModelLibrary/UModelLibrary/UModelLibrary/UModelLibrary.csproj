@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="AppFile.cs" />
+    <Compile Remove="ApplicationClass.cs" />
+    <Compile Remove="Class1.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <!--
+      Pre-generated interop DLL produced via:
+        tlbimp.exe "<UModel2026 install dir>\UModelLib.tlb"
+                   /out:"<this directory>\Interop.UModelLib.dll"
+                   /namespace:UModelLib /nologo
+    -->
+    <ProjectReference Include="..\..\..\CAD_Library\CAD_Library\CAD_Library.csproj" />
+    <Reference Include="Interop.UModelLib">
+      <HintPath>$(MSBuildThisFileDirectory)Interop.UModelLib.dll</HintPath>
+      <EmbedInteropTypes>true</EmbedInteropTypes>
+    </Reference>
+  </ItemGroup>
+</Project>

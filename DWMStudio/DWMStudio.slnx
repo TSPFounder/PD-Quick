@@ -1,0 +1,8 @@
+<Solution>
+  <Project Path="../DWM.Shared/DWM.Shared.csproj" />
+  <Project Path="DWMStudio/PD Quick.csproj" />
+  <Project Path="DWMStudio.EconomyCli/DWMStudio.EconomyCli.csproj" />
+  <Project Path="DWMStudio.WorldPackageCli/DWMStudio.WorldPackageCli.csproj" />
+  <Project Path="DWMStudio.Tests/DWMStudio.Tests.csproj" />
+</Solution>
+

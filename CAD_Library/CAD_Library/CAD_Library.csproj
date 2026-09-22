@@ -1,0 +1,47 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
+    <PackageReference Include="System.Data.SQLite.Core" Version="1.0.119" />
+  </ItemGroup>
+
+  <!--
+    THESE STAY AS ASSEMBLY REFERENCES, AND THE REASON IS A CYCLE.
+
+    SystemsEngineeringLibrary references CAD_Library, ApplicationLibrary references
+    SystemsEngineeringLibrary, and CAD_Library references all three. MSBuild cannot express
+    a ProjectReference cycle, so the loop is broken with pre-built DLLs. That is a deliberate
+    arrangement, not an oversight, and converting these to ProjectReference fails.
+
+    WHAT CHANGED IS WHERE THEY LIVE. The HintPaths used to point into bin\Debug\net10.0,
+    which is this project's own output folder. Deleting bin and obj, the ordinary way to
+    force a clean rebuild, therefore destroyed the only copy of three assemblies that are
+    not in source control. It happened on 2026-08-06 and cost an evening.
+
+    lib\ is not a build output. Nothing cleans it.
+
+    A fourth entry, a reference to CAD_Library's own output DLL, is gone. A consumer that
+    also built this project ended up with two assemblies claiming one identity, and the
+    stale one could win: types added minutes earlier were reported as not found while their
+    neighbours resolved normally.
+  -->
+  <ItemGroup>
+    <Reference Include="ApplicationLibrary">
+      <HintPath>lib\ApplicationLibrary.dll</HintPath>
+    </Reference>
+    <Reference Include="MathematicsLibrary">
+      <HintPath>lib\MathematicsLibrary.dll</HintPath>
+    </Reference>
+    <Reference Include="SystemsEngineeringLibrary">
+      <HintPath>lib\SystemsEngineeringLibrary.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+
+</Project>
