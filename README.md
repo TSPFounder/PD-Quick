@@ -25,3 +25,11 @@ Existing projects default to R2011a. Choices are stored per world ID under `%APP
 R2025b was verified with a temporary Constant -> Integrator Simulink model (input 2, final time 1, expected output 2). MATLAB, Simulink, and Simscape availability were detected; this does not validate all older turbine models or a Simscape model. Use a copy before saving legacy models from R2025b. The executable path controls desktop launching; automation uses that release's Windows COM registration and rejects a mismatched release.
 
 The connection check can take a cold MATLAB startup to complete. An existing MATLAB session remains open; a temporary automation session created for the check is closed afterward.
+
+## SysML diagrams in UModel
+
+Open a world and use the nine buttons on its UModel card: Requirements, Block Definition, Internal Block, Parametric, Package, Use Case, Activity, Sequence, and State Machine. Enter an optional diagram name; repeated names receive numeric suffixes. Each button creates a blank native SysML diagram and opens it in UModel for editing.
+
+Each world has a separate `Documents\PD Quick\Worlds\<world ID>\SysML\SystemModel.ump` project, shown on the card and in the Contents tree. The first creation includes UModel's installed SysML profile; each creation saves the project. UModel remains open for editing. If you switch that UModel window to another project, reopen the world's SystemModel.ump before using its creation buttons again. Save your UModel edits before closing the editor. Removing a world from the PD Quick library leaves these files intact.
+
+Verified against installed UModel 2026: all nine exact diagram kinds persisted to disk, duplicate names were preserved with suffixes, and a saved project could be reopened and extended. Integration check: `dotnet run --project PDQStudio/tools/UModelSmoke/UModelSmoke.csproj` (requires UModel; creates a separate temporary project).

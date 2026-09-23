@@ -43,6 +43,42 @@ namespace PDQStudio.ViewModels
         public ObservableCollection<WorldTreeNode> Tree { get; } = new();
 
         private readonly ToolRegistry _registry = new();
+        private readonly SysML.SysmlDiagramCreator _diagramCreator = new();
+        public IReadOnlyList<SysML.SysmlDiagramKind> SysmlDiagramTypes => SysML.SysmlDiagramCreator.Kinds;
+        public string UModelProjectPath => System.IO.Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "PD Quick", "Worlds",
+            World.WorldId.ToString(), "SysML", "SystemModel.ump");
+        [ObservableProperty] private string _diagramTitle = string.Empty;
+
+        private bool CanCreateSysmlDiagram() => !IsBusy;
+
+        [RelayCommand(CanExecute = nameof(CanCreateSysmlDiagram))]
+        private async Task CreateSysmlDiagramAsync(SysML.SysmlDiagramKind? kind)
+        {
+            if (kind is null) return;
+            IsBusy = true;
+            CreateSysmlDiagramCommand.NotifyCanExecuteChanged();
+            StatusMessage = $"Creating {kind.Label} diagram in UModel...";
+            // Allow the busy state to render, then retain the WPF STA for UModel's COM calls.
+            await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
+            try
+            {
+                var name = _diagramCreator.Create(UModelProjectPath, kind, DiagramTitle);
+                StatusMessage = $"Created {name}. Saved to {UModelProjectPath}. Edit the diagram in UModel.";
+                BuildTiles();
+                RefreshTree();
+            }
+            catch (Exception ex) { StatusMessage = "Could not create diagram: " + ex.Message; }
+            finally { IsBusy = false; CreateSysmlDiagramCommand.NotifyCanExecuteChanged(); }
+        }
+
+        private ProjectPipeline PipelineForWorld(string deckPath) => new(
+            ProjectPipeline.WithStructuralAnalysis(deckPath).Stages.Select(stage =>
+                stage.ToolId != ToolRegistry.UModel ? stage : new PipelineStageDefinition
+                {
+                    Id = stage.Id, Label = stage.Label, ToolId = stage.ToolId,
+                    IsOptional = stage.IsOptional, ArtifactPath = UModelProjectPath
+                }));
 
         public WorldDetailViewModel(WorldProject world)
         {
@@ -80,7 +116,7 @@ namespace PDQStudio.ViewModels
 
             Tree.Add(WorldTreeBuilder.Build(
                 World.Name,
-                ProjectPipeline.WithStructuralAnalysis(deckPath),
+                PipelineForWorld(deckPath),
                 _registry,
                 projectRoot));
         }
@@ -117,7 +153,8 @@ namespace PDQStudio.ViewModels
                 ? DefaultFeaDeckPath
                 : World.FeaDeckPath;
 
-            var pipeline = ProjectPipeline.WithStructuralAnalysis(deckPath);
+            Tiles.Clear();
+            var pipeline = PipelineForWorld(deckPath);
 
             var projectRoot = string.IsNullOrWhiteSpace(World.SimulinkModelPath)
                 ? DefaultMatlabCodePath
