@@ -26,34 +26,6 @@ namespace PDQStudio.ViewModels
             Worlds.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ProjectCountLabel));
         }
 
-        [RelayCommand]
-        private void LaunchDwm()
-        {
-            const string editor = @"C:\Program Files\Epic Games\UE_5.8\Engine\Binaries\Win64\UnrealEditor.exe";
-            const string project = @"C:\DreamWorldMaker\Repos\DWM\DWM.uproject";
-            if (!File.Exists(editor) || !File.Exists(project))
-            {
-                StatusMessage = "DWM requires UE 5.8 and C:\\DreamWorldMaker\\Repos\\DWM\\DWM.uproject.";
-                return;
-            }
-
-            try
-            {
-                var start = new System.Diagnostics.ProcessStartInfo(editor)
-                {
-                    UseShellExecute = false,
-                    WorkingDirectory = Path.GetDirectoryName(project)!
-                };
-                start.ArgumentList.Add(project);
-                using var process = System.Diagnostics.Process.Start(start);
-                StatusMessage = process is null ? "DWM could not be started." : "DWM launch requested (UE 5.8).";
-            }
-            catch (Exception ex)
-            {
-                StatusMessage = $"Could not launch DWM: {ex.Message}";
-            }
-        }
-
         /// <summary>
         /// The two hardcoded sample worlds that used to be added in the constructor, kept as
         /// SEED DATA FOR A GENUINELY EMPTY LIBRARY ONLY.

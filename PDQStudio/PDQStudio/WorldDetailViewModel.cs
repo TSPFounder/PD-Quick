@@ -149,6 +149,36 @@ namespace PDQStudio.ViewModels
         private const string DefaultMatlabCodePath =
             @"C:\DreamWorldMaker\Repos\DWM_Dev\Models\Simulink\MVP_WindTurbine";
 
+        [ObservableProperty] private string _unreal58Status = string.Empty;
+
+        [RelayCommand]
+        private void LaunchDwm()
+        {
+            const string editor = @"C:\Program Files\Epic Games\UE_5.8\Engine\Binaries\Win64\UnrealEditor.exe";
+            const string project = @"C:\DreamWorldMaker\Repos\DWM\DWM.uproject";
+            if (!System.IO.File.Exists(editor) || !System.IO.File.Exists(project))
+            {
+                Unreal58Status = "DWM requires UE 5.8 and C:\\DreamWorldMaker\\Repos\\DWM\\DWM.uproject.";
+                return;
+            }
+
+            try
+            {
+                var start = new System.Diagnostics.ProcessStartInfo(editor)
+                {
+                    UseShellExecute = false,
+                    WorkingDirectory = System.IO.Path.GetDirectoryName(project)!
+                };
+                start.ArgumentList.Add(project);
+                using var process = System.Diagnostics.Process.Start(start);
+                Unreal58Status = process is null ? "DWM could not be started." : "DWM launch requested (UE 5.8).";
+            }
+            catch (Exception ex)
+            {
+                Unreal58Status = $"Could not launch DWM: {ex.Message}";
+            }
+        }
+
         private void BuildTiles()
         {
             // WithStructuralAnalysis rather than Default, so FEMAP and MYSTRAN appear now that
@@ -169,6 +199,19 @@ namespace PDQStudio.ViewModels
                          pipeline, _registry, projectRoot, ProbeAvailability))
             {
                 Tiles.Add(tile);
+                if (tile.ToolId == ToolRegistry.Unreal)
+                {
+                    Tiles.Add(new ToolWorkspaceModel
+                    {
+                        ToolId = "unreal58-launcher",
+                        StageId = "unreal58-launcher",
+                        Title = "UE Simulation / Unreal Engine 5.8",
+                        AccentColor = tile.AccentColor,
+                        Kind = ToolKind.BatchExecutable,
+                        Subtitle = @"C:\DreamWorldMaker\Repos\DWM\DWM.uproject",
+                        ArtifactPath = @"C:\DreamWorldMaker\Repos\DWM\DWM.uproject"
+                    });
+                }
             }
         }
 
@@ -195,6 +238,11 @@ namespace PDQStudio.ViewModels
         private void OpenWorkspace(ToolWorkspaceModel? tile)
         {
             if (tile is null) return;
+            if (tile.ToolId == "unreal58-launcher")
+            {
+                LaunchDwm();
+                return;
+            }
 
             var window = new ToolWorkspaceWindow(new ToolWorkspaceViewModel(tile, World.WorldId.ToString()))
             {

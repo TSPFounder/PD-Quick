@@ -114,13 +114,36 @@
                                            Style="{StaticResource MutedLabelStyle}"
                                            TextTrimming="CharacterEllipsis"
                                            Margin="0 6 0 0" />
-                                <Button Content="Open workspace"
+                                <Button
                                         Command="{Binding DataContext.OpenWorkspaceCommand,
                                             RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                         CommandParameter="{Binding}"
-                                        Style="{StaticResource GhostButtonStyle}"
                                         HorizontalAlignment="Left"
-                                        Margin="0 12 0 0" />
+                                        Margin="0 12 0 0">
+                                    <Button.Style>
+                                        <Style TargetType="Button" BasedOn="{StaticResource GhostButtonStyle}">
+                                            <Setter Property="Content" Value="Open workspace" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding ToolId}" Value="unreal58-launcher">
+                                                    <Setter Property="Content" Value="Launch DWM (UE 5.8)" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Button.Style>
+                                </Button>
+                                <TextBlock Text="{Binding DataContext.Unreal58Status, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                           TextWrapping="Wrap" Margin="0 8 0 0">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock" BasedOn="{StaticResource MutedLabelStyle}">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding ToolId}" Value="unreal58-launcher">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
                                 <StackPanel Margin="0 12 0 0">
                                     <StackPanel.Style>
                                         <Style TargetType="StackPanel">

@@ -32,10 +32,6 @@
       </Border>
 
         <StackPanel DockPanel.Dock="Top" Margin="32 0 32 12">
-            <Button Content="Launch DWM (UE 5.8)"
-                    Command="{Binding LaunchDwmCommand}"
-                    Style="{StaticResource GhostButtonStyle}"
-                    HorizontalAlignment="Left" />
             <TextBlock Text="{Binding StatusMessage}" TextWrapping="Wrap"
                        Style="{StaticResource MutedLabelStyle}" Margin="0 8 0 0" />
         </StackPanel>
