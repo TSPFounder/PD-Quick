@@ -64,7 +64,7 @@
                         <Button Content="Dashboard"
                                 Command="{Binding NavigateDashboardCommand}"
                                 Style="{StaticResource NavItemStyle}" />
-                        <Button Content="Library"
+                        <Button Content="Systems Library"
                                 Command="{Binding NavigateLibraryCommand}"
                                 Style="{StaticResource NavItemStyle}" />
 
@@ -73,7 +73,7 @@
                              sliver: the one control that creates anything was the one you
                              could not see. -->
                         <Border Padding="12 16 12 0">
-                            <Button Content="+ New World"
+                            <Button Content="+ New Project"
                                     Command="{Binding Dashboard.OpenNewWorldWizardCommand}"
                                     Style="{StaticResource PrimaryButtonStyle}"
                                     HorizontalAlignment="Stretch" />

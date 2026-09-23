@@ -70,7 +70,7 @@
                             Command="{Binding OpenWorldCommand, ElementName=Root}"
                             CommandParameter="{Binding}" />
                 </Grid>
-                <Button Content="Remove World" HorizontalAlignment="Left" Margin="0 8 0 0"
+                <Button Content="Remove Project" HorizontalAlignment="Left" Margin="0 8 0 0"
                         Style="{StaticResource GhostButtonStyle}"
                         ToolTip="Remove from the saved library. Model files stay on disk."
                         Command="{Binding RemoveWorldCommand, ElementName=Root}"

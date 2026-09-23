@@ -99,7 +99,7 @@ namespace PDQStudio.ViewModels
                 // screen and absent from disk -- looking saved is worse than failing to save,
                 // because nobody retries something that appeared to work.
                 Dashboard.StatusMessage =
-                    $"Could not save the world library to {_library.Path}: {ex.Message}";
+                    $"Could not save the project library to {_library.Path}: {ex.Message}";
             }
         }
 
@@ -119,7 +119,7 @@ namespace PDQStudio.ViewModels
         private void NavigateLibrary()
         {
             CurrentView = Library;
-            ActiveNavItem = "Library";
+            ActiveNavItem = "Systems Library";
             IsWizardOpen = false;
         }
 

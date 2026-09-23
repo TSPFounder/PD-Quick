@@ -47,4 +47,8 @@
     <None Include="Fixtures\wtTowerModal.f06" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\..\SystemsEngineeringLibrary\SystemsEngineeringLibrary\SystemsEngineeringLibrary.csproj" />
+    <Compile Include="..\PDQStudio\Services\SystemsLibraryStore.cs" Link="SystemsLibraryStore.cs" />
+  </ItemGroup>
 </Project>

@@ -1,94 +1,83 @@
-// LibraryViewModel.cs
-// Backs the Library view — the asset collection browser.
-// Two-level: collections on the left, assets within the selected collection
-// on the right, with a cross-collection search box. Mirrors the
-// DWM_AssetCollection / DWM_Asset registry design.
-
 using System.Collections.ObjectModel;
-using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using PDQStudio.Services;
+using SE_Library;
 
-namespace PDQStudio.ViewModels
+namespace PDQStudio.ViewModels;
+
+public sealed partial class LibraryViewModel : ObservableObject
 {
-    // Lightweight display models — replace with DWM.Shared types once the
-    // asset registry tables and API are wired up.
-    public sealed partial class AssetCollectionItem : ObservableObject
-    {
-        public string CollectionId { get; init; } = string.Empty;
-        public string Name         { get; init; } = string.Empty;
-        public string Publisher    { get; init; } = string.Empty;
-        public string Source       { get; init; } = string.Empty;  // Fab / Quixel / ThirdParty
-        public int    AssetCount   { get; init; }
-        public int    ImportedCount{ get; init; }
+    private readonly SystemsLibraryStore _store;
+    public ObservableCollection<SE_System> Systems { get; } = new();
+    public IReadOnlyList<SE_System.SystemTypeEnum> SystemTypes { get; } = Enum.GetValues<SE_System.SystemTypeEnum>();
+    [ObservableProperty] private string _statusMessage = string.Empty;
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(SaveSystemCommand))]
+    private bool _isNewSystemOpen;
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(SaveSystemCommand))]
+    private string _systemName = string.Empty;
+    [ObservableProperty] private string _systemDescription = string.Empty;
+    [ObservableProperty] private SE_System.SystemTypeEnum _systemType = SE_System.SystemTypeEnum.Other;
 
-        public string ImportStatusLabel =>
-            ImportedCount == 0          ? "Not imported"
-            : ImportedCount < AssetCount ? $"{ImportedCount}/{AssetCount} imported"
-            : "Imported";
+    public string CountLabel => $"{Systems.Count} {(Systems.Count == 1 ? "system" : "systems")} in your library";
+    public bool IsEmpty => Systems.Count == 0;
+
+    public LibraryViewModel() : this(new SystemsLibraryStore()) { }
+    public LibraryViewModel(SystemsLibraryStore store)
+    {
+        _store = store;
+        Systems.CollectionChanged += (_, _) =>
+        {
+            OnPropertyChanged(nameof(CountLabel));
+            OnPropertyChanged(nameof(IsEmpty));
+        };
+        Refresh();
     }
 
-    public sealed class AssetItem
+    [RelayCommand]
+    public void Refresh()
     {
-        public string AssetId   { get; init; } = string.Empty;
-        public string Name      { get; init; } = string.Empty;
-        public string AssetType { get; init; } = string.Empty;  // StaticMesh, Material, etc.
-        public bool   Imported  { get; init; }
+        try
+        {
+            var systems = _store.Load();
+            Systems.Clear();
+            foreach (var system in systems) Systems.Add(system);
+            StatusMessage = string.Empty;
+        }
+        catch (Exception ex) { StatusMessage = "Could not load systems: " + ex.Message; }
     }
 
-    public sealed partial class LibraryViewModel : ObservableObject
+    [RelayCommand]
+    private void NewSystem()
     {
-        [ObservableProperty] private bool   _isLoading;
-        [ObservableProperty] private string _searchText = string.Empty;
-        [ObservableProperty] private AssetCollectionItem? _selectedCollection;
+        if (IsNewSystemOpen) return;
+        SystemName = string.Empty;
+        SystemDescription = string.Empty;
+        SystemType = SE_System.SystemTypeEnum.Other;
+        StatusMessage = string.Empty;
+        IsNewSystemOpen = true;
+    }
 
-        public ObservableCollection<AssetCollectionItem> Collections { get; } = new();
-        public ObservableCollection<AssetItem>           Assets      { get; } = new();
+    [RelayCommand]
+    private void CancelNewSystem() => IsNewSystemOpen = false;
 
-        public LibraryViewModel()
+    private bool CanSaveSystem() => IsNewSystemOpen && !string.IsNullOrWhiteSpace(SystemName);
+
+    [RelayCommand(CanExecute = nameof(CanSaveSystem))]
+    private void SaveSystem()
+    {
+        if (!CanSaveSystem()) return;
+        var system = new SE_System { Name = SystemName, Description = SystemDescription, SystemType = SystemType };
+        try { _store.SaveNew(system); }
+        catch (Exception ex)
         {
-            // Seed with sample collections so the view renders before the
-            // asset scan import is wired up. Replace with DatabaseService.
-            Collections.Add(new AssetCollectionItem
-            {
-                Name = "Modular Sci-Fi Corridors", Publisher = "KitBash3D",
-                Source = "Fab", AssetCount = 142, ImportedCount = 142
-            });
-            Collections.Add(new AssetCollectionItem
-            {
-                Name = "Nordic Cliff Megascans", Publisher = "Quixel",
-                Source = "Quixel", AssetCount = 1, ImportedCount = 1
-            });
-            Collections.Add(new AssetCollectionItem
-            {
-                Name = "Industrial Machinery Pack", Publisher = "Third Party",
-                Source = "ThirdParty", AssetCount = 88, ImportedCount = 0
-            });
+            StatusMessage = "Could not save system: " + ex.Message;
+            return; // Preserve the form so the user can correct or retry it.
         }
-
-        partial void OnSelectedCollectionChanged(AssetCollectionItem? value)
-        {
-            Assets.Clear();
-            if (value is null) return;
-
-            // TODO: load assets for value.CollectionId from the database
-            // Placeholder content:
-            for (int i = 1; i <= System.Math.Min(value.AssetCount, 12); i++)
-                Assets.Add(new AssetItem
-                {
-                    Name      = $"{value.Name.Split(' ')[0]}_Asset_{i:D2}",
-                    AssetType = i % 3 == 0 ? "Material" : "StaticMesh",
-                    Imported  = value.ImportedCount > 0,
-                });
-        }
-
-        [RelayCommand]
-        private async Task RefreshAsync()
-        {
-            IsLoading = true;
-            // TODO: await DatabaseService.LoadCollectionsAsync()
-            await Task.Delay(200);
-            IsLoading = false;
-        }
+        Systems.Add(system);
+        IsNewSystemOpen = false;
+        StatusMessage = $"Saved {system.Name}.";
     }
 }

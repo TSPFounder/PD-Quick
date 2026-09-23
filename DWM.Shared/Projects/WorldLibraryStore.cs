@@ -138,7 +138,7 @@ namespace DWM.Shared.Projects
                 return new WorldLibraryLoadResult
                 {
                     Recovered = false,
-                    Message = $"Could not read the world library at {Path}: {ex.Message}. " +
+                    Message = $"Could not read the project library at {Path}: {ex.Message}. " +
                               "Nothing was changed; the file is left exactly as it is."
                 };
             }
@@ -150,11 +150,11 @@ namespace DWM.Shared.Projects
             }
             catch (JsonException ex)
             {
-                return Quarantine($"The world library at {Path} is not valid JSON ({ex.Message}).");
+                return Quarantine($"The project library at {Path} is not valid JSON ({ex.Message}).");
             }
 
             if (file is null)
-                return Quarantine($"The world library at {Path} deserialised to nothing.");
+                return Quarantine($"The project library at {Path} deserialised to nothing.");
 
             if (file.SchemaVersion > CurrentSchemaVersion)
             {
@@ -163,7 +163,7 @@ namespace DWM.Shared.Projects
                 // the reduced version back over the original. That is not a read failure, it is
                 // data loss with a successful-looking save in front of it.
                 return Quarantine(
-                    $"The world library at {Path} was written by a newer version of PD Quick " +
+                    $"The project library at {Path} was written by a newer version of PD Quick " +
                     $"(schema {file.SchemaVersion}, this build understands {CurrentSchemaVersion}). " +
                     "It has NOT been loaded, because loading it would silently discard whatever " +
                     "the newer version added and the next save would overwrite the original.");

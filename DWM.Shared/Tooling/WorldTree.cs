@@ -84,7 +84,7 @@ namespace DWM.Shared.Tooling
 
         public bool HasChildren => Children.Count > 0;
 
-        public override string ToString() => $"{Kind}: {Label}";
+        public override string ToString() => $"{(Kind == WorldTreeNodeKind.World ? "Project" : Kind.ToString())}: {Label}";
 
         /// <summary>Depth-first walk including this node. Convenient for tests and searching.</summary>
         public IEnumerable<WorldTreeNode> Descendants()
@@ -129,7 +129,7 @@ namespace DWM.Shared.Tooling
 
             return new WorldTreeNode
             {
-                Label = string.IsNullOrWhiteSpace(worldName) ? "(unnamed world)" : worldName,
+                Label = string.IsNullOrWhiteSpace(worldName) ? "(unnamed project)" : worldName,
                 Kind = WorldTreeNodeKind.World,
                 Detail = Plural(stages.Count, "stage"),
                 Children = stages

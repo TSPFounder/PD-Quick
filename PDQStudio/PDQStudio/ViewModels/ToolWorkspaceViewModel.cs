@@ -88,6 +88,33 @@ namespace PDQStudio.ViewModels
             EditCommand.NotifyCanExecuteChanged();
         }
 
+        public bool IsUModel => Model.ToolId == ToolRegistry.UModel;
+        private readonly SysML.SysmlDiagramCreator _diagramCreator = new();
+        public IReadOnlyList<SysML.SysmlDiagramKind> SysmlDiagramTypes => SysML.SysmlDiagramCreator.Kinds;
+        public string? UModelProjectPath => Model.ArtifactPath;
+        [ObservableProperty] private string _diagramTitle = string.Empty;
+
+        private bool CanCreateSysmlDiagram() => IsUModel && !IsBusy && !string.IsNullOrWhiteSpace(UModelProjectPath);
+
+        [RelayCommand(CanExecute = nameof(CanCreateSysmlDiagram))]
+        private async Task CreateSysmlDiagramAsync(SysML.SysmlDiagramKind? kind)
+        {
+            if (kind is null || !CanCreateSysmlDiagram()) return;
+            IsBusy = true;
+            CreateSysmlDiagramCommand.NotifyCanExecuteChanged();
+            StatusMessage = $"Creating {kind.Label} diagram in UModel...";
+            // Allow the busy state to render, then retain the WPF STA for UModel's COM calls.
+            await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
+            try
+            {
+                var name = _diagramCreator.Create(UModelProjectPath!, kind, DiagramTitle);
+                StatusMessage = $"Created {name}. Saved to {UModelProjectPath}. Edit the diagram in UModel.";
+                RefreshTree();
+            }
+            catch (Exception ex) { StatusMessage = "Could not create diagram: " + ex.Message; }
+            finally { IsBusy = false; CreateSysmlDiagramCommand.NotifyCanExecuteChanged(); }
+        }
+
         public bool IsMatlab => Model.ToolId == ToolRegistry.Matlab;
         public IReadOnlyList<string> MatlabReleases => MatlabInstallation.Releases;
         private readonly MatlabSelectionStore _matlabStore = new();
@@ -96,7 +123,14 @@ namespace PDQStudio.ViewModels
         [ObservableProperty] private string _matlabExecutablePath = MatlabInstallation.ForRelease("R2011a").ExecutablePath;
         [ObservableProperty] private bool _isCheckingMatlab;
         public bool MatlabControlsEnabled => !IsBusy && !IsCheckingMatlab;
-        partial void OnIsBusyChanged(bool value) => OnPropertyChanged(nameof(MatlabControlsEnabled));
+        partial void OnIsBusyChanged(bool value)
+        {
+            OnPropertyChanged(nameof(MatlabControlsEnabled));
+            CreateSysmlDiagramCommand.NotifyCanExecuteChanged();
+            CreateCommand.NotifyCanExecuteChanged();
+            EditCommand.NotifyCanExecuteChanged();
+            RunCommand.NotifyCanExecuteChanged();
+        }
         partial void OnIsCheckingMatlabChanged(bool value)
         {
             OnPropertyChanged(nameof(MatlabControlsEnabled));
@@ -186,7 +220,7 @@ namespace PDQStudio.ViewModels
             Model.ArtifactPath is { Length: > 0 } p && File.Exists(p);
 
         private bool CanCreate() =>
-            !IsBusy && Model.ArtifactPath is { Length: > 0 } && !ArtifactOnDisk;
+            !IsUModel && !IsBusy && Model.ArtifactPath is { Length: > 0 } && !ArtifactOnDisk;
 
         /// <summary>
         /// Enabled when a SELECTED FILE EXISTS, or when the stage's own artifact does.
@@ -461,7 +495,7 @@ namespace PDQStudio.ViewModels
             if (string.IsNullOrWhiteSpace(codeDirectory) || !Directory.Exists(codeDirectory))
             {
                 StatusMessage =
-                    $"No MATLAB code folder for this world ({codeDirectory}). Set the world's " +
+                    $"No MATLAB code folder for this project ({codeDirectory}). Set the project's " +
                     "Simulink model path to the folder holding wtRunSimulation.m and wtGui.m.";
                 return;
             }
@@ -542,7 +576,7 @@ namespace PDQStudio.ViewModels
                         $"  Path added: {codeDirectory}\n\n" +
                         "ADDPATH SUCCEEDS ON A FOLDER WITH NO .m FILES IN IT, so a wrong folder " +
                         "surfaces here rather than one step earlier. In MATLAB, run " +
-                        "`which wtGui` and set the world's Simulink model path to the folder " +
+                        "`which wtGui` and set the project's Simulink model path to the folder " +
                         "it reports.");
             }
 

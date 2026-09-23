@@ -43,33 +43,38 @@ namespace PDQStudio.ViewModels
         public ObservableCollection<WorldTreeNode> Tree { get; } = new();
 
         private readonly ToolRegistry _registry = new();
-        private readonly SysML.SysmlDiagramCreator _diagramCreator = new();
-        public IReadOnlyList<SysML.SysmlDiagramKind> SysmlDiagramTypes => SysML.SysmlDiagramCreator.Kinds;
         public string UModelProjectPath => System.IO.Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "PD Quick", "Worlds",
             World.WorldId.ToString(), "SysML", "SystemModel.ump");
-        [ObservableProperty] private string _diagramTitle = string.Empty;
 
-        private bool CanCreateSysmlDiagram() => !IsBusy;
+        [ObservableProperty]
+        [NotifyCanExecuteChangedFor(nameof(CreateFusionProjectCommand))]
+        private string _fusionProjectName = string.Empty;
+        [ObservableProperty] private string _fusionProjectDescription = string.Empty;
+        [ObservableProperty] private string _fusionProjectStatus = string.Empty;
+        [ObservableProperty]
+        [NotifyCanExecuteChangedFor(nameof(CreateFusionProjectCommand))]
+        private bool _isCreatingFusionProject;
 
-        [RelayCommand(CanExecute = nameof(CanCreateSysmlDiagram))]
-        private async Task CreateSysmlDiagramAsync(SysML.SysmlDiagramKind? kind)
+        private bool CanCreateFusionProject() =>
+            !IsCreatingFusionProject && !string.IsNullOrWhiteSpace(FusionProjectName);
+
+        [RelayCommand(CanExecute = nameof(CanCreateFusionProject))]
+        private async Task CreateFusionProjectAsync()
         {
-            if (kind is null) return;
-            IsBusy = true;
-            CreateSysmlDiagramCommand.NotifyCanExecuteChanged();
-            StatusMessage = $"Creating {kind.Label} diagram in UModel...";
-            // Allow the busy state to render, then retain the WPF STA for UModel's COM calls.
-            await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
+            IsCreatingFusionProject = true;
+            FusionProjectStatus = "Creating project in Fusion...";
             try
             {
-                var name = _diagramCreator.Create(UModelProjectPath, kind, DiagramTitle);
-                StatusMessage = $"Created {name}. Saved to {UModelProjectPath}. Edit the diagram in UModel.";
-                BuildTiles();
-                RefreshTree();
+                using var runner = new global::Fusion.Scripting.FusionPythonHttpRunner();
+                var service = new DWM.Shared.Tooling.Cad.FusionProjectService(runner);
+                var project = await service.CreateAsync(FusionProjectName, FusionProjectDescription);
+                FusionProjectStatus = $"Created {project.Name} in {project.Hub}. Find it in Fusion's Data Panel.";
+                FusionProjectName = string.Empty;
+                FusionProjectDescription = string.Empty;
             }
-            catch (Exception ex) { StatusMessage = "Could not create diagram: " + ex.Message; }
-            finally { IsBusy = false; CreateSysmlDiagramCommand.NotifyCanExecuteChanged(); }
+            catch (Exception ex) { FusionProjectStatus = ex.Message; }
+            finally { IsCreatingFusionProject = false; }
         }
 
         private ProjectPipeline PipelineForWorld(string deckPath) => new(
@@ -195,6 +200,7 @@ namespace PDQStudio.ViewModels
             {
                 Owner = Application.Current?.MainWindow
             };
+            window.Closed += (_, _) => { BuildTiles(); RefreshTree(); };
             window.Show();
         }
 

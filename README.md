@@ -28,8 +28,22 @@ The connection check can take a cold MATLAB startup to complete. An existing MAT
 
 ## SysML diagrams in UModel
 
-Open a world and use the nine buttons on its UModel card: Requirements, Block Definition, Internal Block, Parametric, Package, Use Case, Activity, Sequence, and State Machine. Enter an optional diagram name; repeated names receive numeric suffixes. Each button creates a blank native SysML diagram and opens it in UModel for editing.
+Open a world, click **Open workspace** on its UModel card, and use the nine **Create SysML diagram** buttons: Requirements, Block Definition, Internal Block, Parametric, Package, Use Case, Activity, Sequence, and State Machine. Enter an optional diagram name; repeated names receive numeric suffixes. Each button creates a blank native SysML diagram and opens it in UModel for editing.
 
-Each world has a separate `Documents\PD Quick\Worlds\<world ID>\SysML\SystemModel.ump` project, shown on the card and in the Contents tree. The first creation includes UModel's installed SysML profile; each creation saves the project. UModel remains open for editing. If you switch that UModel window to another project, reopen the world's SystemModel.ump before using its creation buttons again. Save your UModel edits before closing the editor. Removing a world from the PD Quick library leaves these files intact.
+Each world has a separate `Documents\PD Quick\Worlds\<world ID>\SysML\SystemModel.ump` project, shown in the workspace and in the Contents tree. The first creation includes UModel's installed SysML profile; each creation saves the project. UModel remains open for editing. If you switch that UModel window to another project, reopen the world's SystemModel.ump before using its creation buttons again. Save your UModel edits before closing the editor. Removing a world from the PD Quick library leaves these files intact.
 
 Verified against installed UModel 2026: all nine exact diagram kinds persisted to disk, duplicate names were preserved with suffixes, and a saved project could be reopened and extended. Integration check: `dotnet run --project PDQStudio/tools/UModelSmoke/UModelSmoke.csproj` (requires UModel; creates a separate temporary project).
+
+## Fusion projects
+
+On a world's Fusion card, enter a project name and description, then click **New Project**. The project is created in Fusion's currently selected hub; the description is passed to Autodesk's project purpose field. Open Fusion, sign in, select the intended hub in its Data Panel, and enable the DWM Fusion add-in first. The button reports the created project's name and hub. Blank names are disabled, and existing names in that hub are rejected.
+
+This creates a cloud project, not a design document. Connection errors and timeouts are not automatically retried; check Fusion's Data Panel before retrying an uncertain result.
+
+API: https://help.autodesk.com/cloudhelp/ENU/Fusion-360-API/files/DataProjects_add.htm
+
+## Systems Library
+
+Systems Library lists saved `SE_Library.SE_System` objects from the referenced SystemsEngineeringLibrary. **New System** opens a card with Name, Description, and the SystemType enum choices; **Save** persists the object before adding it to the list. A name is required. Cancel leaves the database unchanged, and failed saves keep the form available for retry.
+
+The application database is `%APPDATA%\PD Quick\PDQuick.db`. Its `SE_System` table stores ID, Name, Description, and SystemType. The database and table are created automatically without replacing other tables. These records are global to PD Quick; the existing project library and model file locations are unchanged. Refresh reloads saved systems.

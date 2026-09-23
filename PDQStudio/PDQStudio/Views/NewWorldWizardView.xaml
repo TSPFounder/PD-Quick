@@ -11,7 +11,7 @@
 
         <!-- Header -->
         <StackPanel Grid.Row="0">
-            <TextBlock Text="New World"
+            <TextBlock Text="New Project"
                        Style="{StaticResource SectionHeaderStyle}" FontSize="18" />
             <TextBlock Style="{StaticResource MutedLabelStyle}" Margin="0 4 0 0">
                 <Run Text="Step " />
@@ -27,7 +27,7 @@
             <!-- Step 1: name + description -->
             <StackPanel Visibility="{Binding CurrentStep,
                 Converter={StaticResource StepVisibilityConverter}, ConverterParameter=1}">
-                <TextBlock Text="World name" Style="{StaticResource MutedLabelStyle}" Margin="0 0 0 6" />
+                <TextBlock Text="Project name" Style="{StaticResource MutedLabelStyle}" Margin="0 0 0 6" />
                 <TextBox Text="{Binding WorldName, UpdateSourceTrigger=PropertyChanged}"
                          Background="#1A1D21" Foreground="#C8D0DC"
                          BorderBrush="{StaticResource DwmDividerBrush}"
@@ -55,7 +55,7 @@
                      the button did nothing. -->
                 <StackPanel Visibility="{Binding IsNameMissing,
                     Converter={StaticResource InverseBoolToVisibilityConverter}}">
-                    <TextBlock Text="Ready to create your world."
+                    <TextBlock Text="Ready to create your project."
                                Foreground="{StaticResource DwmSuccessBrush}" FontSize="13" />
                     <TextBlock Text="{Binding WorldName, StringFormat='Name: {0}'}"
                                Style="{StaticResource MutedLabelStyle}" Margin="0 6 0 0" />
@@ -63,7 +63,7 @@
 
                 <TextBlock Visibility="{Binding IsNameMissing,
                                Converter={StaticResource BooleanToVisibilityConverter}}"
-                           Text="A world name is required. Go back to step 1 and enter one — Create World stays disabled until you do."
+                           Text="A project name is required. Go back to step 1 and enter one — Create Project stays disabled until you do."
                            TextWrapping="Wrap" FontSize="13" />
             </StackPanel>
 
@@ -86,7 +86,7 @@
                         Style="{StaticResource PrimaryButtonStyle}"
                         Visibility="{Binding CanGoNext,
                             Converter={StaticResource BooleanToVisibilityConverter}}" />
-                <Button Content="Create World"
+                <Button Content="Create Project"
                         Command="{Binding CreateWorldCommand}"
                         Style="{StaticResource PrimaryButtonStyle}"
                         Visibility="{Binding CanGoNext,

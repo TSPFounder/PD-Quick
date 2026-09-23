@@ -18,7 +18,13 @@ namespace PDQStudio.ViewModels
 
         [ObservableProperty] private string _statusMessage = string.Empty;
 
-        public DashboardViewModel() { }
+        public string ProjectCountLabel =>
+            $"{Worlds.Count} {(Worlds.Count == 1 ? "project" : "projects")} in your library";
+
+        public DashboardViewModel()
+        {
+            Worlds.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ProjectCountLabel));
+        }
 
         [RelayCommand]
         private void LaunchDwm()
@@ -62,7 +68,7 @@ namespace PDQStudio.ViewModels
             Worlds.Add(new WorldProject
             {
                 Name        = "Tracer Pendulum",
-                Description = "Single rigid body — the Phase 3 tracer bullet world",
+                Description = "Single rigid body — the Phase 3 tracer bullet project",
                 Version     = "0.1.0",
             });
             Worlds.Add(new WorldProject

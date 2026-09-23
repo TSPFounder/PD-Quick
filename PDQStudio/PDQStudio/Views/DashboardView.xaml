@@ -7,11 +7,9 @@
     <DockPanel>
         <Border DockPanel.Dock="Top" Padding="32 24 32 8">
             <StackPanel>
-                <TextBlock Text="Worlds" Style="{StaticResource SectionHeaderStyle}" />
-                <TextBlock Style="{StaticResource MutedLabelStyle}" Margin="0 4 0 0">
-                    <Run Text="{Binding Worlds.Count, Mode=OneWay}" />
-                    <Run Text="worlds in your library" />
-                </TextBlock>
+                <TextBlock Text="Projects" Style="{StaticResource SectionHeaderStyle}" />
+                <TextBlock Text="{Binding ProjectCountLabel}"
+                           Style="{StaticResource MutedLabelStyle}" Margin="0 4 0 0" />
             </StackPanel>
         </Border>
 

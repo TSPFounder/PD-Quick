@@ -7,9 +7,7 @@
         WindowStartupLocation="CenterOwner"
         Background="{StaticResource DwmShellBrush}">
 
-    <!-- ONE WINDOW FOR EVERY TOOL. Nothing here names UModel, Fusion, MATLAB, FEMAP or
-         MYSTRAN; it renders whatever ToolWorkspaceModel it was handed. That is what makes
-         adding a tool a registry row rather than another XAML file. -->
+    <!-- Shared workspace with tool-specific creation and connection controls. -->
 
     <Grid Margin="24">
         <Grid.RowDefinitions>
@@ -48,6 +46,27 @@
 
         <!-- Artifact + the three verbs -->
         <StackPanel Grid.Row="2" Margin="0 16 0 0">
+            <StackPanel Margin="0 0 0 16" Visibility="{Binding IsUModel, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                    <TextBlock Text="Creates a new blank diagram in UModel." Style="{StaticResource MutedLabelStyle}" Margin="0 0 0 6" />
+                                    <TextBlock Text="Create SysML diagram" Foreground="#E0E4EC" FontWeight="SemiBold" />
+                                    <TextBlock Text="Diagram name (optional)" Style="{StaticResource MutedLabelStyle}" Margin="0 8 0 4" />
+                                    <TextBox Text="{Binding DiagramTitle, UpdateSourceTrigger=PropertyChanged}" />
+                                    <ItemsControl Margin="0 8 0 0" ItemsSource="{Binding SysmlDiagramTypes}">
+                                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Button Content="{Binding Label}" Margin="0 0 6 6"
+                                                        Style="{StaticResource GhostButtonStyle}"
+                                                        ToolTip="Create and save a new editable SysML diagram in UModel"
+                                                        Command="{Binding DataContext.CreateSysmlDiagramCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                        CommandParameter="{Binding}" />
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+
+
+            </StackPanel>
+
             <StackPanel Margin="0 0 0 12" IsEnabled="{Binding MatlabControlsEnabled}"
                         Visibility="{Binding IsMatlab, Converter={StaticResource BooleanToVisibilityConverter}}">
                 <TextBlock Text="MATLAB release for this project" Style="{StaticResource MutedLabelStyle}" />
@@ -70,7 +89,17 @@
                 <Button Content="Create"
                         Command="{Binding CreateCommand}"
                         ToolTip="{Binding CreateTooltip}"
-                        Style="{StaticResource GhostButtonStyle}" Margin="0 0 8 0" />
+                        Margin="0 0 8 0">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource GhostButtonStyle}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsUModel}" Value="True">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
                 <Button Content="Edit"
                         Command="{Binding EditCommand}"
                         ToolTip="{Binding EditTooltip}"

@@ -21,7 +21,7 @@ namespace PDQStudio.Models
     public sealed class WorldProject
     {
         public string WorldId            { get; init; } = Guid.NewGuid().ToString();
-        public string Name               { get; set;  } = "Untitled World";
+        public string Name               { get; set;  } = "Untitled Project";
         public string Description        { get; set;  } = string.Empty;
         public string Version            { get; set;  } = "1.0";
         public string FusionDocumentPath { get; set;  } = string.Empty;
