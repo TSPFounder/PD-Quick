@@ -48,6 +48,8 @@
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
                         <views:WorldCard Width="280"
+                                         RemoveWorldCommand="{Binding DataContext.RemoveWorldCommand,
+                                             RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                          OpenWorldCommand="{Binding DataContext.OpenWorldCommand,
                                              RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
                     </DataTemplate>

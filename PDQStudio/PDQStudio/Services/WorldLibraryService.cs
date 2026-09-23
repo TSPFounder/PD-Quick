@@ -25,6 +25,7 @@ namespace PDQStudio.Services
         /// </summary>
         public string? LoadMessage { get; private set; }
 
+        public bool WasMissing { get; private set; }
         public string Path => _store.Path;
 
         public WorldLibraryService(string? path = null) => _store = new WorldLibraryStore(path);
@@ -32,6 +33,7 @@ namespace PDQStudio.Services
         public IReadOnlyList<WorldProject> Load()
         {
             var result = _store.Load();
+            WasMissing = result.WasMissing;
             LoadMessage = result.Recovered || result.Message is not null ? result.Message : null;
             return result.Worlds.Select(ToProject).ToList();
         }

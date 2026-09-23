@@ -13,7 +13,7 @@ namespace PDQStudio.ViewModels
     public sealed partial class MainViewModel : ObservableObject,
         IRecipient<OpenWizardMessage>,
         IRecipient<OpenWorldMessage>,
-        IRecipient<WorldCreatedMessage>
+        IRecipient<WorldCreatedMessage>, IRecipient<RemoveWorldMessage>
     {
         private readonly ToolStatusService _toolStatus;
 
@@ -61,11 +61,30 @@ namespace PDQStudio.ViewModels
             // Seed the samples ONLY on a genuinely empty first run. Adding them whenever the
             // list is empty would resurrect them every launch, so deleting the last world
             // would appear to work and then undo itself on restart.
-            if (worlds.Count == 0 && _library.LoadMessage is null)
+            if (_library.WasMissing && _library.LoadMessage is null)
                 Dashboard.SeedSampleWorlds();
 
             if (_library.LoadMessage is not null)
                 Dashboard.StatusMessage = _library.LoadMessage;
+        }
+
+        public void Receive(RemoveWorldMessage message)
+        {
+            var world = message.World;
+            if (!Dashboard.Worlds.Contains(world)) return;
+            try
+            {
+                // Persist first so a failed write leaves the visible library unchanged.
+                _library.Save(Dashboard.Worlds.Where(w => w != world));
+                Dashboard.Worlds.Remove(world);
+                if (CurrentView is WorldDetailViewModel detail && detail.World == world)
+                    NavigateDashboard();
+                Dashboard.StatusMessage = $"Removed {world.Name} from the library. Model files were kept.";
+            }
+            catch (Exception ex)
+            {
+                Dashboard.StatusMessage = $"Could not remove {world.Name}: {ex.Message}";
+            }
         }
 
         private void SaveLibrary()

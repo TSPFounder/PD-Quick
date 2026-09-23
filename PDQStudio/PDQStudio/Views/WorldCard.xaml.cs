@@ -11,6 +11,16 @@ namespace PDQStudio.Views
             InitializeComponent();
         }
 
+        public static readonly DependencyProperty RemoveWorldCommandProperty =
+            DependencyProperty.Register(nameof(RemoveWorldCommand), typeof(ICommand),
+                typeof(WorldCard), new PropertyMetadata(null));
+
+        public ICommand? RemoveWorldCommand
+        {
+            get => (ICommand?)GetValue(RemoveWorldCommandProperty);
+            set => SetValue(RemoveWorldCommandProperty, value);
+        }
+
         public static readonly DependencyProperty OpenWorldCommandProperty =
             DependencyProperty.Register(nameof(OpenWorldCommand), typeof(ICommand),
                 typeof(WorldCard), new PropertyMetadata(null));

@@ -102,6 +102,13 @@ namespace PDQStudio.ViewModels
         }
 
         [RelayCommand]
+        private void RemoveWorld(WorldProject? world)
+        {
+            if (world is null) return;
+            WeakReferenceMessenger.Default.Send(new RemoveWorldMessage(world));
+        }
+
+        [RelayCommand]
         private void OpenWorld(WorldProject? world)
         {
             if (world is null) return;

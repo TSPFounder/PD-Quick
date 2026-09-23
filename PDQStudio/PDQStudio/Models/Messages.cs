@@ -3,6 +3,12 @@
 
 namespace PDQStudio.Models
 {
+    public sealed class RemoveWorldMessage
+    {
+        public WorldProject World { get; }
+        public RemoveWorldMessage(WorldProject world) => World = world;
+    }
+
     public sealed class OpenWizardMessage { }
 
     public sealed class OpenWorldMessage
