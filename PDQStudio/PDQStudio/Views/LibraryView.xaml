@@ -10,24 +10,6 @@
                 <Button Content="Refresh" Command="{Binding RefreshCommand}" Style="{StaticResource GhostButtonStyle}" Margin="12 0 0 0" />
             </StackPanel>
 
-            <Border Background="{StaticResource DwmCardBrush}" CornerRadius="6" Padding="20" Margin="0 20 0 0"
-                    Visibility="{Binding IsNewSystemOpen, Converter={StaticResource BooleanToVisibilityConverter}}">
-                <StackPanel>
-                    <TextBlock Text="New System" Foreground="#E0E4EC" FontSize="18" FontWeight="SemiBold" />
-                    <TextBlock Text="Name" Style="{StaticResource MutedLabelStyle}" Margin="0 12 0 4" />
-                    <TextBox Text="{Binding SystemName, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="System name" />
-                    <TextBlock Text="Description" Style="{StaticResource MutedLabelStyle}" Margin="0 12 0 4" />
-                    <TextBox Text="{Binding SystemDescription, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="System description"
-                             AcceptsReturn="True" TextWrapping="Wrap" MinHeight="72" MaxHeight="160" VerticalScrollBarVisibility="Auto" />
-                    <TextBlock Text="SystemType" Style="{StaticResource MutedLabelStyle}" Margin="0 12 0 4" />
-                    <ComboBox ItemsSource="{Binding SystemTypes}" SelectedItem="{Binding SystemType}" AutomationProperties.Name="System type"
-                              Width="240" HorizontalAlignment="Left" />
-                    <StackPanel Orientation="Horizontal" Margin="0 16 0 0">
-                        <Button Content="Save" Command="{Binding SaveSystemCommand}" Style="{StaticResource PrimaryButtonStyle}" />
-                        <Button Content="Cancel" Command="{Binding CancelNewSystemCommand}" Style="{StaticResource GhostButtonStyle}" Margin="12 0 0 0" />
-                    </StackPanel>
-                </StackPanel>
-            </Border>
             <TextBlock Text="{Binding StatusMessage}" Style="{StaticResource MutedLabelStyle}" TextWrapping="Wrap" Margin="0 12 0 12" />
             <TextBlock Text="No systems yet. Select New System to add one." Style="{StaticResource MutedLabelStyle}" Margin="0 12"
                        Visibility="{Binding IsEmpty, Converter={StaticResource BooleanToVisibilityConverter}}" />

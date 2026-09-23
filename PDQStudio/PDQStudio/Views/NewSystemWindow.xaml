@@ -1,0 +1,28 @@
+<Window x:Class="PDQStudio.Views.NewSystemWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="New System" Width="600" Height="510" MinWidth="420" MinHeight="420"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Icon="../Resources/PDQStudio.ico" Background="{StaticResource DwmShellBrush}">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <Border Background="{StaticResource DwmCardBrush}" CornerRadius="6" Padding="20" Margin="20">
+                <StackPanel>
+                    <TextBlock Text="New System" Foreground="#E0E4EC" FontSize="18" FontWeight="SemiBold" />
+                    <TextBlock Text="Name" Style="{StaticResource MutedLabelStyle}" Margin="0 12 0 4" />
+                    <TextBox x:Name="SystemNameInput" Text="{Binding SystemName, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="System name" />
+                    <TextBlock Text="Description" Style="{StaticResource MutedLabelStyle}" Margin="0 12 0 4" />
+                    <TextBox Text="{Binding SystemDescription, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="System description"
+                             AcceptsReturn="True" TextWrapping="Wrap" MinHeight="72" MaxHeight="160" VerticalScrollBarVisibility="Auto" />
+                    <TextBlock Text="SystemType" Style="{StaticResource MutedLabelStyle}" Margin="0 12 0 4" />
+                    <ComboBox ItemsSource="{Binding SystemTypes}" SelectedItem="{Binding SystemType}" AutomationProperties.Name="System type"
+                              Width="240" HorizontalAlignment="Left" />
+                    <StackPanel Orientation="Horizontal" Margin="0 16 0 0">
+                        <Button Content="Save" Command="{Binding SaveSystemCommand}" Style="{StaticResource PrimaryButtonStyle}" />
+                        <Button Content="Cancel" IsCancel="True" Style="{StaticResource GhostButtonStyle}" Margin="12 0 0 0" />
+                    </StackPanel>
+                    <TextBlock Text="{Binding StatusMessage}" Style="{StaticResource MutedLabelStyle}"
+                               TextWrapping="Wrap" Margin="0 12 0 0" />
+                </StackPanel>
+            </Border>
+    </ScrollViewer>
+</Window>

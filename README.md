@@ -44,6 +44,6 @@ API: https://help.autodesk.com/cloudhelp/ENU/Fusion-360-API/files/DataProjects_a
 
 ## Systems Library
 
-Systems Library lists saved `SE_Library.SE_System` objects from the referenced SystemsEngineeringLibrary. **New System** opens a card with Name, Description, and the SystemType enum choices; **Save** persists the object before adding it to the list. A name is required. Cancel leaves the database unchanged, and failed saves keep the form available for retry.
+Systems Library lists saved `SE_Library.SE_System` objects from the referenced SystemsEngineeringLibrary. **New System** opens a separate popup window with Name, Description, and the SystemType enum choices; **Save** persists the object before adding it to the list. A name is required. Cancel leaves the database unchanged, and failed saves keep the form available for retry.
 
 The application database is `%APPDATA%\PD Quick\PDQuick.db`. Its `SE_System` table stores ID, Name, Description, and SystemType. The database and table are created automatically without replacing other tables. These records are global to PD Quick; the existing project library and model file locations are unchanged. Refresh reloads saved systems.

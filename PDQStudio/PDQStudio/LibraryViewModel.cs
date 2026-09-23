@@ -58,6 +58,15 @@ public sealed partial class LibraryViewModel : ObservableObject
         SystemType = SE_System.SystemTypeEnum.Other;
         StatusMessage = string.Empty;
         IsNewSystemOpen = true;
+        try
+        {
+            var window = new PDQStudio.Views.NewSystemWindow(this)
+            {
+                Owner = System.Windows.Application.Current?.MainWindow
+            };
+            window.ShowDialog();
+        }
+        finally { IsNewSystemOpen = false; }
     }
 
     [RelayCommand]
