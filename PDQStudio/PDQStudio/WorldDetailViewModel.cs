@@ -47,36 +47,6 @@ namespace PDQStudio.ViewModels
             Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "PD Quick", "Worlds",
             World.WorldId.ToString(), "SysML", "SystemModel.ump");
 
-        [ObservableProperty]
-        [NotifyCanExecuteChangedFor(nameof(CreateFusionProjectCommand))]
-        private string _fusionProjectName = string.Empty;
-        [ObservableProperty] private string _fusionProjectDescription = string.Empty;
-        [ObservableProperty] private string _fusionProjectStatus = string.Empty;
-        [ObservableProperty]
-        [NotifyCanExecuteChangedFor(nameof(CreateFusionProjectCommand))]
-        private bool _isCreatingFusionProject;
-
-        private bool CanCreateFusionProject() =>
-            !IsCreatingFusionProject && !string.IsNullOrWhiteSpace(FusionProjectName);
-
-        [RelayCommand(CanExecute = nameof(CanCreateFusionProject))]
-        private async Task CreateFusionProjectAsync()
-        {
-            IsCreatingFusionProject = true;
-            FusionProjectStatus = "Creating project in Fusion...";
-            try
-            {
-                using var runner = new global::Fusion.Scripting.FusionPythonHttpRunner();
-                var service = new DWM.Shared.Tooling.Cad.FusionProjectService(runner);
-                var project = await service.CreateAsync(FusionProjectName, FusionProjectDescription);
-                FusionProjectStatus = $"Created {project.Name} in {project.Hub}. Find it in Fusion's Data Panel.";
-                FusionProjectName = string.Empty;
-                FusionProjectDescription = string.Empty;
-            }
-            catch (Exception ex) { FusionProjectStatus = ex.Message; }
-            finally { IsCreatingFusionProject = false; }
-        }
-
         private ProjectPipeline PipelineForWorld(string deckPath) => new(
             ProjectPipeline.WithStructuralAnalysis(deckPath).Stages.Select(stage =>
                 stage.ToolId != ToolRegistry.UModel ? stage : new PipelineStageDefinition
@@ -88,6 +58,11 @@ namespace PDQStudio.ViewModels
         public WorldDetailViewModel(WorldProject world)
         {
             World = world;
+            RefreshProjectSystems();
+            RefreshDesigns();
+            RefreshAnalyses();
+            RefreshSimulations();
+            RefreshSysMlProjects();
             BuildTiles();
             RefreshTree();
         }

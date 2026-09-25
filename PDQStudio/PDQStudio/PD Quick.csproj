@@ -30,4 +30,7 @@
     <ProjectReference Include="..\..\MathematicsLibrary\MathematicsLibrary\MathematicsLibrary.csproj" />
     <ProjectReference Include="..\..\SysML_Library\SysML_Library\SysML_Library\SysML_Library.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\DreamWorldMaker\Repos\StructuresLibrary\StructuresLibrary\StructuresLibrary.csproj" />
+  </ItemGroup>
 </Project>

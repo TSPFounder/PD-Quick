@@ -1,0 +1,86 @@
+using System.IO;
+using Microsoft.Data.Sqlite;
+
+namespace PDQStudio.Services;
+
+public sealed record SimulationRecord(string Id, string ProjectId, string Name,
+    string Description, string UnrealProjectPath);
+
+/// <summary>Stores project-owned Unreal project records without creating or changing Unreal files.</summary>
+public sealed class SimulationsStore
+{
+    public string DatabasePath { get; }
+    public SimulationsStore(string? databasePath = null) =>
+        DatabasePath = Path.GetFullPath(databasePath ?? SystemsLibraryStore.DefaultPath);
+
+    private SqliteConnection Open()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(DatabasePath)!);
+        var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+            { DataSource = DatabasePath, Pooling = false }.ToString());
+        try
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = """
+                CREATE TABLE IF NOT EXISTS Simulations (
+                    Id TEXT NOT NULL PRIMARY KEY,
+                    ProjectId TEXT NOT NULL,
+                    Name TEXT NOT NULL CHECK(length(trim(Name)) > 0),
+                    Description TEXT NOT NULL DEFAULT '',
+                    UnrealProjectPath TEXT NOT NULL DEFAULT ''
+                );
+                CREATE INDEX IF NOT EXISTS IX_Simulations_ProjectId ON Simulations(ProjectId);
+                """;
+            command.ExecuteNonQuery();
+            return connection;
+        }
+        catch { connection.Dispose(); throw; }
+    }
+
+    public SimulationRecord Create(string projectId, string name, string? description, string? unrealProjectPath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(projectId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        var path = unrealProjectPath?.Trim() ?? "";
+        if (path.Length > 0)
+        {
+            if (!Path.IsPathFullyQualified(path) ||
+                !Path.GetExtension(path).Equals(".uproject", StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException("Choose an absolute path to a .uproject file.", nameof(unrealProjectPath));
+            path = Path.GetFullPath(path);
+        }
+        var model = new SimulationRecord(Guid.NewGuid().ToString(), projectId, name.Trim(), description ?? "", path);
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            INSERT INTO Simulations(Id,ProjectId,Name,Description,UnrealProjectPath)
+            VALUES($id,$project,$name,$description,$path);
+            """;
+        command.Parameters.AddWithValue("$id", model.Id);
+        command.Parameters.AddWithValue("$project", model.ProjectId);
+        command.Parameters.AddWithValue("$name", model.Name);
+        command.Parameters.AddWithValue("$description", model.Description);
+        command.Parameters.AddWithValue("$path", model.UnrealProjectPath);
+        command.ExecuteNonQuery();
+        return model;
+    }
+
+    public IReadOnlyList<SimulationRecord> Load(string projectId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(projectId);
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT Id,ProjectId,Name,Description,UnrealProjectPath FROM Simulations
+            WHERE ProjectId=$project ORDER BY Name COLLATE NOCASE,Id;
+            """;
+        command.Parameters.AddWithValue("$project", projectId);
+        using var reader = command.ExecuteReader();
+        var records = new List<SimulationRecord>();
+        while (reader.Read())
+            records.Add(new(reader.GetString(0), reader.GetString(1), reader.GetString(2),
+                reader.GetString(3), reader.GetString(4)));
+        return records;
+    }
+}

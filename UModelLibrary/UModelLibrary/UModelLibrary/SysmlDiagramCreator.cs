@@ -58,6 +58,20 @@ public sealed class SysmlDiagramCreator : IDisposable
         return uniqueTitle;
     }
 
+    /// <summary>Creates a new native UModel project with the SysML profile included.</summary>
+    public void CreateProject(string projectPath)
+    {
+        if (Thread.CurrentThread.GetApartmentState() != ApartmentState.STA)
+            throw new InvalidOperationException("UModel project creation requires an STA thread.");
+        projectPath = Path.GetFullPath(projectPath);
+        if (!projectPath.EndsWith(".ump", StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException("Choose a UModel .ump project.", nameof(projectPath));
+        if (document is not null || File.Exists(projectPath))
+            throw new InvalidOperationException("Use a new session and a new file path to create a UModel project.");
+        EnsureProject(projectPath);
+        if (!File.Exists(projectPath) || new FileInfo(projectPath).Length == 0)
+            throw new IOException("UModel did not save the new project.");
+    }
     private void EnsureProject(string projectPath)
     {
         if (document is not null)

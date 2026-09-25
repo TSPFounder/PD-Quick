@@ -9,6 +9,71 @@ public sealed record FusionProjectResult(string Id, string Name, string Hub);
 /// <summary>Creates a cloud project through the existing Fusion main-thread script bridge.</summary>
 public sealed class FusionProjectService(ICADScriptRunner runner)
 {
+    /// <summary>Shows the exact saved cloud project in Fusion's Data Panel.</summary>
+    public async Task OpenAsync(string projectId, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(projectId))
+            throw new ArgumentException("Select a saved Fusion project.", nameof(projectId));
+        var payload = Convert.ToBase64String(Encoding.UTF8.GetBytes(
+            JsonSerializer.Serialize(new { id = projectId })));
+        var source = $$"""
+            import adsk.core, base64, json
+            request = json.loads(base64.b64decode('{{payload}}').decode('utf-8'))
+            app = adsk.core.Application.get()
+            data = app.data
+            project = None
+            hubs = data.dataHubs
+            for i in range(hubs.count):
+                hub = hubs.item(i)
+                project = hub.dataProjects.itemById(request['id'])
+                if project is not None:
+                    break
+            if project is None:
+                raise RuntimeError('The saved project is unavailable. Check your Fusion account and access; the project may have been deleted.')
+            data.activeHub = project.parentHub
+            data.isDataPanelVisible = True
+            data.activeProject = project
+            # Changing activeProject can leave the Data Panel displaying the previous project.
+            if not data.refreshDataPanel():
+                raise RuntimeError('Fusion selected the project but could not refresh the Data Panel. Try Edit again.')
+            active = data.activeProject
+            if active is None or active.id != request['id']:
+                raise RuntimeError('Fusion did not activate the selected project.')
+            print(json.dumps({'id': active.id}))
+            """;
+        ScriptResult result;
+        try
+        {
+            result = await runner.ExecuteAsync(new GeneratedPackage
+            {
+                Language = ScriptLanguage.Python,
+                Kind = ScriptKind.Script,
+                Metadata = new ScriptMetadata { Name = "PDQuickOpenProject" },
+                EntryFile = "PDQuickOpenProject.py",
+                Files = new Dictionary<string, string> { ["PDQuickOpenProject.py"] = source }
+            }, ct);
+        }
+        catch (HttpRequestException ex)
+        {
+            throw new InvalidOperationException("Could not reach Fusion. Open Fusion and enable the DWM Fusion add-in, then click Edit again.", ex);
+        }
+        catch (OperationCanceledException ex)
+        {
+            throw new InvalidOperationException("Fusion did not finish responding. Check its Data Panel before trying Edit again.", ex);
+        }
+        if (!result.Success)
+            throw new InvalidOperationException(result.Error ?? "Fusion could not open the selected project.");
+        try
+        {
+            using var json = JsonDocument.Parse(result.Output ?? "");
+            if (json.RootElement.GetProperty("id").GetString() != projectId)
+                throw new FormatException("Unexpected project ID.");
+        }
+        catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException or FormatException)
+        {
+            throw new InvalidOperationException("Fusion did not confirm that the selected project opened.", ex);
+        }
+    }
     public async Task<FusionProjectResult> CreateAsync(string name, string? description,
         CancellationToken ct = default)
     {

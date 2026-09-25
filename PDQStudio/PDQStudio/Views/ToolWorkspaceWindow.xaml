@@ -24,9 +24,11 @@
                        FontSize="20" FontWeight="SemiBold"
                        Foreground="{Binding AccentColor}" />
             <TextBlock Text="{Binding Subtitle}"
+                       Visibility="{Binding ShowWorkspaceDetails, Converter={StaticResource BooleanToVisibilityConverter}}"
                        Style="{StaticResource MutedLabelStyle}"
                        TextWrapping="Wrap" Margin="0 6 0 0" />
             <TextBlock Text="{Binding AvailabilityLabel}"
+                       Visibility="{Binding ShowWorkspaceDetails, Converter={StaticResource BooleanToVisibilityConverter}}"
                        Style="{StaticResource MutedLabelStyle}"
                        Margin="0 2 0 0" />
         </StackPanel>
@@ -46,6 +48,22 @@
 
         <!-- Artifact + the three verbs -->
         <StackPanel Grid.Row="2" Margin="0 16 0 0">
+            <StackPanel Margin="0 0 0 16"
+                        Visibility="{Binding IsFusion, Converter={StaticResource BooleanToVisibilityConverter}}">
+                <TextBlock Text="Create a project in Fusion's currently selected hub." Style="{StaticResource MutedLabelStyle}" TextWrapping="Wrap" />
+                <TextBlock Text="Project name" Style="{StaticResource MutedLabelStyle}" Margin="0 8 0 4" />
+                <TextBox AutomationProperties.Name="Fusion project name" Text="{Binding FusionProjectName, UpdateSourceTrigger=PropertyChanged}" />
+                <TextBlock Text="Description" Style="{StaticResource MutedLabelStyle}" Margin="0 8 0 4" />
+                <TextBox AutomationProperties.Name="Fusion project description" Text="{Binding FusionProjectDescription, UpdateSourceTrigger=PropertyChanged}"
+                         AcceptsReturn="True" TextWrapping="Wrap" MinHeight="54" MaxHeight="100" VerticalScrollBarVisibility="Auto" />
+                <Button Content="New Fusion Project" Command="{Binding CreateFusionProjectCommand}"
+                        Style="{StaticResource GhostButtonStyle}" HorizontalAlignment="Left" Margin="0 10 0 0" />
+                <Button Content="Retry Save" Command="{Binding RetryFusionSaveCommand}"
+                        Visibility="{Binding HasPendingFusionSave, Converter={StaticResource BooleanToVisibilityConverter}}"
+                        Style="{StaticResource GhostButtonStyle}" HorizontalAlignment="Left" Margin="0 8 0 0" />
+                <TextBlock Text="{Binding FusionProjectStatus}" Style="{StaticResource MutedLabelStyle}" TextWrapping="Wrap" Margin="0 8 0 0" />
+            </StackPanel>
+
             <StackPanel Margin="0 0 0 16" Visibility="{Binding IsUModel, Converter={StaticResource BooleanToVisibilityConverter}}">
                                     <TextBlock Text="Creates a new blank diagram in UModel." Style="{StaticResource MutedLabelStyle}" Margin="0 0 0 6" />
                                     <TextBlock Text="Create SysML diagram" Foreground="#E0E4EC" FontWeight="SemiBold" />
@@ -80,8 +98,8 @@
                             Style="{StaticResource GhostButtonStyle}" />
                 </StackPanel>
             </StackPanel>
-            <TextBlock Text="Artifact" Style="{StaticResource MutedLabelStyle}" />
-            <TextBlock Text="{Binding ArtifactLabel}"
+            <TextBlock Text="Artifact" Style="{StaticResource MutedLabelStyle}" Visibility="{Binding ShowWorkspaceDetails, Converter={StaticResource BooleanToVisibilityConverter}}" />
+            <TextBlock Text="{Binding ArtifactLabel}" Visibility="{Binding ShowWorkspaceDetails, Converter={StaticResource BooleanToVisibilityConverter}}"
                        Foreground="#C8D0DC" TextTrimming="CharacterEllipsis"
                        Margin="0 4 0 12" />
 
@@ -93,6 +111,9 @@
                     <Button.Style>
                         <Style TargetType="Button" BasedOn="{StaticResource GhostButtonStyle}">
                             <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsFusion}" Value="True">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                </DataTrigger>
                                 <DataTrigger Binding="{Binding IsUModel}" Value="True">
                                     <Setter Property="Visibility" Value="Collapsed" />
                                 </DataTrigger>
@@ -104,7 +125,7 @@
                         Command="{Binding EditCommand}"
                         ToolTip="{Binding EditTooltip}"
                         Style="{StaticResource GhostButtonStyle}" Margin="0 0 8 0" />
-                <Button Content="{Binding RunLabel}"
+                <Button Content="{Binding RunLabel}" Visibility="{Binding ShowWorkspaceDetails, Converter={StaticResource BooleanToVisibilityConverter}}"
                         Command="{Binding RunCommand}"
                         ToolTip="{Binding RunTooltip}"
                         Style="{StaticResource PrimaryButtonStyle}" />
@@ -129,7 +150,7 @@
                  A snapshot with a button, not a live view: nothing behind it is a database,
                  so nothing can push an update here.
                  ============================================================ -->
-            <DockPanel Grid.Column="0">
+            <DockPanel Grid.Column="0" Grid.ColumnSpan="{Binding ContentsColumnSpan}">
                 <StackPanel DockPanel.Dock="Top" Orientation="Horizontal">
                     <TextBlock Text="Contents"
                                Style="{StaticResource MutedLabelStyle}"
@@ -146,7 +167,42 @@
                         Padding="6">
                     <!-- SelectedItemChanged in code-behind rather than a binding, because
                          TreeView.SelectedItem is read-only in WPF and cannot be bound. -->
+                    <Grid>
+                    <DockPanel Visibility="{Binding IsMatlab, Converter={StaticResource BooleanToVisibilityConverter}}">
+                        <Button DockPanel.Dock="Top" Content="Add to DB" Command="{Binding AddSimulinkModelCommand}"
+                                Style="{StaticResource GhostButtonStyle}" HorizontalAlignment="Left" Margin="0 0 0 8"/>
+                        <ListBox x:Name="SimulinkContents" ItemsSource="{Binding SimulinkModels}" SelectedItem="{Binding SelectedSimulinkModel, Mode=TwoWay}"
+                                 Background="Transparent" Foreground="#E0E4EC" BorderThickness="0"
+                                 HorizontalContentAlignment="Stretch" AutomationProperties.Name="Project Simulink models">
+                            <ListBox.ItemTemplate><DataTemplate>
+                                <StackPanel Margin="4">
+                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
+                                    <TextBlock Text="{Binding Kind}" Style="{StaticResource MutedLabelStyle}"/>
+                                    <TextBlock Text="{Binding Detail}" TextWrapping="Wrap" Style="{StaticResource MutedLabelStyle}"/>
+                                </StackPanel>
+                            </DataTemplate></ListBox.ItemTemplate>
+                        </ListBox>
+                    </DockPanel>
+                    <ListBox x:Name="FusionContents" ItemsSource="{Binding FusionProjects}" SelectedItem="{Binding SelectedFusionProject, Mode=TwoWay}"
+                             Visibility="{Binding IsFusion, Converter={StaticResource BooleanToVisibilityConverter}}"
+                             Background="Transparent" BorderThickness="0"
+                             Foreground="#E0E4EC"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             HorizontalContentAlignment="Stretch"
+                             AutomationProperties.Name="Saved Fusion projects">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Margin="6">
+                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                    <TextBlock Text="{Binding Description}" TextWrapping="Wrap" Margin="0 4 0 0" />
+                                    <TextBlock Text="{Binding Hub, StringFormat='Hub: {0}'}"
+                                               Style="{StaticResource MutedLabelStyle}" Margin="0 4 0 0" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
                     <TreeView x:Name="ContentsTree"
+                              Visibility="{Binding ShowFileTree, Converter={StaticResource BooleanToVisibilityConverter}}"
                               ItemsSource="{Binding Tree}"
                               SelectedItemChanged="ContentsTree_SelectedItemChanged"
                               Background="Transparent"
@@ -184,12 +240,13 @@
                             </HierarchicalDataTemplate>
                         </TreeView.ItemTemplate>
                     </TreeView>
+                    </Grid>
                 </Border>
             </DockPanel>
 
         <!-- Run history. A stage used to be a boolean, which cannot express "ran, passed,
              three warnings" — and that is exactly what a turbine export produces. -->
-        <StackPanel Grid.Column="2">
+        <StackPanel Grid.Column="2" Visibility="{Binding ShowWorkspaceDetails, Converter={StaticResource BooleanToVisibilityConverter}}">
             <TextBlock Text="Run history" Style="{StaticResource MutedLabelStyle}" />
             <ListBox ItemsSource="{Binding Runs}"
                      Background="Transparent" BorderBrush="{StaticResource DwmDividerBrush}"

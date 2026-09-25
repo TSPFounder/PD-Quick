@@ -144,27 +144,7 @@
                                         </Style>
                                     </TextBlock.Style>
                                 </TextBlock>
-                                <StackPanel Margin="0 12 0 0">
-                                    <StackPanel.Style>
-                                        <Style TargetType="StackPanel">
-                                            <Setter Property="Visibility" Value="Collapsed" />
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding ToolId}" Value="fusion">
-                                                    <Setter Property="Visibility" Value="Visible" />
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </StackPanel.Style>
-                                    <TextBlock Text="Create a project in Fusion's currently selected hub." Style="{StaticResource MutedLabelStyle}" TextWrapping="Wrap" />
-                                    <TextBlock Text="Project name" Style="{StaticResource MutedLabelStyle}" Margin="0 8 0 4" />
-                                    <TextBox AutomationProperties.Name="Fusion project name" Text="{Binding DataContext.FusionProjectName, RelativeSource={RelativeSource AncestorType=UserControl}, UpdateSourceTrigger=PropertyChanged}" />
-                                    <TextBlock Text="Description" Style="{StaticResource MutedLabelStyle}" Margin="0 8 0 4" />
-                                    <TextBox AutomationProperties.Name="Fusion project description" Text="{Binding DataContext.FusionProjectDescription, RelativeSource={RelativeSource AncestorType=UserControl}, UpdateSourceTrigger=PropertyChanged}"
-                                             AcceptsReturn="True" TextWrapping="Wrap" MinHeight="54" MaxHeight="100" VerticalScrollBarVisibility="Auto" />
-                                    <Button Content="New Project" Command="{Binding DataContext.CreateFusionProjectCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                            Style="{StaticResource GhostButtonStyle}" HorizontalAlignment="Left" Margin="0 10 0 0" />
-                                    <TextBlock Text="{Binding DataContext.FusionProjectStatus, RelativeSource={RelativeSource AncestorType=UserControl}}" Style="{StaticResource MutedLabelStyle}" TextWrapping="Wrap" Margin="0 8 0 0" />
-                                </StackPanel>
+
 
                             </StackPanel>
                         </Border>
@@ -270,13 +250,141 @@
                 </Border>
             </TabItem>
             <TabItem Header="Systems">
-                <Border Background="{StaticResource DwmCardBrush}" CornerRadius="6"
-                        Padding="20" Margin="0 16 0 0" VerticalAlignment="Top">
+                <Border Background="{StaticResource DwmCardBrush}" CornerRadius="6" Padding="20" Margin="0 16 0 0">
                     <StackPanel>
-                        <TextBlock Text="Systems" Foreground="#E0E4EC" FontSize="18" FontWeight="SemiBold" />
-                        <TextBlock Text="Project systems will appear here."
-                                   Style="{StaticResource MutedLabelStyle}" Margin="0 8 0 0" />
+                        <TextBlock Text="Systems" Foreground="#E0E4EC" FontSize="18" FontWeight="SemiBold"/>
+                        <StackPanel Orientation="Horizontal" Margin="0 14 0 12">
+                            <Button Content="New System" Command="{Binding NewProjectSystemCommand}" Style="{StaticResource PrimaryButtonStyle}" Margin="0 0 10 0"/>
+                            <Button Content="Add from DB" Command="{Binding AddProjectSystemFromDbCommand}" Style="{StaticResource GhostButtonStyle}" Margin="0 0 10 0"/>
+                            <Button Content="Refresh" Command="{Binding RefreshProjectSystemsCommand}" Style="{StaticResource GhostButtonStyle}"/>
+                        </StackPanel>
+                        <ListBox ItemsSource="{Binding ProjectSystems}" SelectedItem="{Binding SelectedProjectSystem, Mode=TwoWay}"
+                                 MinHeight="180" MaxHeight="500" Background="Transparent" Foreground="#E0E4EC"
+                                 HorizontalContentAlignment="Stretch" AutomationProperties.Name="Project systems">
+                            <ListBox.ItemTemplate><DataTemplate><StackPanel Margin="8">
+                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="15"/>
+                                <TextBlock Text="{Binding SystemType}" Style="{StaticResource MutedLabelStyle}" Margin="0 4 0 0"/>
+                                <TextBlock Text="{Binding Description}" TextWrapping="Wrap" Margin="0 4 0 0"/>
+                            </StackPanel></DataTemplate></ListBox.ItemTemplate>
+                        </ListBox>
+                        <TextBlock Text="{Binding SystemsStatus}" Style="{StaticResource MutedLabelStyle}" TextWrapping="Wrap" Margin="0 12 0 0"/>
                     </StackPanel>
+                </Border>
+            </TabItem>
+            <TabItem Header="Designs">
+                <Border Background="{StaticResource DwmCardBrush}" CornerRadius="6" Padding="20" Margin="0 16 0 0">
+                    <StackPanel>
+                        <TextBlock Text="Designs" Foreground="#E0E4EC" FontSize="18" FontWeight="SemiBold"/>
+                        <TextBlock Text="Name (optional)" Style="{StaticResource MutedLabelStyle}" Margin="0 14 0 5"/>
+                        <TextBox Text="{Binding DesignName, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Design name"/>
+                        <TextBlock Text="Description" Style="{StaticResource MutedLabelStyle}" Margin="0 10 0 5"/>
+                        <TextBox Text="{Binding DesignDescription, UpdateSourceTrigger=PropertyChanged}" TextWrapping="Wrap" AcceptsReturn="True" Height="60"/>
+                        <WrapPanel Margin="0 14 0 12">
+                            <TextBlock Text="Model type" Style="{StaticResource MutedLabelStyle}" VerticalAlignment="Center" Margin="0 0 10 0"/>
+                            <ComboBox ItemsSource="{Binding DesignTypes}" SelectedItem="{Binding SelectedDesignType}" Width="180"
+                                      AutomationProperties.Name="CAD model type" Margin="0 0 12 0"/>
+                            <Button Content="Create" Command="{Binding CreateDesignCommand}" Style="{StaticResource PrimaryButtonStyle}" Margin="0 0 10 0"/>
+                            <Button Content="Refresh" Command="{Binding RefreshDesignsCommand}" Style="{StaticResource GhostButtonStyle}"/>
+                        </WrapPanel>
+                        <ListBox ItemsSource="{Binding Designs}" SelectedItem="{Binding SelectedDesign, Mode=TwoWay}"
+                                 MinHeight="180" MaxHeight="450" Background="Transparent" Foreground="#E0E4EC"
+                                 HorizontalContentAlignment="Stretch" AutomationProperties.Name="Project CAD models">
+                            <ListBox.ItemTemplate><DataTemplate><StackPanel Margin="8">
+                                <TextBlock Text="{Binding Model.Name}" FontWeight="SemiBold" FontSize="15"/>
+                                <TextBlock Text="{Binding Model.ModelType}" Style="{StaticResource MutedLabelStyle}" Margin="0 4 0 0"/>
+                                <TextBlock Text="{Binding Model.Description}" TextWrapping="Wrap" Margin="0 4 0 0"/>
+                            </StackPanel></DataTemplate></ListBox.ItemTemplate>
+                        </ListBox>
+                        <TextBlock Text="{Binding DesignsStatus}" Style="{StaticResource MutedLabelStyle}" TextWrapping="Wrap" Margin="0 12 0 0"/>
+                    </StackPanel>
+                </Border>
+            </TabItem>
+            <TabItem Header="Analysis">
+                <Border Background="{StaticResource DwmCardBrush}" CornerRadius="6" Padding="20" Margin="0 16 0 0">
+                    <StackPanel>
+                        <TextBlock Text="Analysis" Foreground="#E0E4EC" FontSize="18" FontWeight="SemiBold"/>
+                        <TextBlock Text="Name (optional)" Style="{StaticResource MutedLabelStyle}" Margin="0 14 0 5"/>
+                        <TextBox Text="{Binding AnalysisName, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Analysis name"/>
+                        <TextBlock Text="Description" Style="{StaticResource MutedLabelStyle}" Margin="0 10 0 5"/>
+                        <TextBox Text="{Binding AnalysisDescription, UpdateSourceTrigger=PropertyChanged}" TextWrapping="Wrap" AcceptsReturn="True" Height="60"/>
+                        <WrapPanel Margin="0 14 0 12">
+                            <TextBlock Text="Model type" Style="{StaticResource MutedLabelStyle}" VerticalAlignment="Center" Margin="0 0 10 0"/>
+                            <ComboBox ItemsSource="{Binding AnalysisTypes}" SelectedItem="{Binding SelectedAnalysisType}" Width="180"
+                                      AutomationProperties.Name="Analysis model type" Margin="0 0 12 0"/>
+                            <Button Content="Create" Command="{Binding CreateAnalysisCommand}" Style="{StaticResource PrimaryButtonStyle}" Margin="0 0 10 0"/>
+                            <Button Content="Refresh" Command="{Binding RefreshAnalysesCommand}" Style="{StaticResource GhostButtonStyle}"/>
+                        </WrapPanel>
+                        <ListBox ItemsSource="{Binding Analyses}" SelectedItem="{Binding SelectedAnalysis, Mode=TwoWay}"
+                                 MinHeight="180" MaxHeight="450" Background="Transparent" Foreground="#E0E4EC"
+                                 HorizontalContentAlignment="Stretch" AutomationProperties.Name="Project analysis models">
+                            <ListBox.ItemTemplate><DataTemplate><StackPanel Margin="8">
+                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="15"/>
+                                <TextBlock Text="{Binding ModelType}" Style="{StaticResource MutedLabelStyle}" Margin="0 4 0 0"/>
+                                <TextBlock Text="{Binding Description}" TextWrapping="Wrap" Margin="0 4 0 0"/>
+                            </StackPanel></DataTemplate></ListBox.ItemTemplate>
+                        </ListBox>
+                        <TextBlock Text="{Binding AnalysesStatus}" Style="{StaticResource MutedLabelStyle}" TextWrapping="Wrap" Margin="0 12 0 0"/>
+                    </StackPanel>
+                </Border>
+            </TabItem>
+            <TabItem Header="Simulations">
+                <Border Background="{StaticResource DwmCardBrush}" CornerRadius="6" Padding="20" Margin="0 16 0 0">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <StackPanel>
+                            <TextBlock Text="Simulations" Foreground="#E0E4EC" FontSize="18" FontWeight="SemiBold"/>
+                            <TextBlock Text="Name (optional)" Style="{StaticResource MutedLabelStyle}" Margin="0 14 0 5"/>
+                            <TextBox Text="{Binding SimulationName, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Simulation name"/>
+                            <TextBlock Text="Description" Style="{StaticResource MutedLabelStyle}" Margin="0 10 0 5"/>
+                            <TextBox Text="{Binding SimulationDescription, UpdateSourceTrigger=PropertyChanged}" TextWrapping="Wrap" AcceptsReturn="True" Height="60" AutomationProperties.Name="Simulation description"/>
+                            <TextBlock Text="UE project (.uproject, optional)" Style="{StaticResource MutedLabelStyle}" Margin="0 10 0 5"/>
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Content="Browse…" Command="{Binding BrowseSimulationProjectCommand}" Style="{StaticResource GhostButtonStyle}" Margin="10 0 0 0"/>
+                                <TextBox Text="{Binding SimulationProjectPath, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" AutomationProperties.Name="Unreal project path"/>
+                            </DockPanel>
+                            <WrapPanel Margin="0 14 0 12">
+                                <Button Content="Create" Command="{Binding CreateSimulationCommand}" Style="{StaticResource PrimaryButtonStyle}" Margin="0 0 10 0"/>
+                                <Button Content="Refresh" Command="{Binding RefreshSimulationsCommand}" Style="{StaticResource GhostButtonStyle}"/>
+                            </WrapPanel>
+                            <ListBox ItemsSource="{Binding Simulations}" SelectedItem="{Binding SelectedSimulation, Mode=TwoWay}"
+                                     MinHeight="180" MaxHeight="450" Background="Transparent" Foreground="#E0E4EC"
+                                     HorizontalContentAlignment="Stretch" AutomationProperties.Name="Project UE simulations">
+                                <ListBox.ItemTemplate><DataTemplate><StackPanel Margin="8">
+                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="15"/>
+                                    <TextBlock Text="{Binding UnrealProjectPath}" Style="{StaticResource MutedLabelStyle}" TextWrapping="Wrap" Margin="0 4 0 0"/>
+                                    <TextBlock Text="{Binding Description}" TextWrapping="Wrap" Margin="0 4 0 0"/>
+                                </StackPanel></DataTemplate></ListBox.ItemTemplate>
+                            </ListBox>
+                            <TextBlock Text="{Binding SimulationsStatus}" Style="{StaticResource MutedLabelStyle}" TextWrapping="Wrap" Margin="0 12 0 0"/>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Border>
+            </TabItem>
+            <TabItem Header="SysML">
+                <Border Background="{StaticResource DwmCardBrush}" CornerRadius="6" Padding="20" Margin="0 16 0 0">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <StackPanel>
+                            <TextBlock Text="SysML / UModel" Foreground="#E0E4EC" FontSize="18" FontWeight="SemiBold"/>
+                            <TextBlock Text="Name (optional)" Style="{StaticResource MutedLabelStyle}" Margin="0 14 0 5"/>
+                            <TextBox Text="{Binding SysMlName, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="UModel project name"/>
+                            <TextBlock Text="Description" Style="{StaticResource MutedLabelStyle}" Margin="0 10 0 5"/>
+                            <TextBox Text="{Binding SysMlDescription, UpdateSourceTrigger=PropertyChanged}" TextWrapping="Wrap" AcceptsReturn="True" Height="60" AutomationProperties.Name="UModel project description"/>
+                            <WrapPanel Margin="0 14 0 12">
+                                <Button Content="Create" Command="{Binding CreateSysMlProjectCommand}" Style="{StaticResource PrimaryButtonStyle}" Margin="0 0 10 0"/>
+                                <Button Content="Open" Command="{Binding OpenSysMlProjectCommand}" Style="{StaticResource GhostButtonStyle}" Margin="0 0 10 0"/>
+                                <Button Content="Refresh" Command="{Binding RefreshSysMlProjectsCommand}" Style="{StaticResource GhostButtonStyle}"/>
+                            </WrapPanel>
+                            <ListBox ItemsSource="{Binding SysMlProjects}" SelectedItem="{Binding SelectedSysMlProject, Mode=TwoWay}"
+                                     MinHeight="180" MaxHeight="450" Background="Transparent" Foreground="#E0E4EC"
+                                     HorizontalContentAlignment="Stretch" AutomationProperties.Name="Project UModel projects">
+                                <ListBox.ItemTemplate><DataTemplate><StackPanel Margin="8">
+                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="15"/>
+                                    <TextBlock Text="{Binding UModelProjectPath}" Style="{StaticResource MutedLabelStyle}" TextWrapping="Wrap" Margin="0 4 0 0"/>
+                                    <TextBlock Text="{Binding Description}" TextWrapping="Wrap" Margin="0 4 0 0"/>
+                                </StackPanel></DataTemplate></ListBox.ItemTemplate>
+                            </ListBox>
+                            <TextBlock Text="{Binding SysMlStatus}" Style="{StaticResource MutedLabelStyle}" TextWrapping="Wrap" Margin="0 12 0 0"/>
+                        </StackPanel>
+                    </ScrollViewer>
                 </Border>
             </TabItem>
         </TabControl>

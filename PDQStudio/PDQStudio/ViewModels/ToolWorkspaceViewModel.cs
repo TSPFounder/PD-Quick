@@ -29,11 +29,11 @@ namespace PDQStudio.ViewModels
         public ObservableCollection<ToolRun> Runs { get; } = new();
 
         public string Title => Model.Title;
-        public string RunLabel => Model.RunLabel;
+        public string RunLabel => IsMatlab ? "Open Selected in MATLAB" : Model.RunLabel;
         public string Subtitle => Model.Subtitle;
         public string AccentColor => Model.AccentColor;
         public string? KnownLimitation => IsMatlab ? "R2011a remains the default. Choose and save a release for this project. Test model compatibility before saving older models in R2025b." : Model.KnownLimitation;
-        public bool HasLimitation => !string.IsNullOrWhiteSpace(Model.KnownLimitation);
+        public bool HasLimitation => !IsFusion && !string.IsNullOrWhiteSpace(KnownLimitation);
 
         public string ArtifactLabel => Model.ArtifactPath ?? "No artifact configured for this stage";
 
@@ -51,13 +51,15 @@ namespace PDQStudio.ViewModels
         // Tooltips carry the reason a button is disabled. A greyed-out control that will not
         // say why is the same defect as a button that silently does nothing.
         public string? CreateTooltip => Model.WhyNot(ToolAction.Create);
-        public string? EditTooltip =>
+        public string? EditTooltip => IsFusion
+            ? SelectedFusionProject is { } project ? $"Open {project.Name} in Fusion" : "Select a Fusion project in Contents."
+            :
             SelectedNode is { Exists: true, Path: not null } n
                 ? $"Open {System.IO.Path.GetFileName(n.Path)}"
                 : SelectedNode is { IsMissing: true } m
                     ? $"{System.IO.Path.GetFileName(m.Path)} is not on disk."
                     : Model.WhyNot(ToolAction.Edit);
-        public string? RunTooltip => Model.WhyNot(ToolAction.Run);
+        public string? RunTooltip => IsMatlab ? "Select a model in Contents to open it in the chosen MATLAB release." : Model.WhyNot(ToolAction.Run);
 
         /// <summary>
         /// This stage's contents: the artifact it works on, the results beside it, and this
@@ -88,6 +90,74 @@ namespace PDQStudio.ViewModels
             EditCommand.NotifyCanExecuteChanged();
         }
 
+        public bool ShowWorkspaceDetails => !IsFusion;
+        public bool ShowFileTree => !IsFusion && !IsMatlab;
+        public int ContentsColumnSpan => IsFusion ? 3 : 1;
+        private readonly Services.FusionProjectStore _fusionProjectStore;
+        private Services.SavedFusionProject? _pendingFusionProject;
+        public ObservableCollection<Services.SavedFusionProject> FusionProjects { get; } = new();
+        [ObservableProperty] private bool _hasPendingFusionSave;
+        [ObservableProperty]
+        [NotifyCanExecuteChangedFor(nameof(EditCommand))]
+        [NotifyPropertyChangedFor(nameof(EditTooltip))]
+        private Services.SavedFusionProject? _selectedFusionProject;
+
+        [RelayCommand]
+        private void RetryFusionSave()
+        {
+            if (_pendingFusionProject is null) return;
+            try
+            {
+                _fusionProjectStore.Save(_pendingFusionProject);
+                FusionProjectStatus = $"Created {_pendingFusionProject.Name} in {_pendingFusionProject.Hub} and saved to PD Quick.";
+                _pendingFusionProject = null;
+                HasPendingFusionSave = false;
+                RefreshTree();
+            }
+            catch (Exception ex)
+            {
+                FusionProjectStatus = $"The project exists in Fusion, but saving to PD Quick failed: {ex.Message} Use Retry Save before closing this window.";
+            }
+            CreateFusionProjectCommand.NotifyCanExecuteChanged();
+        }
+
+        public bool IsFusion => Model.ToolId == ToolRegistry.Fusion;
+        [ObservableProperty]
+        [NotifyCanExecuteChangedFor(nameof(CreateFusionProjectCommand))]
+        private string _fusionProjectName = string.Empty;
+        [ObservableProperty] private string _fusionProjectDescription = string.Empty;
+        [ObservableProperty] private string _fusionProjectStatus = string.Empty;
+        [ObservableProperty]
+        [NotifyCanExecuteChangedFor(nameof(CreateFusionProjectCommand))]
+        private bool _isCreatingFusionProject;
+
+        private bool CanCreateFusionProject() =>
+            IsFusion && !HasPendingFusionSave && !IsBusy && !IsCreatingFusionProject && !string.IsNullOrWhiteSpace(FusionProjectName);
+
+        [RelayCommand(CanExecute = nameof(CanCreateFusionProject))]
+        private async Task CreateFusionProjectAsync()
+        {
+            if (!CanCreateFusionProject()) return;
+            IsCreatingFusionProject = true;
+            IsBusy = true;
+            FusionProjectStatus = "Creating project in Fusion...";
+            try
+            {
+                using var runner = new global::Fusion.Scripting.FusionPythonHttpRunner();
+                var service = new DWM.Shared.Tooling.Cad.FusionProjectService(runner);
+                var description = FusionProjectDescription;
+                var project = await service.CreateAsync(FusionProjectName, description);
+                _pendingFusionProject = new(_matlabProjectId, project.Id, project.Name,
+                    description, project.Hub, DateTimeOffset.UtcNow.ToString("O"));
+                HasPendingFusionSave = true;
+                RetryFusionSave();
+                FusionProjectName = string.Empty;
+                FusionProjectDescription = string.Empty;
+            }
+            catch (Exception ex) { FusionProjectStatus = ex.Message; }
+            finally { IsCreatingFusionProject = false; IsBusy = false; }
+        }
+
         public bool IsUModel => Model.ToolId == ToolRegistry.UModel;
         private readonly SysML.SysmlDiagramCreator _diagramCreator = new();
         public IReadOnlyList<SysML.SysmlDiagramKind> SysmlDiagramTypes => SysML.SysmlDiagramCreator.Kinds;
@@ -115,6 +185,49 @@ namespace PDQStudio.ViewModels
             finally { IsBusy = false; CreateSysmlDiagramCommand.NotifyCanExecuteChanged(); }
         }
 
+        private readonly Services.SimulinkModelStore _simulinkStore = new();
+        public ObservableCollection<Services.SimulinkModelEntry> SimulinkModels { get; } = new();
+        [ObservableProperty]
+        [NotifyCanExecuteChangedFor(nameof(RunCommand))]
+        private Services.SimulinkModelEntry? _selectedSimulinkModel;
+
+        [RelayCommand]
+        private void AddSimulinkModel()
+        {
+            var dialog = new Views.AddSimulinkModelWindow(_simulinkStore, _matlabProjectId);
+            dialog.Owner = System.Windows.Application.Current.Windows.OfType<System.Windows.Window>()
+                .FirstOrDefault(w => ReferenceEquals(w.DataContext, this));
+            if (dialog.ShowDialog() != true) return;
+            RefreshTree();
+            SelectedSimulinkModel = SimulinkModels.FirstOrDefault(m =>
+                string.Equals(m.FilePath, dialog.AddedFilePath, StringComparison.OrdinalIgnoreCase));
+            StatusMessage = $"Added {Path.GetFileNameWithoutExtension(dialog.AddedFilePath)} to the database.";
+        }
+        private void RefreshSimulinkModels()
+        {
+            try
+            {
+                var selected = SelectedSimulinkModel?.FilePath;
+                var folder = Model.ProjectRoot;
+                var localGui = Path.Combine(folder, "wtGui.m");
+                var gui = File.Exists(localGui) ? localGui :
+                    @"C:\DreamWorldMaker\Repos\DWM_Dev\Models\Simulink\MVP_WindTurbine\wtGui.m";
+                _simulinkStore.Register(_matlabProjectId, gui);
+                if (Directory.Exists(folder))
+                    foreach (var path in Directory.EnumerateFiles(folder))
+                        if (Path.GetExtension(path).ToLowerInvariant() is ".mdl" or ".slx")
+                            _simulinkStore.Register(_matlabProjectId, path);
+                if (Model.ArtifactPath is { } artifact && File.Exists(artifact)
+                    && Path.GetExtension(artifact).ToLowerInvariant() is ".mdl" or ".slx")
+                    _simulinkStore.Register(_matlabProjectId, artifact);
+                var rows = _simulinkStore.Load(_matlabProjectId);
+                SimulinkModels.Clear();
+                foreach (var row in rows) SimulinkModels.Add(row);
+                SelectedSimulinkModel = rows.FirstOrDefault(m => m.FilePath == selected);
+            }
+            catch (Exception ex) { StatusMessage = "Could not load Simulink models: " + ex.Message; }
+        }
+
         public bool IsMatlab => Model.ToolId == ToolRegistry.Matlab;
         public IReadOnlyList<string> MatlabReleases => MatlabInstallation.Releases;
         private readonly MatlabSelectionStore _matlabStore = new();
@@ -126,6 +239,7 @@ namespace PDQStudio.ViewModels
         partial void OnIsBusyChanged(bool value)
         {
             OnPropertyChanged(nameof(MatlabControlsEnabled));
+            CreateFusionProjectCommand.NotifyCanExecuteChanged();
             CreateSysmlDiagramCommand.NotifyCanExecuteChanged();
             CreateCommand.NotifyCanExecuteChanged();
             EditCommand.NotifyCanExecuteChanged();
@@ -173,9 +287,10 @@ namespace PDQStudio.ViewModels
         }
         private readonly ToolRegistry _registry = new();
 
-        public ToolWorkspaceViewModel(ToolWorkspaceModel model, string? projectId = null)
+        public ToolWorkspaceViewModel(ToolWorkspaceModel model, string? projectId = null, Services.FusionProjectStore? fusionProjectStore = null)
         {
             Model = model ?? throw new ArgumentNullException(nameof(model));
+            _fusionProjectStore = fusionProjectStore ?? new();
             _matlabProjectId = projectId ?? model.ProjectRoot;
             if (IsMatlab)
             {
@@ -204,6 +319,21 @@ namespace PDQStudio.ViewModels
         [RelayCommand]
         public void RefreshTree()
         {
+            if (IsMatlab) { RefreshSimulinkModels(); return; }
+            if (IsFusion)
+            {
+                try
+                {
+                    var selected = SelectedFusionProject;
+                    var projects = _fusionProjectStore.Load();
+                    FusionProjects.Clear();
+                    foreach (var project in projects) FusionProjects.Add(project);
+                    SelectedFusionProject = projects.FirstOrDefault(p => p.ProjectId == selected?.ProjectId && p.FusionId == selected?.FusionId);
+                    StatusMessage = projects.Count == 0 ? "No Fusion projects saved in PD Quick yet." : string.Empty;
+                }
+                catch (Exception ex) { StatusMessage = "Could not load saved Fusion projects: " + ex.Message; }
+                return;
+            }
             Tree.Clear();
             Tree.Add(WorldTreeBuilder.BuildForWorkspace(Model, _registry, Runs));
         }
@@ -229,14 +359,14 @@ namespace PDQStudio.ViewModels
         /// could be selected, sit there plainly present, and the button would stay greyed out
         /// -- a control refusing to do the thing the row in front of it obviously means.
         /// </summary>
-        private bool CanEdit() =>
+        private bool CanEdit() => IsFusion ? !IsBusy && SelectedFusionProject is not null :
             !IsBusy &&
             (SelectedNode?.Exists == true
              || (Model.Kind != ToolKind.FileOnly
                  && Model.Availability != ToolAvailability.NotFound
                  && ArtifactOnDisk));
 
-        private bool CanRun() => Model.CanRun && !IsBusy && !IsCheckingMatlab;
+        private bool CanRun() => !IsBusy && !IsCheckingMatlab && (IsMatlab ? SelectedSimulinkModel is not null : Model.CanRun);
 
         [RelayCommand(CanExecute = nameof(CanCreate))]
         private void Create()
@@ -304,8 +434,29 @@ namespace PDQStudio.ViewModels
         }
 
         [RelayCommand(CanExecute = nameof(CanEdit))]
-        private void Edit()
+        private async Task EditAsync()
         {
+            if (!CanEdit()) return;
+            if (IsFusion)
+            {
+                var selected = SelectedFusionProject!;
+                IsBusy = true;
+                StatusMessage = $"Opening {selected.Name} in Fusion...";
+                try
+                {
+                    using var runner = new global::Fusion.Scripting.FusionPythonHttpRunner();
+                    var service = new DWM.Shared.Tooling.Cad.FusionProjectService(runner);
+                    await service.OpenAsync(selected.FusionId);
+                    var popup = new Views.FusionEditProjectWindow(new FusionEditProjectViewModel(selected));
+                    popup.Owner = System.Windows.Application.Current.Windows.OfType<System.Windows.Window>()
+                        .FirstOrDefault(w => ReferenceEquals(w.DataContext, this));
+                    popup.Show();
+                    StatusMessage = $"Opened {selected.Name} in Fusion's Data Panel.";
+                }
+                catch (Exception ex) { StatusMessage = ex.Message; }
+                finally { IsBusy = false; }
+                return;
+            }
             // EDIT MEANS LAUNCH THE OWNING APPLICATION. PDQStudio does not edit these formats
             // and should not try to -- the shell association is what knows which app owns a
             // .bdf, a .slx or an .f3d.
@@ -491,7 +642,11 @@ namespace PDQStudio.ViewModels
         /// </summary>
         private async Task OpenMatlabGuiAsync()
         {
-            var codeDirectory = Model.ProjectRoot;
+            var model = SelectedSimulinkModel;
+            if (model is null) { StatusMessage = "Select a model in Contents."; return; }
+            if (!model.Exists) { StatusMessage = model.Detail; return; }
+            var codeDirectory = Path.GetDirectoryName(model.FilePath)!;
+            var openCommand = model.OpenCommand();
             if (string.IsNullOrWhiteSpace(codeDirectory) || !Directory.Exists(codeDirectory))
             {
                 StatusMessage =
@@ -506,19 +661,19 @@ namespace PDQStudio.ViewModels
             try
             {
                 var selected = SaveMatlabSelection();
-                var attached = await Task.Run(() => TryOpenInRunningMatlab(codeDirectory, selected));
+                var attached = await Task.Run(() => TryOpenInRunningMatlab(codeDirectory, selected, openCommand));
 
                 if (attached)
                 {
                     StatusMessage =
-                        $"wtGui is open in the MATLAB you already had running ({MatlabProgId}). " +
-                        "Run the scenario and export the channel CSVs there.";
+                        $"{model.Name} is open in the MATLAB you already had running ({MatlabProgId}). " +
+                        "Continue working in MATLAB.";
                 }
                 else
                 {
-                    LaunchMatlabWithGui(codeDirectory, selected);
+                    LaunchMatlabWithGui(codeDirectory, selected, openCommand);
                     StatusMessage =
-                        $"Starting MATLAB {MatlabRelease} with wtGui. Startup can take a little while, and " +
+                        $"Starting MATLAB {MatlabRelease} with {model.Name}. Startup can take a little while, and " +
                         "this session is yours -- closing PDQStudio will not close it.";
                 }
             }
@@ -541,7 +696,7 @@ namespace PDQStudio.ViewModels
         /// Run wtGui in an ALREADY-RUNNING MATLAB. Returns false when there is none, which is
         /// not a failure -- it is the signal to launch one instead.
         /// </summary>
-        private static bool TryOpenInRunningMatlab(string codeDirectory, MatlabInstallation selected)
+        private static bool TryOpenInRunningMatlab(string codeDirectory, MatlabInstallation selected, string openCommand)
         {
             MatlabComSession session;
             try
@@ -561,23 +716,20 @@ namespace PDQStudio.ViewModels
                 selected.VerifySession(session);
 
                 session.Execute(MatlabStageService.BuildGuardedCommand(
-                    $"addpath({MatlabStageService.MatlabLiteral(codeDirectory)});"));
+                    $"addpath({MatlabStageService.MatlabLiteral(codeDirectory)},'-begin');"));
 
                 var pathError = session.GetCharArray(MatlabStageService.ErrorSentinel);
                 if (!string.IsNullOrWhiteSpace(pathError))
                     throw new MatlabStageException($"MATLAB could not add the path: {pathError}");
 
-                session.Execute(MatlabStageService.BuildGuardedCommand("wtGui"));
+                session.Execute(MatlabStageService.BuildGuardedCommand(openCommand));
 
                 var guiError = session.GetCharArray(MatlabStageService.ErrorSentinel);
                 if (!string.IsNullOrWhiteSpace(guiError))
                     throw new MatlabStageException(
-                        $"wtGui did not start.\n\n  MATLAB said: {guiError}\n\n" +
+                        $"The selected model did not open.\n\n  MATLAB said: {guiError}\n\n" +
                         $"  Path added: {codeDirectory}\n\n" +
-                        "ADDPATH SUCCEEDS ON A FOLDER WITH NO .m FILES IN IT, so a wrong folder " +
-                        "surfaces here rather than one step earlier. In MATLAB, run " +
-                        "`which wtGui` and set the project's Simulink model path to the folder " +
-                        "it reports.");
+                        "Check the selected file and its compatibility with the chosen MATLAB release.");
             }
 
             return true;
@@ -587,10 +739,10 @@ namespace PDQStudio.ViewModels
         /// Start matlab.exe with -r, so the session is an ordinary user process rather than an
         /// automation server we own.
         /// </summary>
-        private void LaunchMatlabWithGui(string codeDirectory, MatlabInstallation selected)
+        private void LaunchMatlabWithGui(string codeDirectory, MatlabInstallation selected, string openCommand)
         {
             selected.Validate();
-            var command = $"assert(strcmp(version('-release'),'{selected.Release[1..]}'),'Wrong MATLAB release'); addpath({MatlabStageService.MatlabLiteral(codeDirectory)}); wtGui";
+            var command = $"assert(strcmp(version('-release'),'{selected.Release[1..]}'),'Wrong MATLAB release'); addpath({MatlabStageService.MatlabLiteral(codeDirectory)},'-begin'); {openCommand}";
             var start = new ProcessStartInfo(selected.ExecutablePath)
             {
                 WorkingDirectory = codeDirectory,

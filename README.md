@@ -36,7 +36,7 @@ Verified against installed UModel 2026: all nine exact diagram kinds persisted t
 
 ## Fusion projects
 
-On a world's Fusion card, enter a project name and description, then click **New Project**. The project is created in Fusion's currently selected hub; the description is passed to Autodesk's project purpose field. Open Fusion, sign in, select the intended hub in its Data Panel, and enable the DWM Fusion add-in first. The button reports the created project's name and hub. Blank names are disabled, and existing names in that hub are rejected.
+In a project's Apps tab, click **Open workspace** on the Fusion 360 card. Enter a project name and description there, then click **New Project**. The project is created in Fusion's currently selected hub; the description is passed to Autodesk's project purpose field. Open Fusion, sign in, select the intended hub in its Data Panel, and enable the DWM Fusion add-in first. The button reports the created project's name and hub. Blank names are disabled, and existing names in that hub are rejected.
 
 This creates a cloud project, not a design document. Connection errors and timeouts are not automatically retried; check Fusion's Data Panel before retrying an uncertain result.
 
@@ -47,3 +47,5 @@ API: https://help.autodesk.com/cloudhelp/ENU/Fusion-360-API/files/DataProjects_a
 Systems Library lists saved `SE_Library.SE_System` objects from the referenced SystemsEngineeringLibrary. **New System** opens a separate popup window with Name, Description, and the SystemType enum choices; **Save** persists the object before adding it to the list. A name is required. Cancel leaves the database unchanged, and failed saves keep the form available for retry.
 
 The application database is `%APPDATA%\PD Quick\PDQuick.db`. Its `SE_System` table stores ID, Name, Description, and SystemType. The database and table are created automatically without replacing other tables. These records are global to PD Quick; the existing project library and model file locations are unchanged. Refresh reloads saved systems.
+
+Fusion workspace Contents lists all Fusion projects saved in the PD Quick database. Successful creations are saved to the FusionProject table in %APPDATA%\PD Quick\PDQuick.db, alongside the systems table, with the Fusion ID, name, description, hub, creation time, and parent PD Quick project ID. Reopening the workspace or selecting Refresh reloads this list and retains the selected project when available. Select a saved row and click Edit to open that exact Fusion project in the Data Panel through the DWM Fusion add-in. Fusion must be running with the add-in enabled; unavailable projects and connection failures are shown in the workspace. Projects created before this feature are not automatically imported. If Fusion succeeds but the local save fails, Retry Save retries only the database write; keep the workspace open until the save succeeds.

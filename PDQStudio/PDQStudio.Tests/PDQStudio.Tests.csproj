@@ -50,5 +50,11 @@
   <ItemGroup>
     <ProjectReference Include="..\..\SystemsEngineeringLibrary\SystemsEngineeringLibrary\SystemsEngineeringLibrary.csproj" />
     <Compile Include="..\PDQStudio\Services\SystemsLibraryStore.cs" Link="SystemsLibraryStore.cs" />
+    <Compile Include="..\PDQStudio\Services\FusionProjectStore.cs" Link="FusionProjectStore.cs" />
   </ItemGroup>
+  <ItemGroup><Compile Include="..\PDQStudio\Services\SimulinkModelStore.cs" Link="SimulinkModelStore.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="..\PDQStudio\Services\DesignsStore.cs" Link="DesignsStore.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="..\PDQStudio\Services\AnalysesStore.cs" Link="AnalysesStore.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="..\PDQStudio\Services\SimulationsStore.cs" Link="SimulationsStore.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="..\PDQStudio\Services\SysMlStore.cs" Link="SysMlStore.cs" /></ItemGroup>
 </Project>

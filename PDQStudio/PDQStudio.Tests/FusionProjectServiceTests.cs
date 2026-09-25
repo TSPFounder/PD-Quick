@@ -22,6 +22,55 @@ public sealed class FusionProjectServiceTests
     }
 
     [Fact]
+    public async Task OpenUsesExactEncodedIdAndRequiresMatchingConfirmation()
+    {
+        var id = "id-'Δ";
+        var runner = new Runner { Reply = new() { Success = true, Output = JsonSerializer.Serialize(new { id }) } };
+        await new FusionProjectService(runner).OpenAsync(id);
+        var source = runner.Package!.EntrySource;
+        var encoded = source.Split("b64decode('")[1].Split("'")[0];
+        using var payload = JsonDocument.Parse(Convert.FromBase64String(encoded));
+        Assert.Equal(id, payload.RootElement.GetProperty("id").GetString());
+        Assert.DoesNotContain(id, source);
+        Assert.Contains("data.activeProject = project", source);
+        Assert.Contains("itemById(request['id'])", source);
+        Assert.DoesNotContain("projects.add", source);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("{}")]
+    [InlineData("{\"id\":\"wrong\"}")]
+    public async Task OpenRejectsInvalidOrWrongReceipt(string output)
+    {
+        var runner = new Runner { Reply = new() { Success = true, Output = output } };
+        await Assert.ThrowsAsync<InvalidOperationException>(() => new FusionProjectService(runner).OpenAsync("saved-id"));
+    }
+
+    [Fact]
+    public async Task OpenRejectsEmptyIdWithoutContactingFusion()
+    {
+        var runner = new Runner();
+        await Assert.ThrowsAsync<ArgumentException>(() => new FusionProjectService(runner).OpenAsync(" "));
+        Assert.Null(runner.Package);
+    }
+
+    [Fact]
+    public async Task OpenReportsBridgeFailure()
+    {
+        var runner = new Runner { Failure = new HttpRequestException("refused") };
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => new FusionProjectService(runner).OpenAsync("saved-id"));
+        Assert.Contains("enable the DWM Fusion add-in", ex.Message);
+    }
+
+    [Fact]
+    public async Task OpenReportsDeletedOrInaccessibleProject()
+    {
+        var runner = new Runner { Reply = new() { Success = false, Error = "Project unavailable" } };
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => new FusionProjectService(runner).OpenAsync("saved-id"));
+        Assert.Equal("Project unavailable", ex.Message);
+    }
+    [Fact]
     public async Task UserTextIsEncodedAndDescriptionSurvivesQuotesNewlinesAndUnicode()
     {
         var runner = new Runner();
