@@ -63,7 +63,7 @@ namespace SE_Library
         public string? BehaviorModelRef { get; set; }
 
         public List<SystemPort> Ports { get; } = new();
-        public List<DWM_SE_Requirement> AllocatedRequirements { get; } = new();
+        public List<SystemRequirement> AllocatedRequirements { get; } = new();
 
         public SystemPort AddPort(string name, PortDirection direction, FlowType flowType)
         {
@@ -144,7 +144,7 @@ namespace SE_Library
         public string? IBD_DiagramRef { get; set; }
 
         public List<LogicalPort> Ports { get; } = new();
-        public List<DWM_SE_Requirement> AllocatedRequirements { get; } = new();
+        public List<SystemRequirement> AllocatedRequirements { get; } = new();
         public List<LogicalComponent> SubComponents { get; } = new();
         public List<LogicalInterface> Interfaces { get; } = new();
 
@@ -248,7 +248,7 @@ namespace SE_Library
         public string? CADModelId { get; set; }
 
         public List<PhysicalPort> Ports { get; } = new();
-        public List<DWM_SE_Requirement> AllocatedRequirements { get; } = new();
+        public List<SystemRequirement> AllocatedRequirements { get; } = new();
     }
 
     /// <summary>

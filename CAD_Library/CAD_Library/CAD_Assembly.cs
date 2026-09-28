@@ -1,4 +1,4 @@
-﻿
+
 
 using System;
 using System.Collections.Generic;
@@ -370,8 +370,8 @@ namespace CAD
                 while (reader.Read())
                 {
                     var req = new SystemRequirement(
-                        reader["SystemRequirementID"] as string,
-                        reader["Name"] as string
+                        reader["SystemRequirementID"] as string ?? string.Empty,
+                        reader["Name"] as string ?? string.Empty
                     );
                     assembly.SystemRequirements.Add(req);
                 }

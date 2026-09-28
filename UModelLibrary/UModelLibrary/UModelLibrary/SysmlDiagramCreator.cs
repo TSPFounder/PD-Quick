@@ -72,6 +72,17 @@ public sealed class SysmlDiagramCreator : IDisposable
         if (!File.Exists(projectPath) || new FileInfo(projectPath).Length == 0)
             throw new IOException("UModel did not save the new project.");
     }
+    public void OpenProject(string projectPath)
+    {
+        if (Thread.CurrentThread.GetApartmentState() != ApartmentState.STA)
+            throw new InvalidOperationException("UModel requires an STA thread.");
+        projectPath = Path.GetFullPath(projectPath);
+        if (!projectPath.EndsWith(".ump", StringComparison.OrdinalIgnoreCase) || !File.Exists(projectPath))
+            throw new FileNotFoundException("Select an existing UModel .ump project.", projectPath);
+        EnsureProject(projectPath);
+        if (!string.Equals((string)application!.ActiveDocument.FullName, projectPath, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("UModel did not open the selected project.");
+    }
     private void EnsureProject(string projectPath)
     {
         if (document is not null)

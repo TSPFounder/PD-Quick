@@ -1,9 +1,11 @@
 [Bb]in/
 [Oo]bj/
 .vs/
+.claude/
 *.user
 *.suo
 *.log
+*.Backup.tmp
 TestResults/
 .env
 .env.*

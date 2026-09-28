@@ -59,6 +59,7 @@ namespace PDQStudio.ViewModels
         {
             World = world;
             RefreshProjectSystems();
+            RefreshMissions();
             RefreshDesigns();
             RefreshAnalyses();
             RefreshSimulations();
@@ -219,7 +220,9 @@ namespace PDQStudio.ViewModels
                 return;
             }
 
-            var window = new ToolWorkspaceWindow(new ToolWorkspaceViewModel(tile, World.WorldId.ToString()))
+            var workspace = new ToolWorkspaceViewModel(tile, World.WorldId.ToString(), projectName: World.Name);
+            workspace.UModelProjectAdded += RefreshSysMlProjects;
+            var window = new ToolWorkspaceWindow(workspace)
             {
                 Owner = Application.Current?.MainWindow
             };

@@ -37,7 +37,7 @@ namespace SE_Library
 
         public List<Actor> Actors { get; } = new();
         public List<UseCase> UseCases { get; } = new();
-        public List<DWM_SE_Requirement> Requirements { get; } = new();
+        public List<SystemRequirement> Requirements { get; } = new();
     }
 
     /// <summary>
@@ -59,7 +59,7 @@ namespace SE_Library
 
         private readonly List<Actor> _actors = new();
         private readonly List<UseCase> _useCases = new();
-        private readonly List<DWM_SE_Requirement> _requirements = new();
+        private readonly List<SystemRequirement> _requirements = new();
         private readonly List<LogicalComponent> _logicalComponents = new();
         private readonly List<PhysicalComponent> _physicalComponents = new();
         private int _reqCounter = 1;

@@ -35,7 +35,7 @@ namespace PDQStudio.ViewModels
         public string? KnownLimitation => IsMatlab ? "R2011a remains the default. Choose and save a release for this project. Test model compatibility before saving older models in R2025b." : Model.KnownLimitation;
         public bool HasLimitation => !IsFusion && !string.IsNullOrWhiteSpace(KnownLimitation);
 
-        public string ArtifactLabel => Model.ArtifactPath ?? "No artifact configured for this stage";
+        public string ArtifactLabel => (IsUModel ? UModelProjectPath : IsFemap ? SelectedFemapModel?.Path ?? Model.ArtifactPath : Model.ArtifactPath) ?? "No artifact configured for this stage";
 
         public string AvailabilityLabel => Model.Availability switch
         {
@@ -50,8 +50,10 @@ namespace PDQStudio.ViewModels
 
         // Tooltips carry the reason a button is disabled. A greyed-out control that will not
         // say why is the same defect as a button that silently does nothing.
-        public string? CreateTooltip => Model.WhyNot(ToolAction.Create);
-        public string? EditTooltip => IsFusion
+        public string? CreateTooltip => IsFemap ? "Create a FEMAP model record and make it the current file." : Model.WhyNot(ToolAction.Create);
+        public string? EditTooltip => IsFemap
+            ? SelectedFemapModel is { Exists: true } model ? $"Open {model.Name} in FEMAP" : "The current FEMAP file is not on disk yet."
+            : IsFusion
             ? SelectedFusionProject is { } project ? $"Open {project.Name} in Fusion" : "Select a Fusion project in Contents."
             :
             SelectedNode is { Exists: true, Path: not null } n
@@ -80,18 +82,23 @@ namespace PDQStudio.ViewModels
         /// The file Edit will open: the selected row when it names one, otherwise the stage's
         /// own artifact. Notes and Run rows name no file and therefore fall through.
         /// </summary>
-        public string? EditTarget =>
+        public string? EditTarget => IsFemap ? SelectedFemapModel?.Path ?? Model.ArtifactPath :
             SelectedNode?.Path is { Length: > 0 } p ? p : Model.ArtifactPath;
 
         partial void OnSelectedNodeChanged(WorldTreeNode? value)
         {
+            OnPropertyChanged(nameof(UModelProjectPath));
+            OnPropertyChanged(nameof(ArtifactLabel));
+            CreateSysmlDiagramCommand.NotifyCanExecuteChanged();
             OnPropertyChanged(nameof(EditTarget));
             OnPropertyChanged(nameof(EditTooltip));
             EditCommand.NotifyCanExecuteChanged();
+            AddUModelToProjectCommand.NotifyCanExecuteChanged();
         }
 
         public bool ShowWorkspaceDetails => !IsFusion;
-        public bool ShowFileTree => !IsFusion && !IsMatlab;
+        public bool ShowFileTree => !IsFusion && !IsMatlab && !IsUModel && !IsFemap;
+        public bool ShowRunButton => ShowWorkspaceDetails && !IsUModel;
         public int ContentsColumnSpan => IsFusion ? 3 : 1;
         private readonly Services.FusionProjectStore _fusionProjectStore;
         private Services.SavedFusionProject? _pendingFusionProject;
@@ -159,9 +166,13 @@ namespace PDQStudio.ViewModels
         }
 
         public bool IsUModel => Model.ToolId == ToolRegistry.UModel;
-        private readonly SysML.SysmlDiagramCreator _diagramCreator = new();
+        public bool IsFemap => Model.ToolId == ToolRegistry.Femap;
+        private SysML.SysmlDiagramCreator _diagramCreator = new();
+        private string? _diagramProjectPath;
         public IReadOnlyList<SysML.SysmlDiagramKind> SysmlDiagramTypes => SysML.SysmlDiagramCreator.Kinds;
-        public string? UModelProjectPath => Model.ArtifactPath;
+        public string? UModelProjectPath => IsUModel && SelectedNode?.Path is { } path &&
+            Path.GetExtension(path).Equals(".ump", StringComparison.OrdinalIgnoreCase)
+                ? path : _createdUModelProjectPath ?? Model.ArtifactPath;
         [ObservableProperty] private string _diagramTitle = string.Empty;
 
         private bool CanCreateSysmlDiagram() => IsUModel && !IsBusy && !string.IsNullOrWhiteSpace(UModelProjectPath);
@@ -177,7 +188,14 @@ namespace PDQStudio.ViewModels
             await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
             try
             {
-                var name = _diagramCreator.Create(UModelProjectPath!, kind, DiagramTitle);
+                var target = UModelProjectPath!;
+                if (!string.Equals(_diagramProjectPath, target, StringComparison.OrdinalIgnoreCase))
+                {
+                    _diagramCreator.Dispose();
+                    _diagramCreator = new SysML.SysmlDiagramCreator();
+                    _diagramProjectPath = target;
+                }
+                var name = _diagramCreator.Create(target, kind, DiagramTitle);
                 StatusMessage = $"Created {name}. Saved to {UModelProjectPath}. Edit the diagram in UModel.";
                 RefreshTree();
             }
@@ -238,15 +256,18 @@ namespace PDQStudio.ViewModels
         public bool MatlabControlsEnabled => !IsBusy && !IsCheckingMatlab;
         partial void OnIsBusyChanged(bool value)
         {
+            CreateUModelProjectCommand.NotifyCanExecuteChanged();
             OnPropertyChanged(nameof(MatlabControlsEnabled));
             CreateFusionProjectCommand.NotifyCanExecuteChanged();
             CreateSysmlDiagramCommand.NotifyCanExecuteChanged();
             CreateCommand.NotifyCanExecuteChanged();
             EditCommand.NotifyCanExecuteChanged();
+            AddUModelToProjectCommand.NotifyCanExecuteChanged();
             RunCommand.NotifyCanExecuteChanged();
         }
         partial void OnIsCheckingMatlabChanged(bool value)
         {
+            CreateUModelProjectCommand.NotifyCanExecuteChanged();
             OnPropertyChanged(nameof(MatlabControlsEnabled));
             RunCommand.NotifyCanExecuteChanged();
         }
@@ -287,10 +308,15 @@ namespace PDQStudio.ViewModels
         }
         private readonly ToolRegistry _registry = new();
 
-        public ToolWorkspaceViewModel(ToolWorkspaceModel model, string? projectId = null, Services.FusionProjectStore? fusionProjectStore = null)
+        public ToolWorkspaceViewModel(ToolWorkspaceModel model, string? projectId = null, Services.FusionProjectStore? fusionProjectStore = null, Services.SysMlStore? sysMlStore = null, string? projectName = null, Action<string>? createUModelProject = null, Action<string>? openUModelProject = null)
         {
             Model = model ?? throw new ArgumentNullException(nameof(model));
             _fusionProjectStore = fusionProjectStore ?? new();
+            _workspaceSysMlStore = sysMlStore ?? new();
+            _umodelParentProjectId = projectId;
+            _umodelParentProjectName = projectName;
+            _createUModelProject = createUModelProject;
+            _openUModelProject = openUModelProject;
             _matlabProjectId = projectId ?? model.ProjectRoot;
             if (IsMatlab)
             {
@@ -320,6 +346,7 @@ namespace PDQStudio.ViewModels
         public void RefreshTree()
         {
             if (IsMatlab) { RefreshSimulinkModels(); return; }
+            if (IsFemap) { RefreshFemapModels(); return; }
             if (IsFusion)
             {
                 try
@@ -334,8 +361,20 @@ namespace PDQStudio.ViewModels
                 catch (Exception ex) { StatusMessage = "Could not load saved Fusion projects: " + ex.Message; }
                 return;
             }
+            var selectedUModelPath = IsUModel ? SelectedNode?.Path : null;
             Tree.Clear();
             Tree.Add(WorldTreeBuilder.BuildForWorkspace(Model, _registry, Runs));
+            AddSavedUModelProjectsToContents();
+            if (IsUModel)
+            {
+                UModelContents.Clear();
+                foreach (var node in Tree.SelectMany(n => n.Descendants())
+                    .Where(n => n.Path is { } path && Path.GetExtension(path).Equals(".ump", StringComparison.OrdinalIgnoreCase))
+                    .DistinctBy(n => n.Path, StringComparer.OrdinalIgnoreCase))
+                    UModelContents.Add(node);
+                SelectedNode = UModelContents.FirstOrDefault(n =>
+                    string.Equals(n.Path, selectedUModelPath, StringComparison.OrdinalIgnoreCase));
+            }
         }
 
         /// <summary>
@@ -349,7 +388,7 @@ namespace PDQStudio.ViewModels
         private bool ArtifactOnDisk =>
             Model.ArtifactPath is { Length: > 0 } p && File.Exists(p);
 
-        private bool CanCreate() =>
+        private bool CanCreate() => IsFemap ? !IsBusy :
             !IsUModel && !IsBusy && Model.ArtifactPath is { Length: > 0 } && !ArtifactOnDisk;
 
         /// <summary>
@@ -359,7 +398,7 @@ namespace PDQStudio.ViewModels
         /// could be selected, sit there plainly present, and the button would stay greyed out
         /// -- a control refusing to do the thing the row in front of it obviously means.
         /// </summary>
-        private bool CanEdit() => IsFusion ? !IsBusy && SelectedFusionProject is not null :
+        private bool CanEdit() => IsFemap ? !IsBusy && SelectedFemapModel?.Exists == true : IsUModel ? CanEditUModelProject() : IsFusion ? !IsBusy && SelectedFusionProject is not null :
             !IsBusy &&
             (SelectedNode?.Exists == true
              || (Model.Kind != ToolKind.FileOnly
@@ -371,6 +410,7 @@ namespace PDQStudio.ViewModels
         [RelayCommand(CanExecute = nameof(CanCreate))]
         private void Create()
         {
+            if (IsFemap) { ShowCreateFemapModel(); return; }
             var target = Model.ArtifactPath;
             if (string.IsNullOrWhiteSpace(target))
             {
@@ -430,6 +470,7 @@ namespace PDQStudio.ViewModels
                 RefreshTree();
                 CreateCommand.NotifyCanExecuteChanged();
                 EditCommand.NotifyCanExecuteChanged();
+            AddUModelToProjectCommand.NotifyCanExecuteChanged();
             }
         }
 
@@ -437,6 +478,7 @@ namespace PDQStudio.ViewModels
         private async Task EditAsync()
         {
             if (!CanEdit()) return;
+            if (IsUModel) { EditSelectedUModelProject(); return; }
             if (IsFusion)
             {
                 var selected = SelectedFusionProject!;

@@ -230,23 +230,86 @@
                 </ScrollViewer>
             </TabItem>
             <TabItem Header="Missions">
-                <Border Background="{StaticResource DwmCardBrush}" CornerRadius="6"
-                        Padding="20" Margin="0 16 0 0" VerticalAlignment="Top">
-                    <StackPanel>
-                        <TextBlock Text="Missions" Foreground="#E0E4EC" FontSize="18" FontWeight="SemiBold" />
-                        <TextBlock Text="Project missions will appear here."
-                                   Style="{StaticResource MutedLabelStyle}" Margin="0 8 0 0" />
-                    </StackPanel>
+                <Border Background="{StaticResource DwmCardBrush}" CornerRadius="6" Padding="20" Margin="0 16 0 0">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Top">
+                            <TextBlock Text="Missions" Foreground="#E0E4EC" FontSize="18" FontWeight="SemiBold"/>
+                            <WrapPanel Margin="0 14 0 16">
+                                <Button Content="Create" Command="{Binding CreateMissionCommand}" Style="{StaticResource PrimaryButtonStyle}" Margin="0 0 10 0"/>
+                                <Button Content="Edit" Command="{Binding EditMissionCommand}" Style="{StaticResource GhostButtonStyle}" Margin="0 0 10 0"/>
+                                <Button Content="Add Mission Element" Command="{Binding AddMissionElementCommand}" Style="{StaticResource GhostButtonStyle}" Margin="0 0 10 0"/>
+                                <Button Content="Remove" Command="{Binding RemoveMissionCommand}" Style="{StaticResource GhostButtonStyle}" Margin="0 0 10 0"/>
+                                <Button Content="Refresh" Command="{Binding RefreshMissionsCommand}" Style="{StaticResource GhostButtonStyle}"/>
+                            </WrapPanel>
+                            <TextBlock Text="Contents" Foreground="#E0E4EC" FontSize="16" FontWeight="SemiBold" Margin="0 0 0 8"/>
+                        </StackPanel>
+                        <TextBlock DockPanel.Dock="Bottom" Text="{Binding MissionsStatus}" Style="{StaticResource MutedLabelStyle}" TextWrapping="Wrap" Margin="0 12 0 0"/>
+                        <ListBox ItemsSource="{Binding ProjectMissions}" SelectedItem="{Binding SelectedMission, Mode=TwoWay}"
+                                 MinHeight="160" Background="Transparent" Foreground="#E0E4EC"
+                                 HorizontalContentAlignment="Stretch" AutomationProperties.Name="Project missions">
+                            <ListBox.ItemTemplate><DataTemplate><StackPanel Margin="8">
+                                <TextBlock Text="{Binding MissionName}" FontWeight="SemiBold" FontSize="15"/>
+                                <TextBlock Text="{Binding Elements.Count, StringFormat='Elements: {0}'}" Style="{StaticResource MutedLabelStyle}" Margin="0 4 0 0"/>
+                                <TextBlock Text="{Binding Theme}" Style="{StaticResource MutedLabelStyle}" Margin="0 4 0 0"/>
+                                <TextBlock Text="{Binding Description}" TextWrapping="Wrap" Margin="0 4 0 0"/>
+                            </StackPanel></DataTemplate></ListBox.ItemTemplate>
+                        </ListBox>
+                    </DockPanel>
                 </Border>
             </TabItem>
             <TabItem Header="Requirements">
-                <Border Background="{StaticResource DwmCardBrush}" CornerRadius="6"
-                        Padding="20" Margin="0 16 0 0" VerticalAlignment="Top">
-                    <StackPanel>
-                        <TextBlock Text="Requirements" Foreground="#E0E4EC" FontSize="18" FontWeight="SemiBold" />
-                        <TextBlock Text="Project requirements will appear here."
-                                   Style="{StaticResource MutedLabelStyle}" Margin="0 8 0 0" />
-                    </StackPanel>
+                <Border Background="{StaticResource DwmCardBrush}" CornerRadius="6" Padding="20" Margin="0 16 0 0">
+                    <Grid>
+                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                        <StackPanel Grid.Row="0" Margin="0 0 0 18">
+                            <TextBlock Text="Current Mission" Foreground="#E0E4EC" FontSize="16" FontWeight="SemiBold"/>
+                            <DockPanel Margin="0 8 0 0">
+                                <Button DockPanel.Dock="Right" Content="Refresh" Command="{Binding RefreshRequirementsCommand}" Style="{StaticResource GhostButtonStyle}" Margin="10 0 0 0"/>
+                                <ComboBox ItemsSource="{Binding ProjectMissions}" SelectedItem="{Binding SelectedMission, Mode=TwoWay}" DisplayMemberPath="MissionName" AutomationProperties.Name="Current mission for requirements"/>
+                            </DockPanel>
+                        </StackPanel>
+                        <Grid Grid.Row="1">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="20"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                            <DockPanel Grid.Column="0">
+                                <StackPanel DockPanel.Dock="Top">
+                                    <TextBlock Text="Mission Requirements" Foreground="#E0E4EC" FontSize="16" FontWeight="SemiBold"/>
+                                    <WrapPanel Margin="0 12 0 12">
+                                        <Button Content="Create" Command="{Binding CreateMissionRequirementCommand}" Style="{StaticResource PrimaryButtonStyle}" Margin="0 0 8 0"/>
+                                        <Button Content="Edit" Command="{Binding EditMissionRequirementCommand}" Style="{StaticResource GhostButtonStyle}" Margin="0 0 8 0"/>
+                                        <Button Content="Remove" Command="{Binding RemoveMissionRequirementCommand}" Style="{StaticResource GhostButtonStyle}"/>
+                                    </WrapPanel>
+                                </StackPanel>
+                                <ListBox ItemsSource="{Binding MissionRequirements}" SelectedItem="{Binding SelectedMissionRequirement, Mode=TwoWay}"
+                                         Background="Transparent" Foreground="#E0E4EC" HorizontalContentAlignment="Stretch" MinHeight="160" AutomationProperties.Name="Mission Requirements">
+                                    <ListBox.ItemTemplate><DataTemplate><StackPanel Margin="8">
+                                        <TextBlock Text="{Binding Title}" TextWrapping="Wrap" FontWeight="SemiBold"/>
+                                        <TextBlock Text="{Binding ID}" Style="{StaticResource MutedLabelStyle}" TextWrapping="Wrap" Margin="0 6 0 0"/>
+                                    </StackPanel></DataTemplate></ListBox.ItemTemplate>
+                                </ListBox>
+                            </DockPanel>
+                            <DockPanel Grid.Column="2">
+                                <StackPanel DockPanel.Dock="Top">
+                                    <TextBlock Text="System Requirements" Foreground="#E0E4EC" FontSize="16" FontWeight="SemiBold"/>
+                                    <WrapPanel Margin="0 12 0 12">
+                                        <Button Content="Create" Command="{Binding CreateSystemRequirementCommand}" Style="{StaticResource PrimaryButtonStyle}" Margin="0 0 8 0"/>
+                                        <Button Content="Edit" Command="{Binding EditSystemRequirementCommand}" Style="{StaticResource GhostButtonStyle}" Margin="0 0 8 0"/>
+                                        <Button Content="Remove" Command="{Binding RemoveSystemRequirementCommand}" Style="{StaticResource GhostButtonStyle}"/>
+                                    </WrapPanel>
+                                </StackPanel>
+                                <ListBox ItemsSource="{Binding SystemRequirements}" SelectedItem="{Binding SelectedSystemRequirement, Mode=TwoWay}"
+                                         Background="Transparent" Foreground="#E0E4EC" HorizontalContentAlignment="Stretch" MinHeight="160" AutomationProperties.Name="System Requirements">
+                                    <ListBox.ItemTemplate><DataTemplate><StackPanel Margin="8">
+                                        <TextBlock Text="{Binding Title}" TextWrapping="Wrap" FontWeight="SemiBold"/>
+                                        <TextBlock Text="{Binding RequirementNumber}" Style="{StaticResource MutedLabelStyle}" TextWrapping="Wrap" Margin="0 6 0 0"/>
+                                    </StackPanel></DataTemplate></ListBox.ItemTemplate>
+                                </ListBox>
+                            </DockPanel>
+                        </Grid>
+                        <StackPanel Grid.Row="2" Margin="0 14 0 0">
+                            <Button Content="Create Documents" Command="{Binding CreateDocumentsCommand}" Style="{StaticResource PrimaryButtonStyle}" HorizontalAlignment="Left"/>
+                            <TextBlock Text="{Binding RequirementsStatus}" Style="{StaticResource MutedLabelStyle}" TextWrapping="Wrap" Margin="0 12 0 0"/>
+                        </StackPanel>
+                    </Grid>
                 </Border>
             </TabItem>
             <TabItem Header="Systems">

@@ -100,7 +100,7 @@ namespace SE_Library
         public List<AlternativeFlow> AlternativeFlows { get; } = new();
 
         /// <summary>SE_Requirements derived from this use case.</summary>
-        public List<DWM_SE_Requirement> DerivedRequirements { get; } = new();
+        public List<SystemRequirement> DerivedRequirements { get; } = new();
 
         /// <summary>
         /// Convenience: add a step to the main success scenario in order.

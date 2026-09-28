@@ -60,6 +60,109 @@ public sealed class SysMlStoreTests : IDisposable
         Assert.False(called);
         Assert.Empty(store.Load("a"));
     }
+    [Fact]
+    public void ExistingProjectIsLinkedWithoutChangingFileOrDuplicatingRecord()
+    {
+        var path = Path.Combine(folder, "Shared.ump");
+        SaveTestProject(path);
+        var original = File.ReadAllText(path);
+        var store = new SysMlStore(Db);
+        var first = store.RegisterExisting("a", path);
+        var again = store.RegisterExisting("a", path.ToUpperInvariant());
+        Assert.Equal(first.Id, again.Id);
+        Assert.Single(store.Load("a"));
+        Assert.Equal(original, File.ReadAllText(path));
+        Assert.Empty(store.Load("b"));
+        var shared = store.RegisterExisting("b", path);
+        Assert.NotEqual(first.Id, shared.Id);
+        Assert.Single(store.Load("a"));
+        Assert.Single(store.Load("b"));
+    }
+    [Fact]
+    public void AddingCreatedProjectAgainPreservesItsMetadata()
+    {
+        var store = new SysMlStore(Db);
+        var created = store.Create("a", "Chosen name", "Keep description", SaveTestProject);
+        Assert.Equal(created, store.RegisterExisting("a", created.UModelProjectPath));
+        Assert.Single(store.Load("a"));
+    }
+    [Fact]
+    public void MissingAndNonUModelFilesCannotBeAdded()
+    {
+        var store = new SysMlStore(Db);
+        var textFile = Path.Combine(folder, "wrong.txt");
+        SaveTestProject(textFile);
+        Assert.Throws<ArgumentException>(() => store.RegisterExisting("a", textFile));
+        Assert.Throws<FileNotFoundException>(() => store.RegisterExisting("a", Path.Combine(folder, "missing.ump")));
+        Assert.Throws<ArgumentException>(() => store.RegisterExisting("", Path.Combine(folder, "model.ump")));
+        Assert.Empty(store.Load("a"));
+    }
+    [Fact]
+    public void OldSchemaMigratesAndPreservesExistingProject()
+    {
+        var path = Path.Combine(folder, "Legacy.ump");
+        SaveTestProject(path);
+        using (var connection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={Db};Pooling=False"))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = """
+                CREATE TABLE SysMl (
+                    Id TEXT NOT NULL PRIMARY KEY, ProjectId TEXT NOT NULL,
+                    Name TEXT NOT NULL, Description TEXT NOT NULL DEFAULT '',
+                    UModelProjectPath TEXT NOT NULL UNIQUE);
+                INSERT INTO SysMl VALUES('legacy-id','a','Original','Preserved',$path);
+                """;
+            command.Parameters.AddWithValue("$path", path);
+            command.ExecuteNonQuery();
+        }
+        var store = new SysMlStore(Db);
+        var legacy = Assert.Single(store.Load("a"));
+        Assert.Equal("legacy-id", legacy.Id);
+        Assert.Equal("Preserved", legacy.Description);
+        Assert.Equal(legacy, store.RegisterExisting("a", path));
+        store.RegisterExisting("b", path);
+        Assert.Single(store.Load("a"));
+        Assert.Single(store.Load("b"));
+    }
+    [Theory]
+    [InlineData("PDQ Test", "PDQ Test.ump")]
+    [InlineData("NanoLauncher", "NanoLauncher.ump")]
+    [InlineData("CON", "_CON.ump")]
+    [InlineData("A/B", "A_B.ump")]
+    public void ProjectNameProducesASafeNativeFilename(string name, string expected)
+    {
+        var store = new SysMlStore(Db);
+        var project = store.Create("a", name, "", SaveTestProject);
+        Assert.Equal(name, project.Name);
+        Assert.Equal(expected, Path.GetFileName(project.UModelProjectPath));
+    }
+    [Fact]
+    public void ChosenSavePathIsUsedAndExistingFilesAreProtected()
+    {
+        var store = new SysMlStore(Db);
+        var path = Path.Combine(folder, "User location", "Chosen.ump");
+        var project = store.Create("a", "Chosen name", "Description", SaveTestProject, path);
+        Assert.Equal(path, project.UModelProjectPath);
+        Assert.Equal(project, Assert.Single(store.Load("a")));
+        var original = File.ReadAllText(path);
+        var called = false;
+        Assert.Throws<IOException>(() => store.Create("a", "Overwrite", "", _ => called = true, path));
+        Assert.False(called);
+        Assert.Equal(original, File.ReadAllText(path));
+        Assert.Single(store.Load("a"));
+    }
+    [Theory]
+    [InlineData("relative.ump")]
+    [InlineData("")]
+    public void InvalidSavePathNeverCallsNativeCreation(string path)
+    {
+        var store = new SysMlStore(Db);
+        bool called = false;
+        Assert.Throws<ArgumentException>(() => store.Create("a", "Name", "", _ => called = true, path));
+        Assert.False(called);
+        Assert.Empty(store.Load("a"));
+    }
     public void Dispose()
     {
         if (Directory.Exists(folder)) Directory.Delete(folder, true);

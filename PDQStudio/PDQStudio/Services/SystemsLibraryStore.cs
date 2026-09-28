@@ -9,6 +9,7 @@ namespace PDQStudio.Services;
 /// <summary>PD Quick's systems table. Other SE_System associations are not edited by this form.</summary>
 public sealed class SystemsLibraryStore
 {
+    private static readonly string[] Mapped = { "ID", "Name", "Description", "SystemType" };
     public static string DefaultPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "PD Quick", "PDQuick.db");
     public string DatabasePath { get; }
@@ -41,6 +42,7 @@ public sealed class SystemsLibraryStore
                 );
                 """;
             command.ExecuteNonQuery();
+            ObjectPropertyColumns.Ensure(connection, "SE_System", typeof(SE_System), Mapped);
             return connection;
         }
         catch { connection.Dispose(); throw; }
@@ -64,6 +66,8 @@ public sealed class SystemsLibraryStore
                 Description = reader.GetString(2), SystemType = type
             });
         }
+        reader.Close();
+        foreach (var system in systems) ObjectPropertyColumns.Restore(connection, "SE_System", "ID", system.ID!, system, Mapped);
         return systems;
     }
 
@@ -93,6 +97,7 @@ public sealed class SystemsLibraryStore
             link.Parameters.AddWithValue("$system", id);
             link.ExecuteNonQuery();
         }
+        ObjectPropertyColumns.Save(connection, transaction, "SE_System", "ID", id, system, Mapped);
         transaction.Commit();
         system.ID = id;
         system.Name = system.Name.Trim();

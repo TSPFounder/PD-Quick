@@ -1,65 +1,167 @@
-﻿using System;
+// SystemRequirement.cs
+// OOSEM Requirement layer — the SE_Requirement hierarchy.
+// These classes represent "shall-level" requirements derived from use cases
+// and traced forward through CAD, Simscape, and analysis.
+
+#nullable enable
+
+using System;
 using System.Collections.Generic;
-using System.Data;
-using Mathematics;
-using CAD;
-using Documents;
-using System.IO;
-using System.Reflection.PortableExecutable;
 
 namespace SE_Library
 {
+    // ─── Enumerations ────────────────────────────────────────────────────────
+
+    public enum RequirementPriority   { Shall, Should, May }
+    public enum VerificationMethod    { Analysis, Test, Inspection, Demonstration }
+    public enum VerificationResult    { Pass, Fail, Inconclusive, NotRun }
+
+    public enum SE_RequirementType
+    {
+        Functional,
+        Performance,
+        Interface,
+        Physical,
+        Quality,
+        Constraint
+    }
+
+    // ─── SystemRequirement (base) ────────────────────────────────────────────
+
     /// <summary>
-    /// Represents a system-level requirement that may reference design or planning documents.
+    /// A single shall-level requirement in the OOSEM pipeline.
+    /// Derived from a UseCase, allocated to logical and physical components,
+    /// and verified by analysis results.
     /// </summary>
     public class SystemRequirement
     {
-        // -----------------------------
+        public SystemRequirement(string requirementNumber, string title, string text,
+            SE_RequirementType type = SE_RequirementType.Functional)
+        {
+            RequirementId = Guid.NewGuid().ToString();
+            RequirementNumber = requirementNumber ?? throw new ArgumentNullException(nameof(requirementNumber));
+            Title = title ?? throw new ArgumentNullException(nameof(title));
+            Text = text ?? throw new ArgumentNullException(nameof(text));
+            Type = type;
+            Priority = RequirementPriority.Shall;
+            Verification = VerificationMethod.Analysis;
+            CreatedAt = DateTime.UtcNow;
+            UpdatedAt = DateTime.UtcNow;
+        }
+
         // Identification
-        // -----------------------------
-        public string? ID { get; private set; }
-        public string? Title { get; private set; }
+        public string RequirementId { get; }
 
-        // Associated Source Document
-        public RequirementsDocument? SourceDocument { get; set; }
+        /// <summary>Formatted number, e.g. "SYS-001".</summary>
+        public string RequirementNumber { get; set; }
+        public string Title { get; set; }
+        public string Text { get; set; }
+        public SE_RequirementType Type { get; set; }
 
-        // -----------------------------
-        // Constructors
-        // -----------------------------
-        public SystemRequirement()
+        // Classification
+        public RequirementPriority Priority { get; set; }
+        public VerificationMethod Verification { get; set; }
+
+        /// <summary>UModel diagram reference (path + diagram name).</summary>
+        public string? UModelDiagramRef { get; set; }
+
+        // Timestamps
+        public DateTime CreatedAt { get; }
+        public DateTime UpdatedAt { get; private set; }
+
+        // Traceability — derivation
+        public List<UseCase> DerivedFrom { get; } = new();
+        public List<SystemRequirement> DerivedRequirements { get; } = new();
+
+        // Traceability — allocation
+        public List<LogicalComponent> AllocatedToLogical { get; } = new();
+        public List<PhysicalComponent> AllocatedToPhysical { get; } = new();
+
+        // Verification
+        public VerificationResult VerificationResultValue { get; private set; } = VerificationResult.NotRun;
+        public string? VerificationNotes { get; private set; }
+
+        public void RecordVerification(VerificationResult result, string? notes = null)
         {
-            // Default constructor
+            VerificationResultValue = result;
+            VerificationNotes = notes;
+            Touch();
         }
 
-        public SystemRequirement(string? id, string? title = null, RequirementsDocument? sourceDocument = null)
+        protected void Touch() => UpdatedAt = DateTime.UtcNow;
+
+        public override string ToString() => $"{RequirementNumber}: {Title}";
+    }
+
+    // ─── FunctionalRequirement ────────────────────────────────────────────────
+
+    /// <summary>A requirement specifying what the item must do.</summary>
+    public class FunctionalRequirement : SystemRequirement
+    {
+        public FunctionalRequirement(string number, string title, string text)
+            : base(number, title, text, SE_RequirementType.Functional) { }
+    }
+
+    // ─── PerformanceRequirement ───────────────────────────────────────────────
+
+    /// <summary>A requirement specifying how well the item must perform, with threshold and objective values.</summary>
+    public class PerformanceRequirement : SystemRequirement
+    {
+        public PerformanceRequirement(string number, string title, string text,
+            double threshold, string unit, double? objective = null)
+            : base(number, title, text, SE_RequirementType.Performance)
         {
-            ID = id;
-            Title = title;
-            SourceDocument = sourceDocument;
+            Threshold = threshold;
+            Unit = unit ?? throw new ArgumentNullException(nameof(unit));
+            Objective = objective;
         }
 
-        // -----------------------------
-        // Accessors (explicit getters if you prefer)
-        // -----------------------------
-        public string? GetID() => ID;
-        public string? GetTitle() => Title;
+        /// <summary>Minimum acceptable value (shall meet this).</summary>
+        public double Threshold { get; set; }
 
-        // -----------------------------
-        // Validation helpers
-        // -----------------------------
-        /// <summary>
-        /// Checks whether this requirement is valid.
-        /// </summary>
-        public bool IsValid(out string? reason)
-        {
-            if (string.IsNullOrWhiteSpace(ID) && string.IsNullOrWhiteSpace(Title))
-            {
-                reason = "System requirement must have an ID or Title.";
-                return false;
-            }
+        /// <summary>Ideal / goal value (nice-to-have).</summary>
+        public double? Objective { get; set; }
 
-            reason = null;
-            return true;
-        }
+        /// <summary>Unit of measure (e.g. "m/s", "kg", "N·m").</summary>
+        public string Unit { get; set; }
+    }
+
+    // ─── InterfaceRequirement ─────────────────────────────────────────────────
+
+    /// <summary>A requirement specifying how the item interfaces with other systems or actors.</summary>
+    public class InterfaceRequirement : SystemRequirement
+    {
+        public InterfaceRequirement(string number, string title, string text)
+            : base(number, title, text, SE_RequirementType.Interface) { }
+
+        public string? InterfaceType { get; set; }      // e.g. "Mechanical", "Electrical", "Data"
+        public string? ConnectsTo { get; set; }         // Name of the interfacing system
+    }
+
+    // ─── PhysicalRequirement ─────────────────────────────────────────────────
+
+    /// <summary>A requirement specifying physical constraints (size, weight, material).</summary>
+    public class PhysicalRequirement : SystemRequirement
+    {
+        public PhysicalRequirement(string number, string title, string text)
+            : base(number, title, text, SE_RequirementType.Physical) { }
+    }
+
+    // ─── QualityRequirement ───────────────────────────────────────────────────
+
+    /// <summary>A requirement specifying quality attributes (reliability, safety, maintainability).</summary>
+    public class QualityRequirement : SystemRequirement
+    {
+        public QualityRequirement(string number, string title, string text)
+            : base(number, title, text, SE_RequirementType.Quality) { }
+    }
+
+    // ─── ConstraintRequirement ────────────────────────────────────────────────
+
+    /// <summary>A requirement specifying a design or regulatory constraint the item must comply with.</summary>
+    public class ConstraintRequirement : SystemRequirement
+    {
+        public ConstraintRequirement(string number, string title, string text)
+            : base(number, title, text, SE_RequirementType.Constraint) { }
     }
 }
