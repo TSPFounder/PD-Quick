@@ -11,6 +11,7 @@ namespace PDQStudio.Views
         {
             InitializeComponent();
             DataContext = viewModel;
+            Loaded += (_, _) => { if (viewModel.IsFusion) viewModel.RefreshTree(); };
         }
 
         /// <summary>

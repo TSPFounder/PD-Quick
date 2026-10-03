@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 using System;
 using System.Collections.Generic;
 using CAD;
@@ -24,7 +24,7 @@ namespace CAD
         // -----------------------------
         public MassProperties()
         {
-            MyCAD_Part = new CAD_Part();
+            // The owning CAD_Part sets this back-reference; constructing another part recurses.
 
             // Defaults
             CenterOfGravity = new Point();

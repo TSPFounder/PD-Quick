@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using System.Diagnostics;
 using System.IO;
 using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -17,28 +16,36 @@ public sealed partial class WorldDetailViewModel
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(OpenSysMlProjectCommand))]
     private SysMlProject? _selectedSysMlProject;
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(OpenSysMlProjectCommand))]
+    [NotifyCanExecuteChangedFor(nameof(CreateSysMlProjectCommand))]
+    private bool _isSysMlBusy;
 
     [RelayCommand]
     public void RefreshSysMlProjects()
     {
+        if (IsSysMlBusy) return;
         try
         {
             var id = SelectedSysMlProject?.Id;
-            var projects = _sysMlStore.Load(World.WorldId);
+            var projects = _sysMlStore.LoadForProject(World.WorldId, UModelProjectPath);
             SysMlProjects.Clear();
             foreach (var project in projects) SysMlProjects.Add(project);
-            SelectedSysMlProject = projects.FirstOrDefault(p => p.Id == id);
+            SelectedSysMlProject = projects.FirstOrDefault(p => p.Id == id) ?? projects.FirstOrDefault();
             SysMlStatus = projects.Count == 0 ? "No UModel projects have been created for this project."
                 : $"{projects.Count} UModel projects in this project.";
         }
         catch (Exception ex) { SysMlStatus = "Could not load UModel projects: " + ex.Message; }
     }
 
-    [RelayCommand]
+    private bool CanCreateSysMlProject() => !IsSysMlBusy;
+
+    [RelayCommand(CanExecute = nameof(CanCreateSysMlProject))]
     private async Task CreateSysMlProjectAsync()
     {
         var name = string.IsNullOrWhiteSpace(SysMlName) ? $"{World.Name} - SysML" : SysMlName.Trim();
         var description = SysMlDescription;
+        IsSysMlBusy = true;
         SysMlStatus = "Creating UModel project…";
         // Render status before calling the native API, and retain WPF's STA thread.
         await Dispatcher.Yield(DispatcherPriority.Background);
@@ -53,22 +60,28 @@ public sealed partial class WorldDetailViewModel
             SysMlStatus = $"Created {project.Name}.";
         }
         catch (Exception ex) { SysMlStatus = "Could not create UModel project: " + ex.Message; }
+        finally { IsSysMlBusy = false; }
     }
 
-    private bool CanOpenSysMlProject() => SelectedSysMlProject is not null;
+    private bool CanOpenSysMlProject() => !IsSysMlBusy && SelectedSysMlProject is not null;
 
     [RelayCommand(CanExecute = nameof(CanOpenSysMlProject))]
-    private void OpenSysMlProject()
+    private async Task OpenSysMlProjectAsync()
     {
         var project = SelectedSysMlProject;
         if (project is null) return;
+        IsSysMlBusy = true;
+        SysMlStatus = $"Opening {project.Name} in UModel…";
+        await Dispatcher.Yield(DispatcherPriority.Background);
         try
         {
             if (!File.Exists(project.UModelProjectPath))
                 throw new FileNotFoundException("The UModel project file was not found.", project.UModelProjectPath);
-            Process.Start(new ProcessStartInfo(project.UModelProjectPath) { UseShellExecute = true });
-            SysMlStatus = $"Opening {project.Name}.";
+            using var editor = new SysML.SysmlDiagramCreator(visible: true, leaveOpen: true);
+            editor.OpenProject(project.UModelProjectPath);
+            SysMlStatus = $"Opened {project.Name} in UModel.";
         }
         catch (Exception ex) { SysMlStatus = "Could not open UModel project: " + ex.Message; }
+        finally { IsSysMlBusy = false; }
     }
 }

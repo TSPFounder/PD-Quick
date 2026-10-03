@@ -14,6 +14,7 @@
     <TextBox x:Name="DescriptionInput" AcceptsReturn="True" TextWrapping="Wrap" Height="100" VerticalScrollBarVisibility="Auto" Margin="0 5 0 12"/>
     <TextBlock Text="System Type" Style="{StaticResource MutedLabelStyle}"/>
     <ComboBox x:Name="TypeInput" Margin="0 5 0 0"/>
+    <TextBlock x:Name="SharedNotice" Visibility="Collapsed" Text="Changes also apply to other projects linked to this system." Style="{StaticResource MutedLabelStyle}" TextWrapping="Wrap" Margin="0 10 0 0"/>
    </StackPanel>
    <DockPanel x:Name="ExistingForm" Grid.Row="1">
     <TextBlock DockPanel.Dock="Top" Text="Select a saved system to add to this project." Style="{StaticResource MutedLabelStyle}" Margin="0 0 0 10"/>

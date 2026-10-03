@@ -3,7 +3,10 @@ using Microsoft.Data.Sqlite;
 
 namespace PDQStudio.Services;
 
-public sealed record SysMlProject(string Id, string ProjectId, string Name, string Description, string UModelProjectPath);
+public sealed record SysMlProject(string Id, string ProjectId, string Name, string Description, string UModelProjectPath)
+{
+    public string FileStatus => File.Exists(UModelProjectPath) ? "" : "Project file is missing.";
+}
 
 /// <summary>Native UModel projects owned by one PD Quick/RocketSim project.</summary>
 public sealed class SysMlStore
@@ -154,6 +157,14 @@ public sealed class SysMlStore
             throw new InvalidOperationException(
                 $"The UModel project could not be registered. Any file saved at {path} has been preserved. {ex.Message}", ex);
         }
+    }
+
+    /// <summary>Include the project's original workspace file alongside projects created or linked in the database.</summary>
+    public IReadOnlyList<SysMlProject> LoadForProject(string projectId, string workspaceProjectPath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(projectId);
+        if (File.Exists(workspaceProjectPath)) RegisterExisting(projectId, workspaceProjectPath);
+        return Load(projectId);
     }
 
     public IReadOnlyList<SysMlProject> Load(string projectId)

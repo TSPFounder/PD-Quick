@@ -116,6 +116,7 @@ namespace PDQStudio.ViewModels
             try
             {
                 _fusionProjectStore.Save(_pendingFusionProject);
+                SelectedFusionProject = _pendingFusionProject;
                 FusionProjectStatus = $"Created {_pendingFusionProject.Name} in {_pendingFusionProject.Hub} and saved to PD Quick.";
                 _pendingFusionProject = null;
                 HasPendingFusionSave = false;
@@ -256,6 +257,7 @@ namespace PDQStudio.ViewModels
         public bool MatlabControlsEnabled => !IsBusy && !IsCheckingMatlab;
         partial void OnIsBusyChanged(bool value)
         {
+            ImportGeometryCommand.NotifyCanExecuteChanged();
             CreateUModelProjectCommand.NotifyCanExecuteChanged();
             OnPropertyChanged(nameof(MatlabControlsEnabled));
             CreateFusionProjectCommand.NotifyCanExecuteChanged();
@@ -355,7 +357,7 @@ namespace PDQStudio.ViewModels
                     var projects = _fusionProjectStore.Load();
                     FusionProjects.Clear();
                     foreach (var project in projects) FusionProjects.Add(project);
-                    SelectedFusionProject = projects.FirstOrDefault(p => p.ProjectId == selected?.ProjectId && p.FusionId == selected?.FusionId);
+                    SelectedFusionProject = projects.FirstOrDefault(p => p.ProjectId == selected?.ProjectId && p.FusionId == selected?.FusionId) ?? projects.FirstOrDefault();
                     StatusMessage = projects.Count == 0 ? "No Fusion projects saved in PD Quick yet." : string.Empty;
                 }
                 catch (Exception ex) { StatusMessage = "Could not load saved Fusion projects: " + ex.Message; }
@@ -515,6 +517,30 @@ namespace PDQStudio.ViewModels
                 return;
             }
 
+            if (IsFemap && IsNastranDeck(target))
+            {
+                IsBusy = true;
+                EditCommand.NotifyCanExecuteChanged();
+                StatusMessage = $"Opening {Path.GetFileName(target)} in FEMAP...";
+                try
+                {
+                    // Keep the interactive COM handoff on WPF's STA thread.
+                    var call = new FemapModelEditor(
+                        () => new FemapComSession(allowLaunch: true)).Open(target);
+                    StatusMessage = $"Opened {Path.GetFileName(target)} in FEMAP for editing.";
+                }
+                catch (Exception ex)
+                {
+                    StatusMessage = $"Could not open {target} in FEMAP: {ex.Message}";
+                }
+                finally
+                {
+                    IsBusy = false;
+                    EditCommand.NotifyCanExecuteChanged();
+                }
+                return;
+            }
+
             try
             {
                 if (IsMatlab)
@@ -525,6 +551,7 @@ namespace PDQStudio.ViewModels
                     start.ArgumentList.Add($"assert(strcmp(version('-release'),'{selected.Release[1..]}'),'Wrong MATLAB release'); open({MatlabStageService.MatlabLiteral(target)});");
                     Process.Start(start);
                 }
+
                 else Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
                 StatusMessage = $"Opened {Path.GetFileName(target)} in its associated application.";
             }
@@ -534,6 +561,14 @@ namespace PDQStudio.ViewModels
                     $"Could not open {target}: {ex.Message}\n" +
                     "If Windows has no association for this extension, open it from the tool itself.";
             }
+        }
+
+        private static bool IsNastranDeck(string path)
+        {
+            var extension = Path.GetExtension(path);
+            return extension.Equals(".dat", StringComparison.OrdinalIgnoreCase) ||
+                   extension.Equals(".bdf", StringComparison.OrdinalIgnoreCase) ||
+                   extension.Equals(".nas", StringComparison.OrdinalIgnoreCase);
         }
 
         [RelayCommand(CanExecute = nameof(CanRun))]
@@ -556,7 +591,7 @@ namespace PDQStudio.ViewModels
                         break;
 
                     case ToolRegistry.Femap:
-                        await OpenInFemapAsync();
+                        OpenInFemap();
                         break;
 
                     case ToolRegistry.Unreal:
@@ -597,7 +632,7 @@ namespace PDQStudio.ViewModels
         /// FEMAP is left open, which is the whole point: the user ends up looking at mode
         /// shapes rather than at a status line saying some did once exist.
         /// </summary>
-        private async Task OpenInFemapAsync()
+        private void OpenInFemap()
         {
             if (Model.ArtifactPath is null)
             {
@@ -609,21 +644,21 @@ namespace PDQStudio.ViewModels
 
             // startNewModel: true, and this call site is the reason the library defaults it off.
             //
-            // The library cannot know what is open in FEMAP, so it declines to clear. THIS
+            // The library cannot know what is open in FEMAP, so it declines to replace it. THIS
             // BUTTON CAN: it says "load results", it will be pressed repeatedly while someone
             // iterates on a deck, and a repeat load into a populated FEMAP does not replace --
             // it collides. The 2026-08-05 second run produced "Overwriting existing Property
             // 101..110" and twelve output sets where six belong.
             //
-            // Clearing first makes the button IDEMPOTENT: press it any number of times and
+            // Opening the deck as a fresh model makes the button IDEMPOTENT: press it any number of times and
             // FEMAP shows this run, once. That is what someone pressing it expects, and it is
             // what makes a re-press after an apparently-empty first attempt safe rather than
             // the thing that doubles everything.
-            var result = await Task.Run(() =>
-                new FemapPostProcessor(
-                        () => new FemapComSession(allowLaunch: true),
-                        startNewModel: true)
-                    .Load(deck));
+            // Keep the interactive model/results COM sequence on WPF's STA thread.
+            var result = new FemapPostProcessor(
+                    () => new FemapComSession(allowLaunch: true),
+                    startNewModel: true)
+                .Load(deck);
 
             Runs.Add(result.Run);
 
@@ -636,7 +671,7 @@ namespace PDQStudio.ViewModels
                 // for two builds before anyone noticed the template never rendered them.
                 StatusMessage =
                     $"Loaded into FEMAP: model from {Path.GetFileName(result.DeckPath)}, results " +
-                    $"from {Path.GetFileName(result.ResultsPath)}. Cleared to an empty model " +
+                    $"from {Path.GetFileName(result.ResultsPath)}. Opened the deck as a fresh model " +
                     "first, so this is one clean copy however many times you press it. Switch " +
                     "to FEMAP's PostProcessing tab for the deformed shapes.\n\n" +
                     // THE TREE LIES, AND SAYING SO IS PART OF THE RESULT. FEMAP's Model Info

@@ -1,7 +1,7 @@
 ﻿
 Microsoft Visual Studio Solution File, Format Version 12.00
-# Visual Studio Version 17
-VisualStudioVersion = 17.0.31903.59
+# Visual Studio Version 18
+VisualStudioVersion = 18.7.11903.348
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "PDQStudio", "PDQStudio", "{A5B5D98D-25DC-2B91-F701-1791CFD8A5A9}"
 EndProject
@@ -52,6 +52,10 @@ EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CommonObjectsLibrary", "CommonObjectsLibrary\CommonObjectsLibrary\CommonObjectsLibrary\CommonObjectsLibrary.csproj", "{3C1D1A45-68E0-479B-9776-B3E39583A84D}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "StructuresLibrary", "..\DreamWorldMaker\Repos\StructuresLibrary\StructuresLibrary\StructuresLibrary.csproj", "{E6C68FCD-1A87-4BA5-A799-CEA8B0C5D7A6}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "FEMAP_Library", "FEMAP_Library", "{44EBC32C-9425-1F24-B96B-A0C642A35B3F}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FEMAP_Library", "FEMAP_Library\FEMAP_Library\FEMAP_Library.csproj", "{7D468C19-9023-465E-88E7-07C623E9D33C}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -219,6 +223,18 @@ Global
 		{E6C68FCD-1A87-4BA5-A799-CEA8B0C5D7A6}.Release|x64.Build.0 = Release|Any CPU
 		{E6C68FCD-1A87-4BA5-A799-CEA8B0C5D7A6}.Release|x86.ActiveCfg = Release|Any CPU
 		{E6C68FCD-1A87-4BA5-A799-CEA8B0C5D7A6}.Release|x86.Build.0 = Release|Any CPU
+		{7D468C19-9023-465E-88E7-07C623E9D33C}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{7D468C19-9023-465E-88E7-07C623E9D33C}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{7D468C19-9023-465E-88E7-07C623E9D33C}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{7D468C19-9023-465E-88E7-07C623E9D33C}.Debug|x64.Build.0 = Debug|Any CPU
+		{7D468C19-9023-465E-88E7-07C623E9D33C}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{7D468C19-9023-465E-88E7-07C623E9D33C}.Debug|x86.Build.0 = Debug|Any CPU
+		{7D468C19-9023-465E-88E7-07C623E9D33C}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{7D468C19-9023-465E-88E7-07C623E9D33C}.Release|Any CPU.Build.0 = Release|Any CPU
+		{7D468C19-9023-465E-88E7-07C623E9D33C}.Release|x64.ActiveCfg = Release|Any CPU
+		{7D468C19-9023-465E-88E7-07C623E9D33C}.Release|x64.Build.0 = Release|Any CPU
+		{7D468C19-9023-465E-88E7-07C623E9D33C}.Release|x86.ActiveCfg = Release|Any CPU
+		{7D468C19-9023-465E-88E7-07C623E9D33C}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -239,5 +255,6 @@ Global
 		{929794D3-3FE6-4BE1-B4D7-B628594410B8} = {68262090-649E-33BA-1F74-561CE6574BEE}
 		{2CC14EFD-4449-8E05-2C5C-9D85B38312AD} = {E6016D81-87F9-C8CC-DE28-ECADD306802A}
 		{3C1D1A45-68E0-479B-9776-B3E39583A84D} = {2CC14EFD-4449-8E05-2C5C-9D85B38312AD}
+		{7D468C19-9023-465E-88E7-07C623E9D33C} = {44EBC32C-9425-1F24-B96B-A0C642A35B3F}
 	EndGlobalSection
 EndGlobal

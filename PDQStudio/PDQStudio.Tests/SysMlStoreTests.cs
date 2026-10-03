@@ -167,4 +167,31 @@ public sealed class SysMlStoreTests : IDisposable
     {
         if (Directory.Exists(folder)) Directory.Delete(folder, true);
     }
+
+    [Fact]
+    public void ProjectListIncludesLegacyWorkspaceAndDatabaseProjectsWithoutDuplicates()
+    {
+        var store = new SysMlStore(Db);
+        var workspace = Path.Combine(folder, "Worlds", "a", "SysML", "SystemModel.ump");
+        SaveTestProject(workspace);
+        var saved = store.Create("a", "Saved project", "", SaveTestProject);
+        store.Create("b", "Other project", "", SaveTestProject);
+        var rows = store.LoadForProject("a", workspace);
+        Assert.Equal(2, rows.Count);
+        Assert.Contains(rows, r => r.Id == saved.Id);
+        Assert.Contains(rows, r => r.UModelProjectPath == workspace);
+        Assert.All(rows, r => Assert.Equal("a", r.ProjectId));
+        Assert.Equal(rows.Select(r => r.Id), store.LoadForProject("a", workspace).Select(r => r.Id));
+    }
+
+    [Fact]
+    public void MissingProjectsStayVisibleAndMissingWorkspaceDoesNotCreateARow()
+    {
+        var store = new SysMlStore(Db);
+        var saved = store.Create("a", "Missing", "", SaveTestProject);
+        File.Delete(saved.UModelProjectPath);
+        var row = Assert.Single(store.LoadForProject("a", Path.Combine(folder, "absent.ump")));
+        Assert.Equal(saved.Id, row.Id);
+        Assert.Equal("Project file is missing.", row.FileStatus);
+    }
 }

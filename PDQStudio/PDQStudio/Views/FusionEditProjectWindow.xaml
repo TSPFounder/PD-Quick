@@ -16,7 +16,7 @@
                 <TextBlock Text="Design type" Style="{StaticResource MutedLabelStyle}" VerticalAlignment="Center" Margin="0 0 10 0"/>
                 <ComboBox ItemsSource="{Binding DesignTypes}" SelectedItem="{Binding DesignType}" Width="130" Margin="0 0 12 0" AutomationProperties.Name="New design type"/>
                 <Button Content="New Design" Command="{Binding NewDesignCommand}" Style="{StaticResource GhostButtonStyle}" Margin="0 0 8 0"/>
-                <Button Content="New Drawing" Command="{Binding NewDrawingCommand}" Style="{StaticResource GhostButtonStyle}" Margin="0 0 8 0" ToolTip="Select a Part, Assembly, or Hybrid design as the drawing source."/>
+                <Button Content="New Drawing" Command="{Binding NewDrawingCommand}" Style="{StaticResource GhostButtonStyle}" Margin="0 0 8 0" ToolTip="Create CAD_Drawing properties."/>
                 <Button Content="New Electronics Library" Command="{Binding NewLibraryCommand}" Style="{StaticResource GhostButtonStyle}"/>
             </WrapPanel>
             <DockPanel Grid.Row="2" Margin="0 0 0 12">

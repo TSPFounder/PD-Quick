@@ -12,6 +12,9 @@ namespace PDQStudio.Services;
 /// Complex values use JSON; scalar values remain individually queryable SQLite columns.</summary>
 internal static class ObjectPropertyColumns
 {
+    internal static string SerializeObject(object model) => JsonConvert.SerializeObject(model, Formatting.Indented, Settings);
+    internal static object DeserializeObject(string json, Type type) => JsonConvert.DeserializeObject(json, type, Settings)
+        ?? throw new System.IO.InvalidDataException("The object properties are empty.");
     private static readonly JsonSerializerSettings Settings = new()
     {
         ContractResolver = new PropertyResolver(),
@@ -19,8 +22,28 @@ internal static class ObjectPropertyColumns
         TypeNameHandling = TypeNameHandling.None,
         ObjectCreationHandling = ObjectCreationHandling.Auto,
         DateParseHandling = DateParseHandling.DateTime,
-        Culture = CultureInfo.InvariantCulture
+        Culture = CultureInfo.InvariantCulture,
+        Converters = { new ActorConverter() }
     };
+    private sealed class ActorConverter : JsonConverter
+    {
+        public override bool CanConvert(Type type) => type == typeof(SE_Library.Actor);
+        public override bool CanWrite => false;
+        public override void WriteJson(JsonWriter writer, object? value, JsonSerializer serializer) => throw new NotSupportedException();
+        public override object? ReadJson(JsonReader reader, Type type, object? existing, JsonSerializer serializer)
+        {
+            if (reader.TokenType == JsonToken.Null) return null;
+            var data = JObject.Load(reader);
+            if (data["$ref"] is { } reference) return serializer.ReferenceResolver!.ResolveReference(serializer, reference.ToString());
+            SE_Library.Actor actor = data["Type"]?.ToObject<SE_Library.ActorType>() switch {
+                SE_Library.ActorType.Human => new SE_Library.HumanActor(""),
+                SE_Library.ActorType.System => new SE_Library.SystemActor(""),
+                SE_Library.ActorType.ExternalSystem => new SE_Library.ExternalSystemActor(""),
+                _ => throw new JsonSerializationException("Unsupported actor type.") };
+            using var contents = data.CreateReader(); serializer.Populate(contents, actor);
+            return actor;
+        }
+    }
     internal static PropertyInfo[] Properties(Type type, string[] mapped) =>
         type.GetProperties(BindingFlags.Instance | BindingFlags.Public)
             .Where(p => p.CanRead && p.GetIndexParameters().Length == 0 && !mapped.Contains(p.Name)).ToArray();
@@ -114,7 +137,8 @@ internal static class ObjectPropertyColumns
             if(typeof(SE_Library.RequirementsDocument).IsAssignableFrom(type))
             {
                 var documentContract=new JsonObjectContract(type) { DefaultCreator=()=>Activator.CreateInstance(type)! };
-                foreach(var property in type.GetProperties(BindingFlags.Public|BindingFlags.Instance).Where(p=>p.CanRead&&p.GetIndexParameters().Length==0))
+                foreach(var property in type.GetProperties(BindingFlags.Public|BindingFlags.Instance|BindingFlags.DeclaredOnly).Where(IsDocumentMetadata)
+                    .OrderBy(p => p.DeclaringType == type ? 0 : 1).GroupBy(p => p.Name).Select(g => g.First()))
                     documentContract.Properties.Add(CreateProperty(property,MemberSerialization.OptOut));
                 return documentContract;
             }
@@ -122,6 +146,14 @@ internal static class ObjectPropertyColumns
             if(type==typeof(CAD.CAD_Station))
                 contract.DefaultCreator=()=>new CAD.CAD_Station("",CAD.CAD_Station.StationTypeEnum.Axial,0);
             return contract;
+        }
+        // Live Office automation objects are not document metadata and cannot be persisted.
+        private static bool IsOfficeObject(Type type) => (type.Namespace?.StartsWith("Microsoft.Office", StringComparison.Ordinal) ?? false)
+            || (type.IsGenericType && type.GetGenericArguments().Any(IsOfficeObject));
+        private static bool IsDocumentMetadata(PropertyInfo p)
+        {
+            try { return p.CanRead && !IsOfficeObject(p.PropertyType) && p.GetIndexParameters().Length == 0; }
+            catch (System.IO.FileNotFoundException) { return false; } // Optional Office interop property type.
         }
         protected override JsonProperty CreateProperty(MemberInfo member, MemberSerialization serialization)
         {

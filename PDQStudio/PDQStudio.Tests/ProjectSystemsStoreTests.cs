@@ -44,5 +44,44 @@ public sealed class ProjectSystemsStoreTests : IDisposable
         Assert.Throws<SqliteException>(()=>store.AddToProject("a","missing"));
         Assert.Empty(store.Load("a"));
     }
+    [Fact]
+    public void EditUpdatesSharedRecordAndJsonWithoutChangingLinks()
+    {
+        var store = new SystemsLibraryStore(Db);
+        var system = new SE_System { Name = "Original", Description = "Before" };
+        store.SaveNew(system, "a");
+        store.AddToProject("b", system.ID);
+        store.Update("a", system.ID, "  Updated  ", "After", SE_System.SystemTypeEnum.Subsystem);
+        Assert.Single(store.Load());
+        Assert.Equal("Updated", Assert.Single(store.Load("a")).Name);
+        Assert.Equal("After", Assert.Single(store.Load("b")).Description);
+        var exported = (SE_System)ObjectPropertyColumns.DeserializeObject(File.ReadAllText(store.GetJsonPath(system.ID)), typeof(SE_System));
+        Assert.Equal(system.ID, exported.ID);
+        Assert.Equal("Updated", exported.Name);
+        Assert.Equal(SE_System.SystemTypeEnum.Subsystem, exported.SystemType);
+        store.Update("a", system.ID, "Second edit", "New", SE_System.SystemTypeEnum.Other);
+        Assert.Contains("Second edit", File.ReadAllText(store.GetJsonPath(system.ID)));
+    }
+    [Fact]
+    public void WrongProjectOrInvalidInputCannotUpdateSystem()
+    {
+        var store = new SystemsLibraryStore(Db);
+        var system = new SE_System { Name = "Original" };
+        store.SaveNew(system, "a");
+        Assert.Throws<InvalidOperationException>(() => store.Update("b", system.ID, "Changed", "", SE_System.SystemTypeEnum.Other));
+        Assert.Throws<ArgumentException>(() => store.Update("a", system.ID, " ", "", SE_System.SystemTypeEnum.Other));
+        Assert.Equal("Original", Assert.Single(store.Load()).Name);
+        Assert.False(File.Exists(store.GetJsonPath(system.ID)));
+    }
+    [Fact]
+    public void JsonFailureRollsBackDatabaseEdit()
+    {
+        var store = new SystemsLibraryStore(Db);
+        var system = new SE_System { Name = "Original" };
+        store.SaveNew(system, "a");
+        Directory.CreateDirectory(store.GetJsonPath(system.ID));
+        Assert.ThrowsAny<IOException>(() => store.Update("a", system.ID, "Changed", "", SE_System.SystemTypeEnum.Other));
+        Assert.Equal("Original", Assert.Single(store.Load()).Name);
+    }
     public void Dispose(){if(Directory.Exists(folder))Directory.Delete(folder,true);}
 }

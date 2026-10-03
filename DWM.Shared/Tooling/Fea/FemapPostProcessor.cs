@@ -47,12 +47,12 @@ namespace DWM.Shared.Tooling.Fea
         /// caller one line rather than a rebuild.
         /// </param>
         /// <param name="startNewModel">
-        /// Clear FEMAP to an empty model before importing.
+        /// Open the deck as a new model before importing results.
         ///
         /// DEFAULTS TO FALSE, and the reason is asymmetric damage. Leaving it off means a
         /// repeat load collides with itself -- "Overwriting existing Property 101", twelve
         /// output sets where six belong -- which is confusing but loses nothing. Turning it on
-        /// by default would discard whatever the user had open in FEMAP, which might be an
+        /// by default can replace whatever the user had open in FEMAP, which might be an
         /// afternoon's meshing this code knows nothing about. A confusing results tree is
         /// recoverable in one File > New; somebody else's unsaved model is not.
         /// </param>
@@ -110,14 +110,15 @@ namespace DWM.Shared.Tooling.Fea
                 // Visibility is cosmetic; a FEMAP that will not show itself still imported.
                 try { session.Invoke(_api.SetVisible, true); } catch (Exception) { }
 
-                if (_startNewModel)
-                {
-                    var cleared = TryShapes(session, _api.NewModel, string.Empty, "start a new model");
-                    warnings.Add($"FEMAP was cleared to an empty model first ({cleared}).");
-                }
+                // File Open already starts a model before loading an analysis deck. Use it
+                // for the clean-load workflow instead of feFileNew() followed by the
+                // low-level importer: FEMAP 10.2 can reject feFileNew() with an internal
+                // application error even though the documented signature is void.
+                var modelShape = _startNewModel
+                    ? TryShapes(session, _api.OpenModel, deckPath, "open the model")
+                    : TryShapes(session, _api.ReadNastranModel, deckPath, "read the model");
 
                 // Order is not optional: results have nowhere to land until the model exists.
-                var modelShape = TryShapes(session, _api.ReadNastranModel, deckPath, "read the model");
                 var resultsShape = TryShapes(session, _api.ReadNastranResults, resultsPath, "read the results");
 
                 // Nudge the tree into repainting. Every one of these is best-effort: the

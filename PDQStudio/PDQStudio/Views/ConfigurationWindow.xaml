@@ -1,0 +1,103 @@
+<Window x:Class="PDQStudio.Views.ConfigurationWindow"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="Project Configuration" Width="1160" Height="800" MinWidth="850" MinHeight="600"
+ WindowStartupLocation="CenterOwner" Background="{StaticResource DwmShellBrush}">
+ <Window.Resources>
+  <Style TargetType="Button" BasedOn="{StaticResource PrimaryButtonStyle}"><Setter Property="Margin" Value="0 0 8 8"/><Setter Property="Background" Value="#246AB0"/><Setter Property="Foreground" Value="White"/></Style>
+  <Style TargetType="TextBlock"><Setter Property="Foreground" Value="#E0E4EC"/><Setter Property="TextWrapping" Value="Wrap"/></Style>
+  <Style TargetType="DataGrid"><Setter Property="AutoGenerateColumns" Value="False"/><Setter Property="Background" Value="#F5F7FA"/><Setter Property="Foreground" Value="#18202A"/><Setter Property="RowBackground" Value="#F5F7FA"/><Setter Property="AlternatingRowBackground" Value="#E4EAF2"/><Setter Property="MinHeight" Value="140"/></Style>
+ </Window.Resources>
+ <DockPanel Margin="20">
+  <TextBlock x:Name="Status" DockPanel.Dock="Bottom" Margin="0 12 0 0" MaxHeight="120"/>
+  <StackPanel DockPanel.Dock="Top">
+   <TextBlock x:Name="Heading" FontSize="24" FontWeight="SemiBold" Margin="0 0 0 12"/>
+   <TextBlock Text="Review metadata, save the configuration, record file revisions, then validate and create a baseline." Margin="0 0 0 12"/>
+  </StackPanel>
+  <Grid x:Name="Controls">
+   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+   <WrapPanel>
+    <Button Content="Save Configuration" Click="Save_Click"/>
+    <Button Content="Reload" Click="Reload_Click"/>
+    <Button Content="Discover Models" Click="Discover_Click"/>
+    <Button Content="Record Revisions" Click="Revisions_Click"/>
+    <Button Content="Validate" Click="Validate_Click"/>
+    <Button Content="Export History…" Click="History_Click"/>
+   </WrapPanel>
+   <TabControl Grid.Row="1">
+    <TabItem Header="Models">
+     <DockPanel Margin="12">
+      <StackPanel DockPanel.Dock="Top">
+       <TextBlock Text="Workspace (base for relative paths)" Foreground="#18202A"/>
+       <TextBox x:Name="WorkspaceInput" Margin="0 4 0 8"/>
+       <TextBlock Text="Git repository (optional; must be clean for a baseline)" Foreground="#18202A"/>
+       <TextBox x:Name="GitInput" Margin="0 4 0 8"/>
+       <WrapPanel><Button Content="Add File" Click="AddFile_Click"/><Button Content="Add Folder" Click="AddFolder_Click"/></WrapPanel>
+       <TextBlock Text="Edit paths and tool versions below. Fusion needs a local export plus project, document, and version IDs. For UE, register the project folder. Delete removes only this registry entry." Foreground="#18202A" Margin="0 0 0 8"/>
+      </StackPanel>
+      <DataGrid x:Name="ModelsGrid" CanUserAddRows="False">
+       <DataGrid.Columns>
+        <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="150"/>
+        <DataGridTextColumn Header="Kind" Binding="{Binding Kind}" Width="95"/>
+        <DataGridTextColumn Header="File / folder / export" Binding="{Binding Path}" Width="260"/>
+        <DataGridTextColumn Header="Tool + version" Binding="{Binding ToolVersion}" Width="140"/>
+        <DataGridTextColumn Header="External project" Binding="{Binding ExternalProjectId}" Width="140"/>
+        <DataGridTextColumn Header="External document" Binding="{Binding ExternalDocumentId}" Width="140"/>
+        <DataGridTextColumn Header="External version" Binding="{Binding ExternalVersion}" Width="110"/>
+        <DataGridTextColumn Header="Stable ID" Binding="{Binding Id}" IsReadOnly="True" Width="260"/>
+       </DataGrid.Columns>
+      </DataGrid>
+     </DockPanel>
+    </TabItem>
+    <TabItem Header="Shared Parameters">
+     <DockPanel Margin="12">
+      <TextBlock DockPanel.Dock="Top" Foreground="#18202A" Margin="0 0 0 12" Text="Enter shared values, units and coordinate systems. Model observations use ParameterValues in the proposal JSON, in the form Value|Unit|CoordinateSystem. Validation reports mismatches; it does not extract values from engineering files."/>
+      <DataGrid x:Name="ParametersGrid" CanUserAddRows="True">
+       <DataGrid.Columns>
+        <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="*"/>
+        <DataGridTextColumn Header="Value" Binding="{Binding Value}" Width="*"/>
+        <DataGridTextColumn Header="Unit" Binding="{Binding Unit}" Width="*"/>
+        <DataGridTextColumn Header="Coordinate system" Binding="{Binding CoordinateSystem}" Width="*"/>
+       </DataGrid.Columns>
+      </DataGrid>
+     </DockPanel>
+    </TabItem>
+    <TabItem Header="Validation and Runs">
+     <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="12">
+      <TextBlock Foreground="#18202A" Text="Required checks (one name per line). Reports are evidence from runs you perform in the engineering tools; this window does not execute those tools."/>
+      <TextBox x:Name="ChecksInput" Height="65" AcceptsReturn="True" Margin="0 6 0 12"/>
+      <WrapPanel><Button Content="Capture Run Inputs" Click="BeginRun_Click"/><Button Content="Record Run Report" Click="Run_Click"/></WrapPanel>
+      <TextBlock Foreground="#18202A" Text="Capture inputs before running a check. Then provide its name, tool/version, outcome and report file."/>
+      <TextBlock Foreground="#18202A" Text="Check name"/><TextBox x:Name="CheckName" Margin="0 3 0 8"/>
+      <TextBlock Foreground="#18202A" Text="Tool and version"/><TextBox x:Name="RunTool" Margin="0 3 0 8"/>
+      <CheckBox x:Name="RunPassed" Content="Check passed" Margin="0 0 0 12"/>
+      <DataGrid x:Name="IssuesGrid" IsReadOnly="True" CanUserAddRows="False" Height="190">
+       <DataGrid.Columns><DataGridTextColumn Header="Severity" Binding="{Binding Severity}" Width="80"/><DataGridTextColumn Header="Model / check" Binding="{Binding Model}" Width="170"/><DataGridTextColumn Header="Finding" Binding="{Binding Message}" Width="*"/></DataGrid.Columns>
+      </DataGrid>
+     </StackPanel></ScrollViewer>
+    </TabItem>
+    <TabItem Header="Baselines">
+     <DockPanel Margin="12">
+      <StackPanel DockPanel.Dock="Top">
+       <TextBlock Foreground="#18202A" Text="A baseline copies registered files, reports, configuration and a consistent backup of the FULL application database (including other projects). Choose an output folder outside model folders. Incomplete captures remain in .pending folders."/>
+       <TextBlock Foreground="#18202A" Text="Baseline label" Margin="0 12 0 3"/><TextBox x:Name="BaselineLabel" Text="v0.1" Margin="0 0 0 8"/>
+       <WrapPanel><Button Content="Create Baseline…" Click="Baseline_Click"/><Button Content="Verify Selected" Click="Verify_Click"/><Button Content="Open Folder" Click="OpenBaseline_Click"/></WrapPanel>
+      </StackPanel>
+      <DataGrid x:Name="BaselinesGrid" IsReadOnly="True" CanUserAddRows="False">
+       <DataGrid.Columns><DataGridTextColumn Header="Label" Binding="{Binding Label}" Width="150"/><DataGridTextColumn Header="Created UTC" Binding="{Binding CreatedUtc}" Width="230"/><DataGridTextColumn Header="Folder" Binding="{Binding Directory}" Width="*"/></DataGrid.Columns>
+      </DataGrid>
+     </DockPanel>
+    </TabItem>
+    <TabItem Header="Agent Proposals">
+     <DockPanel Margin="12">
+      <StackPanel DockPanel.Dock="Top">
+       <TextBlock Foreground="#18202A" Text="Export configuration to an agent's separate Git branch/workspace. Load its edited JSON to review here, then use Save Configuration to apply it. Stale revisions are rejected. Proposals change configuration metadata only, never execute SQL or overwrite engineering files." Margin="0 0 0 8"/>
+       <WrapPanel><Button Content="Export JSON…" Click="Export_Click"/><Button Content="Load Proposal…" Click="Import_Click"/><Button Content="Review JSON Edits" Click="Json_Click"/></WrapPanel>
+      </StackPanel>
+      <TextBox x:Name="JsonInput" AcceptsReturn="True" AcceptsTab="True" FontFamily="Consolas" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"/>
+     </DockPanel>
+    </TabItem>
+   </TabControl>
+  </Grid>
+ </DockPanel>
+</Window>

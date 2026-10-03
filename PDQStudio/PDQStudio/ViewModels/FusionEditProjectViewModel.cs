@@ -11,11 +11,13 @@ namespace PDQStudio.ViewModels;
 public sealed partial class FusionEditProjectViewModel : ObservableObject
 {
     private readonly SavedFusionProject _project;
+    private readonly FusionCadObjectStore _objectStore = new();
+    private List<FusionCadObject> _savedObjects = new();
     public string Title => "Edit Project — " + _project.Name;
     public ObservableCollection<FusionProjectFile> Files { get; } = new();
     public ICollectionView Contents { get; }
     public IReadOnlyList<string> Types { get; } = new[] { "All", "Part", "Assembly", "Hybrid", "Electronics", "Drawing", "Electronics Library", "Design (type unavailable)", "Other" };
-    public IReadOnlyList<string> DesignTypes { get; } = new[] { "Part", "Assembly", "Hybrid", "Electronics" };
+    public IReadOnlyList<string> DesignTypes { get; } = new[] { "Part", "Assembly", "Hybrid", "Electronics", "Drawing", "Electronics Library" };
     [ObservableProperty] private string _selectedType = "All";
     [ObservableProperty] private string _designType = "Part";
     [ObservableProperty] private string _status = "";
@@ -54,9 +56,10 @@ public sealed partial class FusionEditProjectViewModel : ObservableObject
         try
         {
             using var runner = new global::Fusion.Scripting.FusionPythonHttpRunner();
+            LoadSavedObjects();
             var result = await new FusionProjectContentsService(runner).ListAsync(_project.FusionId);
             SelectedFile = null;
-            Files.Clear();
+
             foreach (var file in result.Files.OrderBy(f => f.Type).ThenBy(f => f.Name)) Files.Add(file);
             Status = Files.Count == 0 ? "This project has no saved files yet." :
                 $"{Files.Count} files loaded. Save new files in {_project.Name}, then click Refresh.";
@@ -69,19 +72,43 @@ public sealed partial class FusionEditProjectViewModel : ObservableObject
     private async Task OpenSelectedAsync()
     {
         var file = SelectedFile!;
+        if (file.Id.StartsWith("local:"))
+        {
+            EditObject(file.Type, _savedObjects.First(x => "local:" + x.Id == file.Id));
+            return;
+        }
         await PerformAsync(s => s.OpenFileAsync(_project.FusionId, file.Id), $"Opened {file.Name} in Fusion.");
     }
     [RelayCommand(CanExecute = nameof(CanAct))]
-    private Task NewDesignAsync() => StartNewAsync(DesignType);
-    [RelayCommand(CanExecute = nameof(CanDraw))]
-    private Task NewDrawingAsync() => StartNewAsync("Drawing", SelectedFile!.Id);
+    private void NewDesign() => EditObject(DesignType);
     [RelayCommand(CanExecute = nameof(CanAct))]
-    private Task NewLibraryAsync() => StartNewAsync("Electronics Library");
+    private void NewDrawing() => EditObject("Drawing");
+    [RelayCommand(CanExecute = nameof(CanAct))]
+    private void NewLibrary() => EditObject("Electronics Library");
 
-    private Task StartNewAsync(string type, string? sourceId = null) =>
-        PerformAsync(s => s.NewAsync(_project.FusionId, type, sourceId),
-            $"Started New {type} in Fusion. Finish creation and save in {_project.Name}, then click Refresh.");
-
+    private void LoadSavedObjects()
+    {
+        _savedObjects = _objectStore.Load(_project);
+        Files.Clear();
+        foreach (var row in _savedObjects)
+            Files.Add(new FusionProjectFile("local:" + row.Id, row.Name, row.Kind, row.JsonPath, "json", "Saved CAD object properties. Open Selected to edit."));
+    }
+    private void EditObject(string kind, FusionCadObject? existing = null)
+    {
+        try
+        {
+            var popup = new Views.FusionCadObjectWindow(_objectStore, _project, kind, existing);
+            popup.Owner = System.Windows.Application.Current.Windows.OfType<System.Windows.Window>().FirstOrDefault(w => ReferenceEquals(w.DataContext, this));
+            if (popup.ShowDialog() != true) return;
+            var cloud = Files.Where(x => !x.Id.StartsWith("local:")).ToArray();
+            LoadSavedObjects();
+            foreach (var file in cloud) Files.Add(file);
+            SelectedType = "All";
+            SelectedFile = Files.FirstOrDefault(x => x.Id == "local:" + popup.SavedObject!.Id);
+            Status = $"Saved {popup.SavedObject!.Name} properties to the database and JSON file.";
+        }
+        catch (Exception ex) { Status = "Could not edit CAD object: " + ex.Message; }
+    }
     private async Task PerformAsync(Func<FusionProjectContentsService, Task> action, string success)
     {
         if (IsBusy) return;

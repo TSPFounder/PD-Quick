@@ -102,6 +102,63 @@ public sealed class SystemsLibraryStore
         system.ID = id;
         system.Name = system.Name.Trim();
     }
+    public string GetJsonPath(string systemId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(systemId);
+        // Hash arbitrary library IDs to keep exports safely within the Systems folder.
+        var key = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(systemId)));
+        return Path.Combine(Path.GetDirectoryName(DatabasePath)!, "Systems", key + ".json");
+    }
+
+    public void Update(string projectId, string systemId, string name, string description, SE_System.SystemTypeEnum systemType)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(projectId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(systemId);
+        if (string.IsNullOrWhiteSpace(name)) throw new ArgumentException("Enter a system name.");
+        if (!Enum.IsDefined(systemType)) throw new ArgumentException("Choose a valid system type.");
+        using var connection = Open();
+        using var transaction = connection.BeginTransaction();
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "UPDATE SE_System SET Name=$name, Description=$description, SystemType=$type WHERE ID=$id AND EXISTS (SELECT 1 FROM ProjectSystem WHERE ProjectId=$project AND SystemId=$id);";
+        command.Parameters.AddWithValue("$name", name.Trim());
+        command.Parameters.AddWithValue("$description", description ?? "");
+        command.Parameters.AddWithValue("$type", (int)systemType);
+        command.Parameters.AddWithValue("$id", systemId);
+        command.Parameters.AddWithValue("$project", projectId);
+        if (command.ExecuteNonQuery() != 1) throw new InvalidOperationException("The selected system is no longer linked to this project.");
+        var system = new SE_System { ID = systemId, Name = name.Trim(), Description = description ?? "", SystemType = systemType };
+        ObjectPropertyColumns.Restore(connection, "SE_System", "ID", systemId, system, Mapped);
+        var path = GetJsonPath(systemId);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        var backup = path + "." + Guid.NewGuid().ToString("N") + ".bak";
+        bool replaced = false, hadFile = File.Exists(path);
+        try
+        {
+            File.WriteAllText(temp, ObjectPropertyColumns.SerializeObject(system));
+            if (hadFile) File.Replace(temp, path, backup);
+            else File.Move(temp, path);
+            replaced = true;
+            transaction.Commit();
+        }
+        catch
+        {
+            if (replaced)
+            {
+                if (hadFile) File.Move(backup, path, true);
+                else File.Delete(path);
+            }
+            throw;
+        }
+        finally
+        {
+            if (File.Exists(temp)) File.Delete(temp);
+        }
+        // A leftover backup is harmless if another process holds it open.
+        try { if (File.Exists(backup)) File.Delete(backup); } catch (IOException) { }
+    }
+
     public void AddToProject(string projectId, string systemId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(projectId);

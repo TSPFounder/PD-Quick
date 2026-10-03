@@ -1,4 +1,6 @@
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
 using PDQStudio.Services;
 using SE_Library;
 
@@ -8,6 +10,8 @@ public partial class MissionWindow : Window
     private readonly MissionsStore _store;
     private readonly string _projectId;
     private readonly string? _existingId;
+    private readonly Mission _mission;
+    private ComboBox _currentElement = null!, _currentGoal = null!, _currentRequirement = null!;
     public string? SavedMissionId { get; private set; }
 
     public MissionWindow(MissionsStore store, string projectId, Mission? mission = null)
@@ -16,6 +20,14 @@ public partial class MissionWindow : Window
         _store = store;
         _projectId = projectId;
         _existingId = mission?.MissionID;
+        _mission = mission is null ? new Mission() : store.Load(projectId).Single(m => m.MissionID == mission.MissionID);
+        if (mission is not null)
+        {
+            _mission.MissionRequirements.Clear();
+            _mission.MissionRequirements.AddRange(new RequirementsStore(store.DatabasePath).Load(projectId, _mission.MissionID).MissionRequirements);
+        }
+        mission = _existingId is null ? null : _mission;
+        IdInput.Text = mission?.MissionID ?? "Assigned when saved";
         if (mission is not null)
         {
             Title = Heading.Text = "Edit Mission";
@@ -24,6 +36,33 @@ public partial class MissionWindow : Window
             ThemeInput.Text = mission.Theme;
             NarrativeInput.Text = mission.Narrative;
         }
+        _currentElement = AddCollection("Elements", "CurrentElement", _mission.Elements.Cast<object>().ToList(), _mission.CurrentElement, "Name");
+        _currentGoal = AddCollection("Goals", "CurrentGoal", _mission.Goals.Cast<object>().ToList(), _mission.CurrentGoal, "Name");
+        var selectedRequirement = _mission.MissionRequirements.FirstOrDefault(r => r.ID == _mission.CurrentMissionRequirement?.ID) ?? _mission.CurrentMissionRequirement;
+        _currentRequirement = AddCollection("MissionRequirements", "CurrentMissionRequirement", _mission.MissionRequirements.Cast<object>().ToList(), selectedRequirement, "Title");
+    }
+
+    private ComboBox AddCollection(string name, string currentName, List<object> items, object? current, string displayProperty)
+    {
+        var panel = new StackPanel();
+        RelatedProperties.Children.Add(new Border { Child = panel, BorderBrush = Brushes.SlateGray, BorderThickness = new Thickness(1), Padding = new Thickness(12), Margin = new Thickness(0, 16, 0, 0) });
+        panel.Children.Add(new TextBlock { Text = $"{name} ({items.Count})", Foreground = Brushes.White, FontSize = 18 });
+        var list = new ListBox { ItemsSource = items, DisplayMemberPath = displayProperty, MinHeight = 85, MaxHeight = 180, Background = Brushes.Transparent, Foreground = Brushes.White, Margin = new Thickness(0, 8, 0, 8) };
+        panel.Children.Add(list);
+        var open = new Button { Content = "Open Selected", IsEnabled = false, HorizontalAlignment = HorizontalAlignment.Left, Style = (Style)FindResource("PrimaryButtonStyle") };
+        open.Click += (_, _) => { if (list.SelectedItem is { } selected) new MissionPropertyDetailsWindow(name + " — " + (selected.GetType().GetProperty(displayProperty)?.GetValue(selected) ?? "Details"), selected) { Owner = this }.ShowDialog(); };
+        list.SelectionChanged += (_, _) => open.IsEnabled = list.SelectedItem is not null;
+        panel.Children.Add(open);
+        if (items.Count > 0) list.SelectedIndex = 0;
+        panel.Children.Add(new TextBlock { Text = currentName, Foreground = Brushes.LightGray, Margin = new Thickness(0, 12, 0, 5) });
+        var options = new List<object>(items);
+        if (current is not null && !options.Contains(current)) options.Add(current);
+        var selector = new ComboBox { ItemsSource = options, DisplayMemberPath = displayProperty, SelectedItem = current };
+        panel.Children.Add(selector);
+        var clear = new Button { Content = "Clear current selection", HorizontalAlignment = HorizontalAlignment.Left, Style = (Style)FindResource("GhostButtonStyle"), Margin = new Thickness(0, 6, 0, 0) };
+        clear.Click += (_, _) => selector.SelectedIndex = -1;
+        panel.Children.Add(clear);
+        return selector;
     }
 
     private void Save_Click(object sender, RoutedEventArgs e)
@@ -31,12 +70,14 @@ public partial class MissionWindow : Window
         try
         {
             // Use a copy so Cancel and failed saves cannot mutate the selected list item.
-            var mission = _existingId is null ? new Mission() :
-                _store.Load(_projectId).Single(m => m.MissionID == _existingId);
+            var mission = _mission;
             mission.MissionName = NameInput.Text;
             mission.Description = DescriptionInput.Text;
             mission.Theme = ThemeInput.Text;
             mission.Narrative = NarrativeInput.Text;
+            mission.CurrentElement = _currentElement.SelectedItem as MissionElement;
+            mission.CurrentGoal = _currentGoal.SelectedItem as MissionGoal;
+            mission.CurrentMissionRequirement = _currentRequirement.SelectedItem as MissionRequirement;
             if (_existingId is null) _store.Create(_projectId, mission);
             else _store.Update(_projectId, mission);
             SavedMissionId = mission.MissionID;

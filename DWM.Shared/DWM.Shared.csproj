@@ -42,4 +42,18 @@
     <ProjectReference Include="..\FusionLibrary\FusionLibrary\FusionLibrary.csproj" />
   </ItemGroup>
 
+  <!--
+    FEMAP_Library: the typed FEMAP model (nodes, elements, properties, loads, analysis and
+    output sets) and FEMAP_Connection, its COM session.  The PD Quick project under
+    FEMAP_Library\ compiles the FEMAP_Library repo's source against PD Quick's own library
+    copies; see the comment in that project for why it is not referenced directly.
+  -->
+  <ItemGroup>
+    <ProjectReference Include="..\FEMAP_Library\FEMAP_Library\FEMAP_Library.csproj" />
+    <!-- FEMAP_Model derives from AppFile; the same prebuilt DLL PD Quick's SystemsEngineeringLibrary uses -->
+    <Reference Include="ApplicationLibrary">
+      <HintPath>..\CAD_Library\CAD_Library\lib\ApplicationLibrary.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+
 </Project>

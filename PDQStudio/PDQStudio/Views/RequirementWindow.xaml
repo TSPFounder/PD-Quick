@@ -1,18 +1,19 @@
 <Window x:Class="PDQStudio.Views.RequirementWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Width="640" SizeToContent="Height" ResizeMode="NoResize"
+        Width="700" Height="760" MinWidth="440" MinHeight="420"
         WindowStartupLocation="CenterOwner" Background="{StaticResource DwmShellBrush}">
-    <StackPanel Margin="24">
+    <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="24">
         <TextBlock x:Name="Heading" Foreground="#E0E4EC" FontSize="22" FontWeight="SemiBold"/>
         <TextBlock x:Name="MissionLabel" Foreground="#C8D0DC" TextWrapping="Wrap" Margin="0 12 0 0"/>
         <TextBlock x:Name="IdLabel" Style="{StaticResource MutedLabelStyle}" TextWrapping="Wrap" Margin="0 8 0 0"/>
         <TextBlock Text="Title" Style="{StaticResource MutedLabelStyle}" Margin="0 16 0 5"/>
         <TextBox x:Name="TitleInput" AcceptsReturn="True" TextWrapping="Wrap" Height="100" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Requirement title"/>
+        <StackPanel x:Name="PropertiesPanel"/>
         <StackPanel Orientation="Horizontal" Margin="0 20 0 0">
             <Button Content="Save" Click="Save_Click" IsDefault="True" Style="{StaticResource PrimaryButtonStyle}" Margin="0 0 10 0"/>
             <Button Content="Cancel" IsCancel="True" Style="{StaticResource GhostButtonStyle}"/>
         </StackPanel>
         <TextBlock x:Name="ErrorText" Foreground="#FF9D9D" TextWrapping="Wrap" Margin="0 12 0 0"/>
-    </StackPanel>
+    </StackPanel></ScrollViewer>
 </Window>

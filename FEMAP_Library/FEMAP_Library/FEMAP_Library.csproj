@@ -1,0 +1,48 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    FEMAP_Library for PD Quick.
+
+    THE SOURCE IS NOT COPIED. It is compiled from the FEMAP_Library repo checked out beside
+    DreamWorldMaker (FemapLibrarySource below), so fixes there reach PD Quick on the next build.
+
+    WHAT IS DIFFERENT IS WHAT IT COMPILES AGAINST. The repo's own FEMAP_Library.csproj binds to
+    the DreamWorldMaker builds of CAD_Library, MathematicsLibrary and SystemsEngineeringLibrary.
+    PD Quick carries its own copies of those three, and two same-named assemblies cannot both
+    load, so this project builds the same source against PD Quick's copies instead. If the
+    copies drift apart from what FEMAP_Library uses, the break shows up here as a compile error
+    rather than as a MissingMethodException inside a FEMAP session.
+  -->
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>FEMAP_Library</AssemblyName>
+    <RootNamespace>FEMAP_Library</RootNamespace>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <FemapLibrarySource Condition="'$(FemapLibrarySource)' == ''">$(MSBuildThisFileDirectory)..\..\..\DreamWorldMaker\Repos\FEMAP_Library</FemapLibrarySource>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="$(FemapLibrarySource)\FEMAP_Library\**\*.cs"
+             Exclude="$(FemapLibrarySource)\FEMAP_Library\bin\**;$(FemapLibrarySource)\FEMAP_Library\obj\**"
+             LinkBase="FEMAP_Library" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\CAD_Library\CAD_Library\CAD_Library.csproj" />
+    <ProjectReference Include="..\..\MathematicsLibrary\MathematicsLibrary\MathematicsLibrary.csproj" />
+    <ProjectReference Include="..\..\SystemsEngineeringLibrary\SystemsEngineeringLibrary\SystemsEngineeringLibrary.csproj" />
+    <!-- Same prebuilt ApplicationLibrary that PD Quick's SystemsEngineeringLibrary uses -->
+    <Reference Include="ApplicationLibrary">
+      <HintPath>..\..\CAD_Library\CAD_Library\lib\ApplicationLibrary.dll</HintPath>
+    </Reference>
+    <!-- FEMAP v10.2 COM types, embedded; generated from femap.tlb (see the repo's csproj) -->
+    <Reference Include="Interop.femap">
+      <HintPath>$(FemapLibrarySource)\lib\Interop.femap.dll</HintPath>
+      <EmbedInteropTypes>True</EmbedInteropTypes>
+    </Reference>
+  </ItemGroup>
+
+</Project>

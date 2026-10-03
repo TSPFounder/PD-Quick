@@ -1,0 +1,177 @@
+using System.IO;
+using Microsoft.Data.Sqlite;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+using SE_Library;
+
+namespace PDQStudio.Services;
+
+public sealed record WbsRecord(string Id, string ProjectId, string Name, string Version, string JsonPath)
+{
+    public bool IsReference => ProjectId == WbsStore.ReferenceProjectId;
+}
+
+/// <summary>Project-owned WBS snapshots. JSON contains domain data, never live manager/workbook services.</summary>
+public sealed class WbsStore
+{
+    public const string ReferenceProjectId = "standard:MIL-STD-881C";
+    public string DatabasePath { get; }
+    public WbsStore(string? databasePath = null) => DatabasePath = Path.GetFullPath(databasePath ?? SystemsLibraryStore.DefaultPath);
+    private SqliteConnection Connect()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(DatabasePath)!);
+        var db = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = DatabasePath, Pooling = false, ForeignKeys = true }.ToString());
+        try
+        {
+            db.Open();
+            using var cmd = db.CreateCommand();
+            cmd.CommandText = """
+                CREATE TABLE IF NOT EXISTS WBS (
+                    Id TEXT PRIMARY KEY, ProjectId TEXT NOT NULL, Name TEXT NOT NULL,
+                    Version TEXT NOT NULL, JsonPath TEXT NOT NULL UNIQUE,
+                    DataJson TEXT NOT NULL, CreatedUtc TEXT NOT NULL);
+                CREATE INDEX IF NOT EXISTS IX_WBS_ProjectId ON WBS(ProjectId);
+                """;
+            cmd.ExecuteNonQuery();
+            return db;
+        }
+        catch { db.Dispose(); throw; }
+    }
+
+    public IReadOnlyList<WbsRecord> Load(string projectId)
+    {
+        using var db = Connect();
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = "SELECT Id,ProjectId,Name,Version,JsonPath FROM WBS WHERE ProjectId=$project OR ProjectId='standard:MIL-STD-881C' ORDER BY Name,CreatedUtc";
+        cmd.Parameters.AddWithValue("$project", projectId);
+        using var reader = cmd.ExecuteReader();
+        var rows = new List<WbsRecord>();
+        while (reader.Read()) rows.Add(new(reader.GetString(0),reader.GetString(1),reader.GetString(2),reader.GetString(3),reader.GetString(4)));
+        return rows;
+    }
+
+    public WbsRecord Create(string projectId, string name, string version, int controlAccountLevel, WBS_Manager manager, string? templateId = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(projectId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        ArgumentException.ThrowIfNullOrWhiteSpace(version);
+        ArgumentNullException.ThrowIfNull(manager);
+        if (controlAccountLevel < 0) throw new ArgumentOutOfRangeException(nameof(controlAccountLevel));
+        var id = Guid.NewGuid().ToString();
+        var path = Path.Combine(Path.GetDirectoryName(DatabasePath)!, "WBS", id + ".json");
+        var wbs = new WorkBreakdownStructure(name.Trim(), version.Trim(), path) { ControlAccountLevel = controlAccountLevel };
+        using var db = Connect();
+        using var transaction = db.BeginTransaction();
+        var elements = templateId is null ? new List<Dictionary<string, object>>() : CopyTemplate(db, transaction, templateId, id, projectId);
+        var snapshot = JObject.FromObject(wbs);
+        if (templateId is not null)
+        {
+            snapshot["TemplateWbsId"] = templateId;
+            snapshot["WbsElements"] = JArray.FromObject(elements);
+        }
+        var json = snapshot.ToString(Formatting.Indented);
+        using var cmd = db.CreateCommand();
+        cmd.Transaction = transaction;
+        cmd.CommandText = "INSERT INTO WBS(Id,ProjectId,Name,Version,JsonPath,DataJson,CreatedUtc) VALUES($id,$project,$name,$version,$path,$json,$utc)";
+        cmd.Parameters.AddWithValue("$id", id);
+        cmd.Parameters.AddWithValue("$project", projectId);
+        cmd.Parameters.AddWithValue("$name", wbs.Name);
+        cmd.Parameters.AddWithValue("$version", wbs.Version);
+        cmd.Parameters.AddWithValue("$path", path);
+        cmd.Parameters.AddWithValue("$json", json);
+        cmd.Parameters.AddWithValue("$utc", DateTime.UtcNow.ToString("O"));
+        cmd.ExecuteNonQuery();
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var created = new List<string>();
+        try
+        {
+            void WriteNew(string file, string content)
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+                using var stream = new FileStream(file, FileMode.CreateNew, FileAccess.Write);
+                created.Add(file);
+                using var writer = new StreamWriter(stream);
+                writer.Write(content);
+            }
+            WriteNew(path, json);
+            foreach (var element in elements)
+            {
+                using var insert = db.CreateCommand();
+                insert.Transaction = transaction;
+                var columns = element.Keys.ToArray();
+                insert.CommandText = $"INSERT INTO WBS_Element ({string.Join(",", columns.Select(c => "\"" + c.Replace("\"", "\"\"") + "\""))}) VALUES ({string.Join(",", columns.Select((_, i) => "$p" + i))})";
+                for (var i = 0; i < columns.Length; i++) insert.Parameters.AddWithValue("$p" + i, element[columns[i]] ?? DBNull.Value);
+                insert.ExecuteNonQuery();
+                WriteNew((string)element["JsonPath"], JsonConvert.SerializeObject(element, Formatting.Indented));
+            }
+            transaction.Commit();
+        }
+        catch { foreach (var file in created) File.Delete(file); throw; }
+        wbs.Manager = manager;
+        manager.MyWBSes.Add(wbs);
+        manager.CurrentWBS = wbs;
+        return new(id, projectId, wbs.Name, wbs.Version, path);
+    }
+
+    private List<Dictionary<string, object>> CopyTemplate(SqliteConnection db, SqliteTransaction tx, string templateId, string newWbsId, string projectId)
+    {
+        if (projectId == ReferenceProjectId) throw new ArgumentException("Select a project for the new WBS.");
+        using var check = db.CreateCommand(); check.Transaction = tx;
+        check.CommandText = "SELECT COUNT(*) FROM WBS WHERE Id=$id AND ProjectId=$reference";
+        check.Parameters.AddWithValue("$id", templateId); check.Parameters.AddWithValue("$reference", ReferenceProjectId);
+        if (Convert.ToInt64(check.ExecuteScalar()) != 1) throw new InvalidOperationException("The selected standard template is no longer available.");
+        using var cmd = db.CreateCommand(); cmd.Transaction = tx;
+        cmd.CommandText = "SELECT * FROM WBS_Element WHERE WbsId=$id";
+        cmd.Parameters.AddWithValue("$id", templateId);
+        using var reader = cmd.ExecuteReader();
+        var rows = new List<Dictionary<string, object>>();
+        while (reader.Read())
+        {
+            var row = new Dictionary<string, object>();
+            for (var i = 0; i < reader.FieldCount; i++) row[reader.GetName(i)] = reader.IsDBNull(i) ? null! : reader.GetValue(i);
+            rows.Add(row);
+        }
+        var ids = rows.ToDictionary(r => (string)r["Id"], _ => Guid.NewGuid().ToString());
+        foreach (var row in rows)
+        {
+            row["Id"] = ids[(string)row["Id"]];
+            row["WbsId"] = newWbsId;
+            row["JsonPath"] = Path.Combine(Path.GetDirectoryName(DatabasePath)!, "WBS", "Elements", row["Id"] + ".json");
+            if (row.TryGetValue("ParentId", out var parent) && parent is string parentId)
+                row["ParentId"] = ids.TryGetValue(parentId, out var copyId) ? copyId : throw new InvalidDataException("The template has a missing parent element.");
+        }
+        return rows;
+    }
+
+    public WorkBreakdownStructure Open(string projectId, string id, WBS_Manager manager)
+    {
+        using var db = Connect();
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = "SELECT DataJson FROM WBS WHERE (ProjectId=$project OR ProjectId='standard:MIL-STD-881C') AND Id=$id";
+        cmd.Parameters.AddWithValue("$project", projectId);
+        cmd.Parameters.AddWithValue("$id", id);
+        var json = cmd.ExecuteScalar() as string ?? throw new InvalidOperationException("This WBS is no longer in the project.");
+        var wbs = JsonConvert.DeserializeObject<WorkBreakdownStructure>(json)
+            ?? throw new InvalidDataException("The saved WBS is invalid.");
+        // The database snapshot is authoritative; an externally edited export cannot silently replace it.
+        manager.MyWBSes.RemoveAll(x => x.Path == wbs.Path);
+        wbs.Manager = manager;
+        manager.MyWBSes.Add(wbs);
+        manager.CurrentWBS = wbs;
+        return wbs;
+    }
+
+    public bool Remove(string projectId, WbsRecord record, WBS_Manager manager)
+    {
+        using var db = Connect();
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = "DELETE FROM WBS WHERE ProjectId=$project AND ProjectId<>'standard:MIL-STD-881C' AND Id=$id";
+        cmd.Parameters.AddWithValue("$project", projectId);
+        cmd.Parameters.AddWithValue("$id", record.Id);
+        if (cmd.ExecuteNonQuery() == 0) return false;
+        manager.MyWBSes.RemoveAll(x => x.Path == record.JsonPath);
+        if (manager.CurrentWBS?.Path == record.JsonPath) manager.CurrentWBS = null;
+        // Retain the exported JSON as a recoverable copy after removing the project association.
+        return true;
+    }
+}

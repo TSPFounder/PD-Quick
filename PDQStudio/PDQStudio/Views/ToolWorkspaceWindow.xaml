@@ -19,6 +19,11 @@
         </Style>
         <Style x:Key="UModelSectionHeadingStyle" TargetType="TextBlock" BasedOn="{StaticResource MutedLabelStyle}">
             <Style.Triggers>
+                <DataTrigger Binding="{Binding IsFusion}" Value="True">
+                    <Setter Property="Foreground" Value="#E0E4EC"/>
+                    <Setter Property="FontWeight" Value="SemiBold"/>
+                    <Setter Property="FontSize" Value="16"/>
+                </DataTrigger>
                 <DataTrigger Binding="{Binding IsUModel}" Value="True">
                     <Setter Property="Foreground" Value="#E0E4EC"/>
                     <Setter Property="FontWeight" Value="SemiBold"/>
@@ -99,8 +104,12 @@
                 <TextBlock Text="Description" Style="{StaticResource MutedLabelStyle}" Margin="0 8 0 4" />
                 <TextBox AutomationProperties.Name="Fusion project description" Text="{Binding FusionProjectDescription, UpdateSourceTrigger=PropertyChanged}"
                          AcceptsReturn="True" TextWrapping="Wrap" MinHeight="54" MaxHeight="100" VerticalScrollBarVisibility="Auto" />
-                <Button Content="New Fusion Project" Command="{Binding CreateFusionProjectCommand}"
-                        Style="{StaticResource WorkspaceButtonStyle}" HorizontalAlignment="Left" Margin="0 10 0 0" />
+                <WrapPanel Margin="0 12 0 0">
+                    <Button Content="New Fusion Project" Command="{Binding CreateFusionProjectCommand}"
+                            Style="{StaticResource PrimaryButtonStyle}" Margin="0 0 8 0" />
+                    <Button Content="Edit" Command="{Binding EditCommand}" ToolTip="{Binding EditTooltip}"
+                            ToolTipService.ShowOnDisabled="True" Style="{StaticResource PrimaryButtonStyle}" />
+                </WrapPanel>
                 <Button Content="Retry Save" Command="{Binding RetryFusionSaveCommand}"
                         Visibility="{Binding HasPendingFusionSave, Converter={StaticResource BooleanToVisibilityConverter}}"
                         Style="{StaticResource WorkspaceButtonStyle}" HorizontalAlignment="Left" Margin="0 8 0 0" />
@@ -150,9 +159,14 @@
                         ToolTip="Create a UModel project using this project's name and save it to the database."
                         Style="{StaticResource WorkspaceButtonStyle}" Margin="0 0 8 0"/>
                 <Button Content="Edit"
+                        Visibility="{Binding ShowWorkspaceDetails, Converter={StaticResource BooleanToVisibilityConverter}}"
                         Command="{Binding EditCommand}"
                         ToolTip="{Binding EditTooltip}"
                         Style="{StaticResource WorkspaceButtonStyle}" Margin="0 0 8 0" />
+                <Button Content="Import Geometry" Command="{Binding ImportGeometryCommand}"
+                        Visibility="{Binding IsFemap, Converter={StaticResource BooleanToVisibilityConverter}}"
+                        ToolTip="Import a STEP or STL file into a new FEMAP model."
+                        Style="{StaticResource WorkspaceButtonStyle}" Margin="0 0 8 0"/>
                     <Button Content="Add to Project" Command="{Binding AddUModelToProjectCommand}"
                             Visibility="{Binding IsUModel, Converter={StaticResource BooleanToVisibilityConverter}}"
                             ToolTip="Select a UModel .ump file in Contents to add it to this PD Quick project."

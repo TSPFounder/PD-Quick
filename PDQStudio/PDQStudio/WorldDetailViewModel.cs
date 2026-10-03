@@ -64,6 +64,7 @@ namespace PDQStudio.ViewModels
             RefreshAnalyses();
             RefreshSimulations();
             RefreshSysMlProjects();
+            RefreshWbs();
             BuildTiles();
             RefreshTree();
         }

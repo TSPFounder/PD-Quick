@@ -61,13 +61,28 @@ namespace DWM.Shared.Tooling.Fea
         /// </summary>
         public const int Success = -1;
 
+        /// <summary>
+        /// Open a native FEMAP model or a supported analysis file through the same path as
+        /// File &gt; Open. FEMAP 10.2 documents this as feFileOpen(useDlg, fName).
+        /// False makes FEMAP use the supplied absolute path without displaying a file picker.
+        /// </summary>
+        public IReadOnlyList<FemapCallShape> OpenModel { get; init; } = new[]
+        {
+            new FemapCallShape
+            {
+                Method = "feFileOpen",
+                Args = path => new object[] { false, path },
+                Signature = "feFileOpen(useDlg: false, filename)"
+            }
+        };
+
         public IReadOnlyList<FemapCallShape> ReadNastranModel { get; init; } = new[]
         {
             new FemapCallShape
             {
                 Method = "feFileReadNastran",
                 Args = path => new object[] { 0, path },
-                Signature = "feFileReadNastran(setId, filename)"
+                Signature = "feFileReadNastran(brand, filename)"
             }
         };
 
@@ -77,7 +92,7 @@ namespace DWM.Shared.Tooling.Fea
             {
                 Method = "feFileReadNastranResults",
                 Args = path => new object[] { 1, path },
-                Signature = "feFileReadNastranResults(setId, filename)"
+                Signature = "feFileReadNastranResults(brand, filename)"
             }
         };
 
@@ -173,8 +188,40 @@ namespace DWM.Shared.Tooling.Fea
                     $"'{DefaultProgId}' is this build's default and has NOT been verified against " +
                     "an installed FEMAP -- if the registry says otherwise, pass the right one.");
 
-            _femap = Activator.CreateInstance(type)
-                     ?? throw new FemapSessionException("FEMAP's COM server returned no instance.");
+            // Launch the desktop application, then attach. On the installed FEMAP 10.2,
+            // COM activation alone accepts feAppVisible but file operations fail with
+            // internal application errors. The normally started application imports the
+            // same deck successfully through its running COM instance.
+            using var serverKey = Microsoft.Win32.Registry.ClassesRoot.OpenSubKey(
+                $@"CLSID\{type.GUID:B}\LocalServer32");
+            var serverCommand = serverKey?.GetValue(null) as string;
+            var executableEnd = serverCommand?.IndexOf(".exe", StringComparison.OrdinalIgnoreCase) ?? -1;
+            if (executableEnd < 0)
+                throw new FemapSessionException("FEMAP's registered application path could not be found. Start FEMAP manually, then try again.");
+            var executable = Environment.ExpandEnvironmentVariables(
+                serverCommand![..(executableEnd + 4)].Trim().Trim('"'));
+            if (!System.IO.File.Exists(executable))
+                throw new FemapSessionException($"FEMAP's registered executable does not exist: {executable}");
+
+            using var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(executable)
+            {
+                UseShellExecute = true,
+                WorkingDirectory = System.IO.Path.GetDirectoryName(executable)!
+            }) ?? throw new FemapSessionException("FEMAP could not be started.");
+            try { process.WaitForInputIdle(10000); }
+            catch (InvalidOperationException) { }
+
+            var wait = System.Diagnostics.Stopwatch.StartNew();
+            while (wait.Elapsed < TimeSpan.FromSeconds(20))
+            {
+                _femap = TryAttach(ProgId);
+                if (_femap is not null) break;
+                if (process.HasExited)
+                    throw new FemapSessionException("FEMAP exited during startup. Start FEMAP manually and check its startup messages.");
+                System.Threading.Thread.Sleep(200);
+            }
+            if (_femap is null)
+                throw new FemapSessionException("FEMAP started but its automation connection is not ready. Complete any FEMAP startup dialogs, then try again.");
             _weLaunchedIt = true;
         }
 

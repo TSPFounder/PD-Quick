@@ -10,7 +10,9 @@ public sealed partial class WorldDetailViewModel
 {
     private readonly SystemsLibraryStore _projectSystemsStore = new();
     public ObservableCollection<SE_System> ProjectSystems { get; } = new();
-    [ObservableProperty] private SE_System? _selectedProjectSystem;
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(EditSelectedSystemCommand))]
+    private SE_System? _selectedProjectSystem;
     [ObservableProperty] private string _systemsStatus = "";
 
     [RelayCommand]
@@ -31,9 +33,16 @@ public sealed partial class WorldDetailViewModel
     private void NewProjectSystem() => ShowProjectSystemPopup(false);
     [RelayCommand]
     private void AddProjectSystemFromDb() => ShowProjectSystemPopup(true);
-    private void ShowProjectSystemPopup(bool existing)
+    private bool CanEditSelectedSystem() => SelectedProjectSystem is not null;
+    [RelayCommand(CanExecute = nameof(CanEditSelectedSystem))]
+    private void EditSelectedSystem()
     {
-        var popup = new ProjectSystemWindow(_projectSystemsStore, World.WorldId.ToString(), existing)
+        if (SelectedProjectSystem is null) return;
+        ShowProjectSystemPopup(false, SelectedProjectSystem.ID);
+    }
+    private void ShowProjectSystemPopup(bool existing, string? editSystemId = null)
+    {
+        var popup = new ProjectSystemWindow(_projectSystemsStore, World.WorldId.ToString(), existing, editSystemId)
         { Owner = Application.Current?.MainWindow };
         if (popup.ShowDialog() != true) return;
         RefreshProjectSystems();

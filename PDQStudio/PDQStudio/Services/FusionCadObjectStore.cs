@@ -1,0 +1,69 @@
+using System.IO;
+using CAD;
+using Microsoft.Data.Sqlite;
+
+namespace PDQStudio.Services;
+public sealed record FusionCadObject(string Id, string Kind, string Name, string JsonPath, object Model);
+public sealed class FusionCadObjectStore
+{
+    public static readonly IReadOnlyDictionary<string,Type> ObjectTypes = new Dictionary<string,Type>
+    {
+        ["Part"]=typeof(CAD_Part), ["Assembly"]=typeof(CAD_Assembly), ["Drawing"]=typeof(CAD_Drawing),
+        ["Hybrid"]=typeof(CAD_Model), ["Electronics"]=typeof(CAD_Model), ["Electronics Library"]=typeof(CAD_Library)
+    };
+    private readonly string _database;
+    public FusionCadObjectStore(string? database=null) => _database=Path.GetFullPath(database ?? SystemsLibraryStore.DefaultPath);
+    private SqliteConnection Open(Type type)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(_database)!);
+        var db=new SqliteConnection(new SqliteConnectionStringBuilder { DataSource=_database,Pooling=false }.ToString());
+        try
+        {
+            db.Open(); using var cmd=db.CreateCommand();
+            cmd.CommandText=$"CREATE TABLE IF NOT EXISTS [{type.Name}](RecordId TEXT PRIMARY KEY,ProjectId TEXT NOT NULL,FusionProjectId TEXT NOT NULL,DesignKind TEXT NOT NULL,DisplayName TEXT NOT NULL,JsonPath TEXT NOT NULL,DataJson TEXT NOT NULL)";
+            cmd.ExecuteNonQuery(); ObjectPropertyColumns.Ensure(db,type.Name,type);
+            return db;
+        }
+        catch { db.Dispose(); throw; }
+    }
+    public FusionCadObject Save(SavedFusionProject project,string kind,object model,string? id=null)
+    {
+        var type=ObjectTypes[kind];
+        if(model.GetType()!=type) throw new ArgumentException("The object does not match the selected design type.");
+        var name=(string?)(type.GetProperty("Name") ?? type.GetProperty("Title"))?.GetValue(model);
+        if(string.IsNullOrWhiteSpace(name)) throw new ArgumentException("Enter a Name or Title.");
+        ArgumentException.ThrowIfNullOrWhiteSpace(project.ProjectId); ArgumentException.ThrowIfNullOrWhiteSpace(project.FusionId);
+        var isNew=id is null; id ??=Guid.NewGuid().ToString();
+        if(!Guid.TryParse(id,out var guid)) throw new ArgumentException("Invalid object identity.");
+        var path=Path.Combine(Path.GetDirectoryName(_database)!,"FusionObjects",type.Name,guid.ToString()+".json");
+        var json=ObjectPropertyColumns.SerializeObject(model);
+        using var db=Open(type); using var tx=db.BeginTransaction(); using var cmd=db.CreateCommand(); cmd.Transaction=tx;
+        cmd.CommandText=isNew
+            ? $"INSERT INTO [{type.Name}](RecordId,ProjectId,FusionProjectId,DesignKind,DisplayName,JsonPath,DataJson) VALUES($id,$p,$f,$k,$n,$path,$json)"
+            : $"UPDATE [{type.Name}] SET DisplayName=$n,DataJson=$json WHERE RecordId=$id AND ProjectId=$p AND FusionProjectId=$f AND DesignKind=$k";
+        cmd.Parameters.AddWithValue("$id",id); cmd.Parameters.AddWithValue("$p",project.ProjectId); cmd.Parameters.AddWithValue("$f",project.FusionId);
+        cmd.Parameters.AddWithValue("$k",kind); cmd.Parameters.AddWithValue("$n",name); cmd.Parameters.AddWithValue("$path",path);cmd.Parameters.AddWithValue("$json",json);
+        if(cmd.ExecuteNonQuery()!=1) throw new InvalidOperationException("This object is no longer part of this Fusion project.");
+        ObjectPropertyColumns.Save(db,tx,type.Name,"RecordId",id,model);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        if(isNew && File.Exists(path)) throw new IOException("The JSON file already exists.");
+        var previous=File.Exists(path)?File.ReadAllBytes(path):null; var temp=path+"."+Guid.NewGuid().ToString("N")+".tmp"; var replaced=false;
+        try { File.WriteAllText(temp,json); File.Move(temp,path,true); replaced=true; tx.Commit(); }
+        catch { if(replaced) { if(previous is null) File.Delete(path); else File.WriteAllBytes(path,previous); } throw; }
+        finally { if(File.Exists(temp)) File.Delete(temp); }
+        return new(id,kind,name,path,model);
+    }
+    public List<FusionCadObject> Load(SavedFusionProject project)
+    {
+        var rows=new List<FusionCadObject>();
+        foreach(var type in ObjectTypes.Values.Distinct())
+        {
+            using var db=Open(type); using var cmd=db.CreateCommand();
+            cmd.CommandText=$"SELECT RecordId,DesignKind,DisplayName,JsonPath,DataJson FROM [{type.Name}] WHERE ProjectId=$p AND FusionProjectId=$f";
+            cmd.Parameters.AddWithValue("$p",project.ProjectId);cmd.Parameters.AddWithValue("$f",project.FusionId);
+            using var reader=cmd.ExecuteReader();
+            while(reader.Read()) rows.Add(new(reader.GetString(0),reader.GetString(1),reader.GetString(2),reader.GetString(3),ObjectPropertyColumns.DeserializeObject(reader.GetString(4),type)));
+        }
+        return rows;
+    }
+}

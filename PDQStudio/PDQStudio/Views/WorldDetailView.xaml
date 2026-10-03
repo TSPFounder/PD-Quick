@@ -43,6 +43,8 @@
         </Grid.RowDefinitions>
         <StackPanel>
             <!-- Header -->
+            <Button Content="Configuration…" Command="{Binding OpenConfigurationCommand}"
+                    HorizontalAlignment="Right" Style="{StaticResource GhostButtonStyle}" Margin="0 0 0 8"/>
             <TextBlock Text="{Binding World.Name}"
                        Style="{StaticResource SectionHeaderStyle}" />
             <TextBlock Text="{Binding World.Description}"
@@ -319,6 +321,7 @@
                         <StackPanel Orientation="Horizontal" Margin="0 14 0 12">
                             <Button Content="New System" Command="{Binding NewProjectSystemCommand}" Style="{StaticResource PrimaryButtonStyle}" Margin="0 0 10 0"/>
                             <Button Content="Add from DB" Command="{Binding AddProjectSystemFromDbCommand}" Style="{StaticResource GhostButtonStyle}" Margin="0 0 10 0"/>
+                            <Button Content="Edit Selected System" Command="{Binding EditSelectedSystemCommand}" Style="{StaticResource PrimaryButtonStyle}" Margin="0 0 10 0"/>
                             <Button Content="Refresh" Command="{Binding RefreshProjectSystemsCommand}" Style="{StaticResource GhostButtonStyle}"/>
                         </StackPanel>
                         <ListBox ItemsSource="{Binding ProjectSystems}" SelectedItem="{Binding SelectedProjectSystem, Mode=TwoWay}"
@@ -422,7 +425,7 @@
                     </ScrollViewer>
                 </Border>
             </TabItem>
-            <TabItem Header="SysML">
+            <TabItem Header="SysML" Selector.Selected="SysMlTab_Selected">
                 <Border Background="{StaticResource DwmCardBrush}" CornerRadius="6" Padding="20" Margin="0 16 0 0">
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
                         <StackPanel>
@@ -433,7 +436,7 @@
                             <TextBox Text="{Binding SysMlDescription, UpdateSourceTrigger=PropertyChanged}" TextWrapping="Wrap" AcceptsReturn="True" Height="60" AutomationProperties.Name="UModel project description"/>
                             <WrapPanel Margin="0 14 0 12">
                                 <Button Content="Create" Command="{Binding CreateSysMlProjectCommand}" Style="{StaticResource PrimaryButtonStyle}" Margin="0 0 10 0"/>
-                                <Button Content="Open" Command="{Binding OpenSysMlProjectCommand}" Style="{StaticResource GhostButtonStyle}" Margin="0 0 10 0"/>
+                                <Button Content="Open" Command="{Binding OpenSysMlProjectCommand}" ToolTip="Open the selected project in Altova UModel." Style="{StaticResource PrimaryButtonStyle}" Margin="0 0 10 0"/>
                                 <Button Content="Refresh" Command="{Binding RefreshSysMlProjectsCommand}" Style="{StaticResource GhostButtonStyle}"/>
                             </WrapPanel>
                             <ListBox ItemsSource="{Binding SysMlProjects}" SelectedItem="{Binding SelectedSysMlProject, Mode=TwoWay}"
@@ -442,12 +445,41 @@
                                 <ListBox.ItemTemplate><DataTemplate><StackPanel Margin="8">
                                     <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="15"/>
                                     <TextBlock Text="{Binding UModelProjectPath}" Style="{StaticResource MutedLabelStyle}" TextWrapping="Wrap" Margin="0 4 0 0"/>
+                                    <TextBlock Text="{Binding FileStatus}" Foreground="#FF8080"/>
                                     <TextBlock Text="{Binding Description}" TextWrapping="Wrap" Margin="0 4 0 0"/>
                                 </StackPanel></DataTemplate></ListBox.ItemTemplate>
                             </ListBox>
                             <TextBlock Text="{Binding SysMlStatus}" Style="{StaticResource MutedLabelStyle}" TextWrapping="Wrap" Margin="0 12 0 0"/>
                         </StackPanel>
                     </ScrollViewer>
+                </Border>
+            </TabItem>
+            <TabItem Header="WBS" Selector.Selected="WbsTab_Selected">
+                <Border Background="{StaticResource DwmCardBrush}" CornerRadius="6" Padding="20" Margin="0 16 0 0">
+                    <StackPanel>
+                        <TextBlock Text="Work Breakdown Structures" Foreground="#E0E4EC" FontSize="18" FontWeight="SemiBold"/>
+                        <WrapPanel Margin="0 14 0 12">
+                            <Button Content="Create" Command="{Binding CreateWbsCommand}" Style="{StaticResource PrimaryButtonStyle}" Margin="0 0 10 0"/>
+                            <Button Content="Remove" Command="{Binding RemoveWbsCommand}" Style="{StaticResource GhostButtonStyle}" Margin="0 0 10 0"/>
+                            <Button Content="Open" Command="{Binding OpenWbsCommand}" Style="{StaticResource PrimaryButtonStyle}"/>
+                        </WrapPanel>
+                        <TextBlock Text="Contents" Foreground="#E0E4EC" FontSize="18" Margin="0 0 0 8"/>
+                        <ListBox ItemsSource="{Binding ProjectWbs}" SelectedItem="{Binding SelectedWbs, Mode=TwoWay}" MinHeight="180" MaxHeight="450" Background="Transparent" Foreground="#E0E4EC" AutomationProperties.Name="Project WBS structures">
+                            <ListBox.ItemTemplate><DataTemplate><StackPanel Margin="8">
+                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="15"/>
+                                <TextBlock Text="{Binding Version, StringFormat='Version {0}'}"/>
+                                <TextBlock Text="{Binding JsonPath}" TextWrapping="Wrap" Style="{StaticResource MutedLabelStyle}"/>
+                            </StackPanel></DataTemplate></ListBox.ItemTemplate>
+                        </ListBox>
+                        <TextBlock Text="{Binding WbsStatus}" Style="{StaticResource MutedLabelStyle}" TextWrapping="Wrap" Margin="0 12 0 0"/>
+                    </StackPanel>
+                </Border>
+            </TabItem>
+            <TabItem Header="Make">
+                <Border Background="{StaticResource DwmCardBrush}" CornerRadius="6" Padding="20" Margin="0 16 0 0">
+                    <StackPanel>
+                        <TextBlock Text="Make" Foreground="#E0E4EC" FontSize="18" FontWeight="SemiBold"/>
+                    </StackPanel>
                 </Border>
             </TabItem>
         </TabControl>

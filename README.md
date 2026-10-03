@@ -49,3 +49,19 @@ Systems Library lists saved `SE_Library.SE_System` objects from the referenced S
 The application database is `%APPDATA%\PD Quick\PDQuick.db`. Its `SE_System` table stores ID, Name, Description, and SystemType. The database and table are created automatically without replacing other tables. These records are global to PD Quick; the existing project library and model file locations are unchanged. Refresh reloads saved systems.
 
 Fusion workspace Contents lists all Fusion projects saved in the PD Quick database. Successful creations are saved to the FusionProject table in %APPDATA%\PD Quick\PDQuick.db, alongside the systems table, with the Fusion ID, name, description, hub, creation time, and parent PD Quick project ID. Reopening the workspace or selecting Refresh reloads this list and retains the selected project when available. Select a saved row and click Edit to open that exact Fusion project in the Data Panel through the DWM Fusion add-in. Fusion must be running with the add-in enabled; unavailable projects and connection failures are shown in the workspace. Projects created before this feature are not automatically imported. If Fusion succeeds but the local save fails, Retry Save retries only the database write; keep the workspace open until the save succeeds.
+
+## FEMAP_Library (typed FEMAP models and results)
+
+`DWM.Shared` references FEMAP_Library, the typed FEMAP model (nodes, elements, properties, materials, constraint and load sets, analysis sets, output sets) and its COM session, `FEMAP_Connection`. The project under `FEMAP_Library\` compiles the source from the FEMAP_Library repo beside DreamWorldMaker (`C:\DreamWorldMaker\Repos\FEMAP_Library`) against PD Quick's own copies of CAD_Library, MathematicsLibrary and SystemsEngineeringLibrary, so both repos must be checked out.
+
+`DWM.Shared.Tooling.Fea.FemapModelExchange` adds three operations alongside the existing FEMAP buttons, which are unchanged:
+
+- **LoadSolvedDeck** reads a solved deck and its `.op2` into FEMAP, then returns the model and every result vector FEMAP read as a `FEMAP_Model`. Mode frequencies are the output-set values.
+- **ImportOpenModel** returns whatever model is open in FEMAP.
+- **WriteDeck** writes a `FEMAP_Model` into an empty FEMAP model and has FEMAP write it as a Nastran deck for MYSTRAN. It refuses to write over a non-empty FEMAP model unless asked to start a new one.
+
+This is the hand-off for solvers PD Quick drives itself (MYSTRAN cannot solve nonlinear problems, and NX Nastran is not licensed): FEMAP meshes, the solver reads a `FEMAP_Model`, and its answers go back to FEMAP as output sets.
+
+Verified against FEMAP 10.2 and MYSTRAN 19.0.0 on the turbine tower deck: MYSTRAN solve, FEMAP import of model and results (6 output sets, 48 vectors), FEMAP-written deck re-solved by MYSTRAN to the same frequencies. Integration check: `dotnet run --project PDQStudio/tools/FemapLibrarySmoke/FemapLibrarySmoke.csproj` (requires FEMAP and MYSTRAN, and no FEMAP already running; works on a temporary copy of the deck).
+
+FEMAP 10.2 COM defects the library works around: COM activation crashes FEMAP at startup (it is started from its install folder instead); whole-array load values (`vload`) are stored as garbage (values are written one component at a time); bulk result reads are refused after the first vector of a solver's results (values are read per node or element); a load's X-direction flag and its face number share storage, so setting one clears the other (only the one that applies is set, otherwise a force along X is left out of the written deck).

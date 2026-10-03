@@ -1,0 +1,16 @@
+# Local working databases are not mergeable source documents.
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+.vs/
+Binaries/
+DerivedDataCache/
+Intermediate/
+Saved/
+.pending-*/
+# Keep baselines/results in versioned artifact storage unless intentionally tracked.
+baselines/
+results/

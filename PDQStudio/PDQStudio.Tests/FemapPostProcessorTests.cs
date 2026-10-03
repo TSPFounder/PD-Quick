@@ -130,7 +130,7 @@ namespace PDQStudio.Tests
         }
 
         [Fact]
-        public void StartNewModel_ClearsFemapBeforeImporting_SoARepeatLoadIsIdempotent()
+        public void StartNewModel_UsesFileOpenBeforeResults_SoARepeatLoadIsIdempotent()
         {
             // Re-importing into a populated FEMAP does not replace, it collides. The real
             // second run gave "Overwriting existing Property 101..110" and twelve output sets
@@ -141,11 +141,13 @@ namespace PDQStudio.Tests
 
             new FemapPostProcessor(() => session, startNewModel: true).Load(deck, op2);
 
-            var cleared = session.Calls.FindIndex(c => c.Method == "feFileNew");
-            var model = session.Calls.FindIndex(c => c.Method == "feFileReadNastran");
+            var model = session.Calls.FindIndex(c => c.Method == "feFileOpen");
+            var results = session.Calls.FindIndex(c => c.Method == "feFileReadNastranResults");
 
-            Assert.True(cleared >= 0, "FEMAP was never cleared");
-            Assert.True(model > cleared, "the model must be read AFTER the clear, not before");
+            Assert.True(model >= 0, "the deck was not opened through FEMAP's File Open workflow");
+            Assert.True(results > model, "results must be read AFTER the model is opened");
+            Assert.DoesNotContain(session.Calls, c => c.Method == "feFileNew");
+            Assert.DoesNotContain(session.Calls, c => c.Method == "feFileReadNastran");
         }
 
         [Fact]
@@ -201,8 +203,8 @@ namespace PDQStudio.Tests
 
             var result = new FemapPostProcessor(() => new FakeFemapSession()).Load(deck, op2);
 
-            Assert.Contains("feFileReadNastran(setId, filename)", result.Run.ResolvedVia);
-            Assert.Contains("feFileReadNastranResults(setId, filename)", result.Run.ResolvedVia);
+            Assert.Contains("feFileReadNastran(brand, filename)", result.Run.ResolvedVia);
+            Assert.Contains("feFileReadNastranResults(brand, filename)", result.Run.ResolvedVia);
             Assert.DoesNotContain(result.Run.Warnings, w => w.Contains("FEMAP accepted"));
         }
 
