@@ -13,6 +13,14 @@ public sealed class FusionCadObjectStore
     };
     private readonly string _database;
     public FusionCadObjectStore(string? database=null) => _database=Path.GetFullPath(database ?? SystemsLibraryStore.DefaultPath);
+    /// <summary>Create all CAD object tables even before the Fusion editor is used.</summary>
+    public void Initialize()
+    {
+        foreach (var type in ObjectTypes.Values.Distinct())
+        {
+            using var db = Open(type);
+        }
+    }
     private SqliteConnection Open(Type type)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(_database)!);
@@ -22,6 +30,9 @@ public sealed class FusionCadObjectStore
             db.Open(); using var cmd=db.CreateCommand();
             cmd.CommandText=$"CREATE TABLE IF NOT EXISTS [{type.Name}](RecordId TEXT PRIMARY KEY,ProjectId TEXT NOT NULL,FusionProjectId TEXT NOT NULL,DesignKind TEXT NOT NULL,DisplayName TEXT NOT NULL,JsonPath TEXT NOT NULL,DataJson TEXT NOT NULL)";
             cmd.ExecuteNonQuery(); ObjectPropertyColumns.Ensure(db,type.Name,type);
+            // ProjectId is the owning PD Quick/RocketSim project; FusionProjectId identifies its Fusion project.
+            cmd.CommandText = $"CREATE INDEX IF NOT EXISTS [IX_{type.Name}_ProjectId_FusionProjectId] ON [{type.Name}](ProjectId,FusionProjectId)";
+            cmd.ExecuteNonQuery();
             return db;
         }
         catch { db.Dispose(); throw; }

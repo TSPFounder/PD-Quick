@@ -20,5 +20,24 @@ public sealed class FusionCadObjectStoreTests : IDisposable
         Assert.Empty(store.Load(project with { FusionId="other" }));
         Assert.Throws<InvalidOperationException>(()=>store.Save(project with { ProjectId="other" },kind,saved.Model,saved.Id));
     }
+    [Fact]
+    public void InitializeCreatesAllFiveTablesAndProjectIndexesWithoutObjects()
+    {
+        var path = Path.Combine(_dir, "db.sqlite");
+        var store = new FusionCadObjectStore(path);
+        store.Initialize();
+        store.Initialize();
+        using var db = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={path};Pooling=False");
+        db.Open();
+        foreach (var table in new[] { "CAD_Part", "CAD_Assembly", "CAD_Drawing", "CAD_Model", "CAD_Library" })
+        {
+            using var cmd = db.CreateCommand();
+            cmd.CommandText = $"SELECT COUNT(*) FROM [{table}]";
+            Assert.Equal(0L, cmd.ExecuteScalar());
+            cmd.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name=$name";
+            cmd.Parameters.AddWithValue("$name", $"IX_{table}_ProjectId_FusionProjectId");
+            Assert.Equal(1L, cmd.ExecuteScalar());
+        }
+    }
     public void Dispose() { if(Directory.Exists(_dir))Directory.Delete(_dir,true); }
 }

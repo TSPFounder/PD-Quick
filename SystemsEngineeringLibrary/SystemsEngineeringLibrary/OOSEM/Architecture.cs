@@ -247,6 +247,9 @@ namespace SE_Library
         /// <summary>Reference to the CAD model GUID in the database.</summary>
         public string? CADModelId { get; set; }
 
+        /// <summary>Equipment used to manufacture or assemble this component.</summary>
+        public List<CAD.ManufacturingTool> ManufacturingTools { get; set; } = new();
+
         public List<PhysicalPort> Ports { get; } = new();
         public List<SystemRequirement> AllocatedRequirements { get; } = new();
     }

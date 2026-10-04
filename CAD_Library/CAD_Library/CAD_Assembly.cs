@@ -38,6 +38,9 @@ namespace CAD
         public string? Version { get; set; }
         public string? Description { get; set; }
 
+        /// <summary>Equipment used to manufacture or assemble this item.</summary>
+        public List<ManufacturingTool> ManufacturingTools { get; set; } = new();
+
         // -----------------------------
         // Flags
         // -----------------------------

@@ -56,6 +56,9 @@ namespace CAD
         public string? PartNumber { get; set; }
         public string? Description { get; set; }
 
+        /// <summary>Equipment used to manufacture or assemble this item.</summary>
+        public List<ManufacturingTool> ManufacturingTools { get; set; } = new();
+
         // -----------------------------
         // Mass properties & center of mass
         // -----------------------------
