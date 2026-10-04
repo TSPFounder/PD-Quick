@@ -11,10 +11,10 @@ namespace PDQStudio
     {
         protected override void OnStartup(StartupEventArgs e)
         {
-            try { new Services.FusionCadObjectStore().Initialize(); }
+            try { new Services.FusionCadObjectStore().Initialize(); new Services.ManufacturingToolStore().Initialize(); }
             catch (Exception ex)
             {
-                MessageBox.Show("Could not initialize CAD object tables: " + ex.Message,
+                MessageBox.Show("Could not initialize project database tables: " + ex.Message,
                     "Database initialization", MessageBoxButton.OK, MessageBoxImage.Error);
                 Shutdown(1);
                 return;
