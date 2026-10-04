@@ -143,7 +143,10 @@ namespace SE_Library
         //  Thermal Properties
         public CAD_Parameter MeltingPointInCelsiusAtSTP { get; set; }
         public CAD_Parameter VaporPointInCelsiusAtSTP { get; set; }
+        /// <summary>Specific heat at constant pressure (Cp), evaluated at STP.</summary>
         public CAD_Parameter SpecificHeatPressureAtSTP { get; set; }
+        /// <summary>Specific heat at constant volume (Cv), evaluated at STP.</summary>
+        public CAD_Parameter SpecificHeatVolumeAtSTP { get; set; }
         //
         //  Electromagnetic Properties
         public CAD_Parameter ElectricalResistanceAtSTP { get; set; }
