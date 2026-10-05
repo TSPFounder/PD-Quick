@@ -1,0 +1,553 @@
+{
+  "SourceWorkbook": "OOSEM Steps.xlsx",
+  "SourceSHA256": "bc0e2a0175d75435fdd7cd3d1807931f682d86d333d98fe9e79398b12dab9685",
+  "Columns": [
+    "OOSEMCategory",
+    "Step",
+    "DiagramType",
+    "Name",
+    "DiagramName",
+    "Notes"
+  ],
+  "PlaceholderFields": [
+    "Component",
+    "Enterprise Use Case",
+    "Functional Requirement",
+    "Mission Requirement",
+    "MoE Name",
+    "Node Logical Architecture SubSystem",
+    "SoI"
+  ],
+  "Diagrams": [
+    {
+      "OOSEMCategory": "Set-up Model",
+      "Step": "Set-up Model",
+      "DiagramType": "Activity",
+      "Name": "Set-up Model",
+      "DiagramName": null,
+      "Notes": null,
+      "SourceSheet": "Sheet1",
+      "SourceRow": 2
+    },
+    {
+      "OOSEMCategory": "Set-up Model",
+      "Step": "Establish Modeling Conventions and Standards",
+      "DiagramType": "Tables",
+      "Name": null,
+      "DiagramName": null,
+      "Notes": null,
+      "SourceSheet": "Sheet1",
+      "SourceRow": 3
+    },
+    {
+      "OOSEMCategory": "Set-up Model",
+      "Step": "Organize the Model",
+      "DiagramType": "Package",
+      "Name": "Model Organization",
+      "DiagramName": null,
+      "Notes": null,
+      "SourceSheet": "Sheet1",
+      "SourceRow": 4
+    },
+    {
+      "OOSEMCategory": "Analyze Stakeholder Needs",
+      "Step": null,
+      "DiagramType": "Activity",
+      "Name": "Analyze Stakeholder Needs",
+      "DiagramName": null,
+      "Notes": null,
+      "SourceSheet": "Sheet1",
+      "SourceRow": 5
+    },
+    {
+      "OOSEMCategory": "Analyze Stakeholder Needs",
+      "Step": "Characterize As-Is System",
+      "DiagramType": "Block Definition",
+      "Name": "Structure",
+      "DiagramName": "Operational Domain As-Is",
+      "Notes": null,
+      "SourceSheet": "Sheet1",
+      "SourceRow": 6
+    },
+    {
+      "OOSEMCategory": "Analyze Stakeholder Needs",
+      "Step": "Collect Stakeholder Needs",
+      "DiagramType": "Package",
+      "Name": "Viewpoints",
+      "DiagramName": "<SoI> Stakeholder Viewpoints",
+      "Notes": null,
+      "SourceSheet": "Sheet1",
+      "SourceRow": 7
+    },
+    {
+      "OOSEMCategory": "Analyze Stakeholder Needs",
+      "Step": "Collect Stakeholder Needs",
+      "DiagramType": "Package",
+      "Name": "Views",
+      "DiagramName": null,
+      "Notes": null,
+      "SourceSheet": "Sheet1",
+      "SourceRow": 8
+    },
+    {
+      "OOSEMCategory": "Analyze Stakeholder Needs",
+      "Step": "Perform Causal Analysis",
+      "DiagramType": "Fishbone",
+      "Name": "Causal Analysis",
+      "DiagramName": null,
+      "Notes": null,
+      "SourceSheet": "Sheet1",
+      "SourceRow": 9
+    },
+    {
+      "OOSEMCategory": "Analyze Stakeholder Needs",
+      "Step": "Specify Mission Requirements",
+      "DiagramType": "Requirements",
+      "Name": "Requirements",
+      "DiagramName": "Mission Requirements",
+      "Notes": null,
+      "SourceSheet": "Sheet1",
+      "SourceRow": 10
+    },
+    {
+      "OOSEMCategory": "Analyze Stakeholder Needs",
+      "Step": "Define Enterprise Use Cases",
+      "DiagramType": "Use Case",
+      "Name": "Use Cases",
+      "DiagramName": "<SoI> Use Cases",
+      "Notes": null,
+      "SourceSheet": "Sheet1",
+      "SourceRow": 11
+    },
+    {
+      "OOSEMCategory": "Analyze Stakeholder Needs",
+      "Step": "Define To-Be Domain",
+      "DiagramType": "Block Definition",
+      "Name": "Structure",
+      "DiagramName": "Operational Domain To-Be",
+      "Notes": "Defines Stakeholders",
+      "SourceSheet": "Sheet1",
+      "SourceRow": 12
+    },
+    {
+      "OOSEMCategory": "Analyze Stakeholder Needs",
+      "Step": "Capture Measures of Effectiveness",
+      "DiagramType": "Parametric ",
+      "Name": "Analysis Context",
+      "DiagramName": "<MoE Name> Parametric Diagram",
+      "Notes": null,
+      "SourceSheet": "Sheet1",
+      "SourceRow": 13
+    },
+    {
+      "OOSEMCategory": "Analyze System Requirements",
+      "Step": null,
+      "DiagramType": "Activity",
+      "Name": null,
+      "DiagramName": null,
+      "Notes": null,
+      "SourceSheet": "Sheet1",
+      "SourceRow": 14
+    },
+    {
+      "OOSEMCategory": "Analyze System Requirements",
+      "Step": "Define Mission Scenarios",
+      "DiagramType": "Activity",
+      "Name": "<Enterprise Use Case>",
+      "DiagramName": null,
+      "Notes": "Realizes an Enterprise Use Case",
+      "SourceSheet": "Sheet1",
+      "SourceRow": 15
+    },
+    {
+      "OOSEMCategory": "Analyze System Requirements",
+      "Step": "Define Mission Scenarios",
+      "DiagramType": "Block Definition",
+      "Name": null,
+      "DiagramName": "Input and Output Definitions - <Enterprise Use Case>",
+      "Notes": null,
+      "SourceSheet": "Sheet1",
+      "SourceRow": 16
+    },
+    {
+      "OOSEMCategory": "Analyze System Requirements",
+      "Step": "Define System Context",
+      "DiagramType": "Internal Block",
+      "Name": "Operational Domain",
+      "DiagramName": "System Context",
+      "Notes": null,
+      "SourceSheet": "Sheet1",
+      "SourceRow": 17
+    },
+    {
+      "OOSEMCategory": "Analyze System Requirements",
+      "Step": "Capture Critical System Properties & Constraints",
+      "DiagramType": "Sequence",
+      "Name": "<Mission Requirement>",
+      "DiagramName": null,
+      "Notes": "Timelines, ",
+      "SourceSheet": "Sheet1",
+      "SourceRow": 18
+    },
+    {
+      "OOSEMCategory": "Analyze System Requirements",
+      "Step": "Capture Critical System Properties & Constraints",
+      "DiagramType": "Parametric ",
+      "Name": "Measures of Performance",
+      "DiagramName": null,
+      "Notes": "MoP definitions derived from analyses",
+      "SourceSheet": "Sheet1",
+      "SourceRow": 19
+    },
+    {
+      "OOSEMCategory": "Analyze System Requirements",
+      "Step": "Specify Black-Box System Requirements",
+      "DiagramType": "Block Definition",
+      "Name": "Structure",
+      "DiagramName": "<SoI> Black Box Specification",
+      "Notes": "Requirements: Data,Performance, Functional, &  Interface",
+      "SourceSheet": "Sheet1",
+      "SourceRow": 20
+    },
+    {
+      "OOSEMCategory": "Analyze System Requirements",
+      "Step": "Define System State Machine",
+      "DiagramType": "State Machine",
+      "Name": "<SoI> ",
+      "DiagramName": "<SoI> Operational States",
+      "Notes": null,
+      "SourceSheet": "Sheet1",
+      "SourceRow": 21
+    },
+    {
+      "OOSEMCategory": "Analyze System Requirements",
+      "Step": "Analyze System Requirements Variation",
+      "DiagramType": "Tables",
+      "Name": null,
+      "DiagramName": null,
+      "Notes": null,
+      "SourceSheet": "Sheet1",
+      "SourceRow": 22
+    },
+    {
+      "OOSEMCategory": "Analyze System Requirements",
+      "Step": "Identify System Design Constraints",
+      "DiagramType": "Requirements",
+      "Name": "System Design Constraints",
+      "DiagramName": null,
+      "Notes": "Requirements: Constraints",
+      "SourceSheet": "Sheet1",
+      "SourceRow": 23
+    },
+    {
+      "OOSEMCategory": "Define Logical Architecture",
+      "Step": "Define Logical Decomposition",
+      "DiagramType": "Block Definition",
+      "Name": "<SoI>",
+      "DiagramName": "<SoI> BDD",
+      "Notes": null,
+      "SourceSheet": "Sheet1",
+      "SourceRow": 25
+    },
+    {
+      "OOSEMCategory": "Define Logical Architecture",
+      "Step": "Define Logical Decomposition",
+      "DiagramType": "Block Definition",
+      "Name": "Logical Architecture",
+      "DiagramName": "<SoI> Logical Decomposition",
+      "Notes": null,
+      "SourceSheet": "Sheet1",
+      "SourceRow": 26
+    },
+    {
+      "OOSEMCategory": "Define Logical Architecture",
+      "Step": "Define Interaction between Logical Components",
+      "DiagramType": "Activity",
+      "Name": "<Functional Requirement>",
+      "DiagramName": null,
+      "Notes": null,
+      "SourceSheet": "Sheet1",
+      "SourceRow": 27
+    },
+    {
+      "OOSEMCategory": "Define Logical Architecture",
+      "Step": "Define Interaction between Logical Components",
+      "DiagramType": "Block Definition",
+      "Name": "<Functional Requirement> Subsystem",
+      "DiagramName": "<Functional Requirement> Subsystem BDD",
+      "Notes": null,
+      "SourceSheet": "Sheet1",
+      "SourceRow": 28
+    },
+    {
+      "OOSEMCategory": "Define Logical Architecture",
+      "Step": "Define System Logical Internal Block Diagram",
+      "DiagramType": "Internal Block",
+      "Name": "Logical Subsystem Composite",
+      "DiagramName": "<Functional Requirement> Subsystem IBD",
+      "Notes": null,
+      "SourceSheet": "Sheet1",
+      "SourceRow": 29
+    },
+    {
+      "OOSEMCategory": "Define Logical Architecture",
+      "Step": "Define System Logical Internal Block Diagram",
+      "DiagramType": "Internal Block",
+      "Name": "<SoI> Logical ",
+      "DiagramName": "<SoI> Logical IBD",
+      "Notes": null,
+      "SourceSheet": "Sheet1",
+      "SourceRow": 30
+    },
+    {
+      "OOSEMCategory": "Define Logical Architecture",
+      "Step": "Specify Logical Components",
+      "DiagramType": "Tables",
+      "Name": "Logical Components",
+      "DiagramName": null,
+      "Notes": null,
+      "SourceSheet": "Sheet1",
+      "SourceRow": 31
+    },
+    {
+      "OOSEMCategory": "Define Logical Architecture",
+      "Step": "Define System Controller States",
+      "DiagramType": "State Machine",
+      "Name": "System Controller",
+      "DiagramName": "System Controller State Machine",
+      "Notes": null,
+      "SourceSheet": "Sheet1",
+      "SourceRow": 32
+    },
+    {
+      "OOSEMCategory": "Synthesize Candidate Physical Architectures",
+      "Step": null,
+      "DiagramType": "Activity",
+      "Name": "Synthesize Candidate Physical Architectures",
+      "DiagramName": null,
+      "Notes": null,
+      "SourceSheet": "Sheet1",
+      "SourceRow": 33
+    },
+    {
+      "OOSEMCategory": "Synthesize Candidate Physical Architectures",
+      "Step": "Define Partitioning Criteria",
+      "DiagramType": "Tables",
+      "Name": "Define Partitioning Criteria",
+      "DiagramName": null,
+      "Notes": null,
+      "SourceSheet": "Sheet1",
+      "SourceRow": 34
+    },
+    {
+      "OOSEMCategory": "Synthesize Candidate Physical Architectures",
+      "Step": "Define Logical Node Architecture",
+      "DiagramType": "Block Definition",
+      "Name": "Node Logical Architecture",
+      "DiagramName": "<SoI> Logical Nodes",
+      "Notes": null,
+      "SourceSheet": "Sheet1",
+      "SourceRow": 35
+    },
+    {
+      "OOSEMCategory": "Synthesize Candidate Physical Architectures",
+      "Step": "Define Logical Node Architecture SubSystem",
+      "DiagramType": "Block Definition",
+      "Name": "<Node Logical Architecture SubSystem>",
+      "DiagramName": "Node Logical Decomposition <Node Logical Architecture SubSystem>",
+      "Notes": null,
+      "SourceSheet": "Sheet1",
+      "SourceRow": 36
+    },
+    {
+      "OOSEMCategory": "Synthesize Candidate Physical Architectures",
+      "Step": "Define Logical Node Functional Requirement Activities",
+      "DiagramType": "Activity",
+      "Name": null,
+      "DiagramName": "<Functional Requirement> - <Node Logical Architecture SubSystem>  to <Node Logical Architecture SubSystem>",
+      "Notes": "Multiple",
+      "SourceSheet": "Sheet1",
+      "SourceRow": 37
+    },
+    {
+      "OOSEMCategory": "Synthesize Candidate Physical Architectures",
+      "Step": "Define Logical Node Subsystem",
+      "DiagramType": "Internal Block",
+      "Name": null,
+      "DiagramName": "<SoI> Node Logical - <Node Logical Architecture SubSystem>",
+      "Notes": "Multiple",
+      "SourceSheet": "Sheet1",
+      "SourceRow": 38
+    },
+    {
+      "OOSEMCategory": "Synthesize Candidate Physical Architectures",
+      "Step": "Define Logical Node Subsystem",
+      "DiagramType": "Sequence",
+      "Name": null,
+      "DiagramName": "<SoI> Node Logical - <Node Logical Architecture SubSystem>",
+      "Notes": "Multiple",
+      "SourceSheet": "Sheet1",
+      "SourceRow": 39
+    },
+    {
+      "OOSEMCategory": "Synthesize Candidate Physical Architectures",
+      "Step": "Define Node Physical Architecture",
+      "DiagramType": "Tables",
+      "Name": "<Node Logical Architecture SubSystem>",
+      "DiagramName": "Logical to Physical",
+      "Notes": "Multiple",
+      "SourceSheet": "Sheet1",
+      "SourceRow": 40
+    },
+    {
+      "OOSEMCategory": "Synthesize Candidate Physical Architectures",
+      "Step": "Define Node Physical Architecture",
+      "DiagramType": "Block Definition",
+      "Name": "<Node Logical Architecture SubSystem>",
+      "DiagramName": "<SoI> Physical Nodes",
+      "Notes": null,
+      "SourceSheet": "Sheet1",
+      "SourceRow": 41
+    },
+    {
+      "OOSEMCategory": "Synthesize Candidate Physical Architectures",
+      "Step": "Define Node Physical Architecture",
+      "DiagramType": "Block Definition",
+      "Name": "<Node Logical Architecture SubSystem>",
+      "DiagramName": "<SoI> Node Physical Decomposition - <Node Logical Architecture SubSystem>",
+      "Notes": "Multiple",
+      "SourceSheet": "Sheet1",
+      "SourceRow": 42
+    },
+    {
+      "OOSEMCategory": "Synthesize Candidate Physical Architectures",
+      "Step": "Define Node Physical Architecture",
+      "DiagramType": "Activity",
+      "Name": "<Functional Requirement> <SoI> Node Physical",
+      "DiagramName": null,
+      "Notes": null,
+      "SourceSheet": "Sheet1",
+      "SourceRow": 43
+    },
+    {
+      "OOSEMCategory": "Synthesize Candidate Physical Architectures",
+      "Step": "Define Node Physical Architecture",
+      "DiagramType": "Internal Block",
+      "Name": "<SoI> Node Physical",
+      "DiagramName": "<SoI> Node Physical - <Node Logical Architecture SubSystem>",
+      "Notes": null,
+      "SourceSheet": "Sheet1",
+      "SourceRow": 44
+    },
+    {
+      "OOSEMCategory": "Synthesize Candidate Physical Architectures",
+      "Step": "Define Software Architecture",
+      "DiagramType": "Block Definition",
+      "Name": "<Node Logical Architecture SubSystem>",
+      "DiagramName": "<SoI> Software",
+      "Notes": null,
+      "SourceSheet": "Sheet1",
+      "SourceRow": 45
+    },
+    {
+      "OOSEMCategory": "Synthesize Candidate Physical Architectures",
+      "Step": "Define Software Architecture",
+      "DiagramType": "Package",
+      "Name": null,
+      "DiagramName": "Layered Software Architecture - <Node Logical Architecture SubSystem>",
+      "Notes": null,
+      "SourceSheet": "Sheet1",
+      "SourceRow": 46
+    },
+    {
+      "OOSEMCategory": "Synthesize Candidate Physical Architectures",
+      "Step": "Define Data Architecture",
+      "DiagramType": "Block Definition",
+      "Name": "<Node Logical Architecture SubSystem>",
+      "DiagramName": "<SoI> Persistent Data",
+      "Notes": null,
+      "SourceSheet": "Sheet1",
+      "SourceRow": 47
+    },
+    {
+      "OOSEMCategory": "Synthesize Candidate Physical Architectures",
+      "Step": "Define Data Architecture",
+      "DiagramType": "Package",
+      "Name": null,
+      "DiagramName": "Persistent Data Architecture - <Node Logical Architecture SubSystem>",
+      "Notes": null,
+      "SourceSheet": "Sheet1",
+      "SourceRow": 48
+    },
+    {
+      "OOSEMCategory": "Synthesize Candidate Physical Architectures",
+      "Step": "Define Hardware Architecture",
+      "DiagramType": "Block Definition",
+      "Name": "<Node Logical Architecture SubSystem>",
+      "DiagramName": "<SoI> Hardware",
+      "Notes": null,
+      "SourceSheet": "Sheet1",
+      "SourceRow": 49
+    },
+    {
+      "OOSEMCategory": "Synthesize Candidate Physical Architectures",
+      "Step": "Define Hardware Architecture",
+      "DiagramType": "Package",
+      "Name": null,
+      "DiagramName": "Hardware Architecture - <Node Logical Architecture SubSystem>",
+      "Notes": null,
+      "SourceSheet": "Sheet1",
+      "SourceRow": 50
+    },
+    {
+      "OOSEMCategory": "Synthesize Candidate Physical Architectures",
+      "Step": "Define Operational Procedures",
+      "DiagramType": "Block Definition",
+      "Name": "<Node Logical Architecture SubSystem>",
+      "DiagramName": "<Node Logical Architecture SubSystem> Procedures",
+      "Notes": null,
+      "SourceSheet": "Sheet1",
+      "SourceRow": 51
+    },
+    {
+      "OOSEMCategory": "Synthesize Candidate Physical Architectures",
+      "Step": "Specify Component Requirements",
+      "DiagramType": "Block Definition",
+      "Name": "<Node Logical Architecture SubSystem>",
+      "DiagramName": "<Component> Specifications",
+      "Notes": "Similar to black box",
+      "SourceSheet": "Sheet1",
+      "SourceRow": 52
+    },
+    {
+      "OOSEMCategory": "Synthesize Candidate Physical Architectures",
+      "Step": null,
+      "DiagramType": "Block Definition",
+      "Name": null,
+      "DiagramName": null,
+      "Notes": null,
+      "SourceSheet": "Sheet1",
+      "SourceRow": 53
+    },
+    {
+      "OOSEMCategory": null,
+      "Step": null,
+      "DiagramType": "Block Definition",
+      "Name": null,
+      "DiagramName": null,
+      "Notes": null,
+      "SourceSheet": "Sheet1",
+      "SourceRow": 54
+    },
+    {
+      "OOSEMCategory": null,
+      "Step": null,
+      "DiagramType": "Block Definition",
+      "Name": null,
+      "DiagramName": null,
+      "Notes": null,
+      "SourceSheet": "Sheet1",
+      "SourceRow": 55
+    }
+  ]
+}

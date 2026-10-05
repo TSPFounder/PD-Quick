@@ -21,6 +21,18 @@ namespace PDQStudio.Views
                 model.RefreshWbs();
         }
 
+        private void CreateOosemDiagram_Click(object sender, System.Windows.RoutedEventArgs e)
+        {
+            if (DataContext is not ViewModels.WorldDetailViewModel vm) return;
+            try
+            {
+                new OosemDiagramWindow(vm.World.WorldId, vm.World.Name, vm.SelectedSysMlProject)
+                { Owner = System.Windows.Window.GetWindow(this) }.ShowDialog();
+                vm.RefreshSysMlProjects();
+            }
+            catch (System.Exception ex) { System.Windows.MessageBox.Show(ex.Message, "Create OOSEM Diagram"); }
+        }
+
         private void SysMlTab_Selected(object sender, System.Windows.RoutedEventArgs e)
         {
             // ListBox selection also bubbles here; only refresh when this tab becomes selected.
