@@ -9,6 +9,12 @@ namespace PDQStudio.Views
             InitializeComponent();
         }
 
+        private void OpenFacility_Click(object sender, System.Windows.RoutedEventArgs e)
+        {
+            if (DataContext is ViewModels.WorldDetailViewModel vm)
+                try { new UnrealFacilityWindow(vm.World.WorldId, vm.World.Name) { Owner = System.Windows.Window.GetWindow(this) }.ShowDialog(); }
+                catch (System.Exception ex) { System.Windows.MessageBox.Show(ex.Message, "Manufacturing Facility"); }
+        }
         private void WbsTab_Selected(object sender, System.Windows.RoutedEventArgs e)
         {
             if (ReferenceEquals(e.OriginalSource, sender) && DataContext is ViewModels.WorldDetailViewModel model)

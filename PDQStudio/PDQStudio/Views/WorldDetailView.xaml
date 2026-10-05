@@ -478,7 +478,7 @@
             <TabItem Header="Make">
                 <Border Background="{StaticResource DwmCardBrush}" CornerRadius="6" Padding="20" Margin="0 16 0 0">
                     <StackPanel>
-                        <TextBlock Text="Make" Foreground="#E0E4EC" FontSize="18" FontWeight="SemiBold"/>
+                        <TextBlock Text="Make" Foreground="#E0E4EC" FontSize="18" FontWeight="SemiBold"/><Button Content="Manufacturing Facility…" Click="OpenFacility_Click" HorizontalAlignment="Left" Margin="0 16 0 0" Padding="16 10"/>
                     </StackPanel>
                 </Border>
             </TabItem>
