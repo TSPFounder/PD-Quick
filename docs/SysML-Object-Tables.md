@@ -6,7 +6,7 @@ The migration is additive and transactional; it does not create sample objects.
 | Table | Coverage | Columns |
 |---|---|---:|
 | SysML_Blocks | SysML_Block and its 10 concrete subclasses | 44 |
-| SysML_Diagrams | SysML_Diagram and its 5 concrete subclasses | 25 |
+| SysML_Diagrams | SysML_Diagram and its 9 concrete subclasses | 35 |
 
 Both use PRIMARY KEY(ProjectId, Id), an ObjectType class discriminator, and
 optional SysMlProjectId and OOSEMCreatedDiagramId links. A block uses its
@@ -31,8 +31,25 @@ SysML_ViewBlock and SysML_ViewPointBlock. Generic block kinds without their own
 class use SysML_Block and its BlockType enum.
 
 Diagram coverage: SysML_Diagram, SysML_BDD_Diagram, SysML_IBD_Diagram,
-SysML_RequirementsDiagram, SysML_SequenceDiagram and SysML_UseCaseDiagram.
-Diagram kinds without their own subclass use SysML_Diagram and DiagramType.
+SysML_RequirementsDiagram, SysML_SequenceDiagram, SysML_UseCaseDiagram,
+SysML_PackageDiagram, SysML_ActivityDiagram, SysML_StateMachineDiagram and
+SysML_ParametricDiagram. All nine DiagramType values now have a specialized
+class; SysML_Diagram remains available for generic use.
+
+The four additional classes provide default/name/name-plus-ItemId constructors:
+- Package: Packages and PackageRelationships (containment, imports, dependencies).
+- Activity: ActivityNodes, ControlFlows and ObjectFlows. Node kind is stored in
+  ExtendedProperties; guards and item types are stored on flow metadata.
+- State Machine: States and Transitions. State kind, triggers, guards and effects
+  are retained in node/line metadata. This models one flat state-machine graph.
+- Parametric: ConstraintProperties, ParameterValues and ParameterBindings.
+  Bindings identify a defined constraint parameter and value property by ID.
+
+Helpers register their block/line objects in the inherited collections so
+existing generic renderers can traverse them. Cross-diagram flow/transition
+endpoints, package containment cycles, and undefined constraint parameters are
+rejected. The classes describe models; they do not execute activities, run
+state machines, solve equations, or automatically create UModel content.
 
 Existing SysMl rows represent UModel project files. OOSEMTemplates/OOSEMDiagrams
 represent template definitions, and OOSEMCreatedDiagrams tracks external outputs.

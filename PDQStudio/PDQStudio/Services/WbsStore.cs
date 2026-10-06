@@ -6,7 +6,7 @@ using SE_Library;
 
 namespace PDQStudio.Services;
 
-public sealed record WbsRecord(string Id, string ProjectId, string Name, string Version, string JsonPath)
+public sealed record WbsRecord(string Id, string ProjectId, string Name, string Version, string JsonPath, string? SystemId = null)
 {
     public bool IsReference => ProjectId == WbsStore.ReferenceProjectId;
 }
@@ -33,6 +33,17 @@ public sealed class WbsStore
                 CREATE INDEX IF NOT EXISTS IX_WBS_ProjectId ON WBS(ProjectId);
                 """;
             cmd.ExecuteNonQuery();
+            using var columns = db.CreateCommand();
+            columns.CommandText = "PRAGMA table_info(WBS)";
+            using var reader = columns.ExecuteReader();
+            var hasSystemId = false;
+            while (reader.Read()) hasSystemId |= reader.GetString(1) == "SystemId";
+            reader.Close();
+            if (!hasSystemId)
+            {
+                cmd.CommandText = "ALTER TABLE WBS ADD COLUMN SystemId TEXT NULL";
+                cmd.ExecuteNonQuery();
+            }
             return db;
         }
         catch { db.Dispose(); throw; }
@@ -42,15 +53,15 @@ public sealed class WbsStore
     {
         using var db = Connect();
         using var cmd = db.CreateCommand();
-        cmd.CommandText = "SELECT Id,ProjectId,Name,Version,JsonPath FROM WBS WHERE ProjectId=$project OR ProjectId='standard:MIL-STD-881C' ORDER BY Name,CreatedUtc";
+        cmd.CommandText = "SELECT Id,ProjectId,Name,Version,JsonPath,SystemId FROM WBS WHERE ProjectId=$project OR ProjectId='standard:MIL-STD-881C' ORDER BY Name,CreatedUtc";
         cmd.Parameters.AddWithValue("$project", projectId);
         using var reader = cmd.ExecuteReader();
         var rows = new List<WbsRecord>();
-        while (reader.Read()) rows.Add(new(reader.GetString(0),reader.GetString(1),reader.GetString(2),reader.GetString(3),reader.GetString(4)));
+        while (reader.Read()) rows.Add(new(reader.GetString(0),reader.GetString(1),reader.GetString(2),reader.GetString(3),reader.GetString(4),reader.IsDBNull(5) ? null : reader.GetString(5)));
         return rows;
     }
 
-    public WbsRecord Create(string projectId, string name, string version, int controlAccountLevel, WBS_Manager manager, string? templateId = null)
+    public WbsRecord Create(string projectId, string name, string version, int controlAccountLevel, WBS_Manager manager, string? templateId = null, string? systemId = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(projectId);
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
@@ -62,8 +73,21 @@ public sealed class WbsStore
         var wbs = new WorkBreakdownStructure(name.Trim(), version.Trim(), path) { ControlAccountLevel = controlAccountLevel };
         using var db = Connect();
         using var transaction = db.BeginTransaction();
+        if (systemId is not null)
+        {
+            using var check = db.CreateCommand();
+            check.Transaction = transaction;
+            check.CommandText = "SELECT COUNT(*) FROM SE_System s JOIN ProjectSystem p ON p.SystemId=s.ID WHERE p.ProjectId=$project AND s.ID=$system AND s.SystemType IN ($soi,$sos)";
+            check.Parameters.AddWithValue("$project", projectId);
+            check.Parameters.AddWithValue("$system", systemId);
+            check.Parameters.AddWithValue("$soi", (int)SE_System.SystemTypeEnum.SoI);
+            check.Parameters.AddWithValue("$sos", (int)SE_System.SystemTypeEnum.SoS);
+            if (Convert.ToInt64(check.ExecuteScalar()) != 1)
+                throw new InvalidOperationException("Select a system in this project whose type is SoI or SoS. The selected system may have changed or been removed.");
+        }
         var elements = templateId is null ? new List<Dictionary<string, object>>() : CopyTemplate(db, transaction, templateId, id, projectId);
         var snapshot = JObject.FromObject(wbs);
+        snapshot["SystemId"] = systemId;
         if (templateId is not null)
         {
             snapshot["TemplateWbsId"] = templateId;
@@ -72,13 +96,14 @@ public sealed class WbsStore
         var json = snapshot.ToString(Formatting.Indented);
         using var cmd = db.CreateCommand();
         cmd.Transaction = transaction;
-        cmd.CommandText = "INSERT INTO WBS(Id,ProjectId,Name,Version,JsonPath,DataJson,CreatedUtc) VALUES($id,$project,$name,$version,$path,$json,$utc)";
+        cmd.CommandText = "INSERT INTO WBS(Id,ProjectId,Name,Version,JsonPath,DataJson,CreatedUtc,SystemId) VALUES($id,$project,$name,$version,$path,$json,$utc,$system)";
         cmd.Parameters.AddWithValue("$id", id);
         cmd.Parameters.AddWithValue("$project", projectId);
         cmd.Parameters.AddWithValue("$name", wbs.Name);
         cmd.Parameters.AddWithValue("$version", wbs.Version);
         cmd.Parameters.AddWithValue("$path", path);
         cmd.Parameters.AddWithValue("$json", json);
+        cmd.Parameters.AddWithValue("$system", (object?)systemId ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$utc", DateTime.UtcNow.ToString("O"));
         cmd.ExecuteNonQuery();
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -110,7 +135,7 @@ public sealed class WbsStore
         wbs.Manager = manager;
         manager.MyWBSes.Add(wbs);
         manager.CurrentWBS = wbs;
-        return new(id, projectId, wbs.Name, wbs.Version, path);
+        return new(id, projectId, wbs.Name, wbs.Version, path, systemId);
     }
 
     private List<Dictionary<string, object>> CopyTemplate(SqliteConnection db, SqliteTransaction tx, string templateId, string newWbsId, string projectId)

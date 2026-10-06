@@ -33,7 +33,7 @@ public sealed class SystemsLibraryStore
                     ID TEXT NOT NULL PRIMARY KEY,
                     Name TEXT NOT NULL CHECK(length(trim(Name)) > 0),
                     Description TEXT NOT NULL DEFAULT '',
-                    SystemType INTEGER NOT NULL CHECK(SystemType IN (0,1,2,3,4))
+                    SystemType INTEGER NOT NULL CHECK(SystemType IN (0,1,2,3,4,5))
                 );
                 CREATE TABLE IF NOT EXISTS ProjectSystem (
                     ProjectId TEXT NOT NULL,
@@ -42,10 +42,40 @@ public sealed class SystemsLibraryStore
                 );
                 """;
             command.ExecuteNonQuery();
+            MigrateSystemTypes(connection);
             ObjectPropertyColumns.Ensure(connection, "SE_System", typeof(SE_System), Mapped);
             return connection;
         }
         catch { connection.Dispose(); throw; }
+    }
+
+    internal void EnsureSchema() { using var connection = Open(); }
+
+    private static void MigrateSystemTypes(SqliteConnection connection)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT sql FROM sqlite_master WHERE type='table' AND name='SE_System'";
+        var sql = (string)command.ExecuteScalar()!;
+        if (!sql.Contains("SystemType IN (0,1,2,3,4)")) return;
+        command.CommandText = "PRAGMA foreign_keys=OFF";
+        command.ExecuteNonQuery();
+        try
+        {
+            using var tx = connection.BeginTransaction();
+            command.Transaction = tx;
+            command.CommandText = "SELECT sql FROM sqlite_master WHERE tbl_name='SE_System' AND type IN ('index','trigger') AND sql IS NOT NULL";
+            var dependentSql = new List<string>();
+            using (var reader = command.ExecuteReader()) while (reader.Read()) dependentSql.Add(reader.GetString(0));
+            command.CommandText = sql.Replace("CREATE TABLE SE_System", "CREATE TABLE SE_System_Migration").Replace("SystemType IN (0,1,2,3,4)", "SystemType IN (0,1,2,3,4,5)");
+            command.ExecuteNonQuery();
+            command.CommandText = "INSERT INTO SE_System_Migration SELECT * FROM SE_System; DROP TABLE SE_System; ALTER TABLE SE_System_Migration RENAME TO SE_System;";
+            command.ExecuteNonQuery();
+            foreach (var statement in dependentSql) { command.CommandText = statement; command.ExecuteNonQuery(); }
+            command.CommandText = "PRAGMA foreign_key_check";
+            using (var reader = command.ExecuteReader()) if (reader.Read()) throw new InvalidDataException("System type migration would leave invalid references.");
+            tx.Commit();
+        }
+        finally { command.Transaction = null; command.CommandText = "PRAGMA foreign_keys=ON"; command.ExecuteNonQuery(); }
     }
 
     public IReadOnlyList<SE_System> Load(string? projectId = null)

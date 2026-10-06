@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 
 using System;
 using System.Collections.Generic;
@@ -25,7 +25,8 @@ namespace SE_Library
             SoI,
             Subsystem,
             ConfigurationItem,
-            Other
+            Other,
+            FoS = 5
         }
 
 

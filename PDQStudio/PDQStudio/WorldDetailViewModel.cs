@@ -188,6 +188,16 @@ namespace PDQStudio.ViewModels
                         Subtitle = @"C:\DreamWorldMaker\Repos\DWM\DWM.uproject",
                         ArtifactPath = @"C:\DreamWorldMaker\Repos\DWM\DWM.uproject"
                     });
+                    Tiles.Add(new ToolWorkspaceModel
+                    {
+                        ToolId = "unity64-launcher",
+                        StageId = "unity64-launcher",
+                        Title = "Simulation / Unity 6.4",
+                        AccentColor = tile.AccentColor,
+                        Kind = ToolKind.BatchExecutable,
+                        Subtitle = "6000.4.0f1 — select a Unity project to open",
+                        ArtifactPath = Unity64Editor
+                    });
                 }
             }
         }
@@ -215,6 +225,11 @@ namespace PDQStudio.ViewModels
         private void OpenWorkspace(ToolWorkspaceModel? tile)
         {
             if (tile is null) return;
+            if (tile.ToolId == "unity64-launcher")
+            {
+                LaunchUnity64();
+                return;
+            }
             if (tile.ToolId == "unreal58-launcher")
             {
                 LaunchDwm();

@@ -17,6 +17,11 @@
             <TextBox x:Name="VersionInput" Text="1.0" AutomationProperties.Name="WBS version"/>
             <TextBlock Text="Control account level" Style="{StaticResource MutedLabelStyle}" Margin="0 12 0 5"/>
             <TextBox x:Name="LevelInput" Text="3" AutomationProperties.Name="WBS control account level"/>
+            <StackPanel x:Name="SystemMappingPanel" Margin="0 12 0 0">
+                <Button Content="Map to System" Click="MapToSystem_Click" HorizontalAlignment="Left" Style="{StaticResource PrimaryButtonStyle}"/>
+                <ComboBox x:Name="SystemInput" Visibility="Collapsed" DisplayMemberPath="Name" Margin="0 8 0 0" AutomationProperties.Name="WBS system (SoI or SoS)"/>
+                <TextBlock x:Name="SystemMappingText" Text="No system mapped. Select a SoI or SoS system; the mapping is stored on Save." Style="{StaticResource MutedLabelStyle}" TextWrapping="Wrap" Margin="0 5 0 0"/>
+            </StackPanel>
             <TextBlock x:Name="PathText" Style="{StaticResource MutedLabelStyle}" TextWrapping="Wrap" Margin="0 12 0 5"/>
             <StackPanel x:Name="ContentsPanel" Visibility="Collapsed">
                 <TextBlock x:Name="ElementsHeading" Text="Elements" Foreground="#E0E4EC" FontSize="18" Margin="0 12 0 8"/>

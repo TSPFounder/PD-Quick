@@ -12,6 +12,7 @@ public partial class WbsWindow : Window
     private readonly WBS_Manager _manager;
     public WbsRecord? SavedRecord { get; private set; }
     private sealed record TemplateChoice(string? Id, string Name);
+    private sealed record SystemChoice(string? Id, string Name);
     private sealed record LevelChoice(int? Level, string Name);
     private List<WBS_Element> _allElements = new();
     private bool _updatingFilters;
@@ -23,7 +24,7 @@ public partial class WbsWindow : Window
         NameInput.Text = defaultName;
         if (existing is null)
         {
-            var choices = new List<TemplateChoice> { new(null, "None â€” start with an empty WBS") };
+            var choices = new List<TemplateChoice> { new(null, "None — start with an empty WBS") };
             try { choices.AddRange(store.Load(WbsStore.ReferenceProjectId).Where(x => x.IsReference).Select(x => new TemplateChoice(x.Id, x.Name))); }
             catch (Exception ex) { ErrorText.Text = "Could not load templates: " + ex.Message; }
             TemplateInput.ItemsSource = choices;
@@ -31,7 +32,8 @@ public partial class WbsWindow : Window
             return;
         }
         TemplatePanel.Visibility = Visibility.Collapsed;
-        Title = "WBS â€” " + existing.Name;
+        SystemMappingPanel.Visibility = Visibility.Collapsed;
+        Title = "WBS — " + existing.Name;
         Heading.Text = existing.Name;
         NameInput.Text = existing.Name; VersionInput.Text = existing.Version;
         LevelInput.Text = existing.ControlAccountLevel.ToString();
@@ -40,6 +42,11 @@ public partial class WbsWindow : Window
         ContentsPanel.Visibility = Visibility.Visible;
         _record = store.Load(projectId).Single(x => x.JsonPath == existing.Path);
         _projectId = _record.ProjectId;
+        if (_record.SystemId is not null)
+        {
+            var system = new SystemsLibraryStore(store.DatabasePath).Load(projectId).FirstOrDefault(x => x.ID == _record.SystemId);
+            PathText.Text += "\nMapped system: " + (system is null ? _record.SystemId : $"{system.Name} ({system.SystemType})");
+        }
         if (_record.IsReference)
         {
             AddElementButton.IsEnabled = false;
@@ -116,13 +123,33 @@ public partial class WbsWindow : Window
         try { _elements.Remove(_projectId, element); RefreshElements(); ErrorText.Text = ""; }
         catch (Exception ex) { ErrorText.Text = "Could not remove element: " + ex.Message; }
     }
+    private void MapToSystem_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var selected = (SystemInput.SelectedItem as SystemChoice)?.Id;
+            var choices = new List<SystemChoice> { new(null, "None — no system mapping") };
+            choices.AddRange(new SystemsLibraryStore(_store.DatabasePath).Load(_projectId)
+                .Where(x => x.SystemType is SE_System.SystemTypeEnum.SoI or SE_System.SystemTypeEnum.SoS)
+                .Select(x => new SystemChoice(x.ID, $"{x.Name} ({x.SystemType})")));
+            SystemInput.ItemsSource = choices;
+            SystemInput.SelectedItem = choices.FirstOrDefault(x => x.Id == selected) ?? choices[0];
+            SystemInput.Visibility = Visibility.Visible;
+            SystemInput.IsDropDownOpen = true;
+            SystemMappingText.Text = choices.Count == 1
+                ? "No SoI or SoS systems in this project. Add one on the Systems tab first."
+                : "Choose a system. The mapping will be stored when you click Save.";
+            ErrorText.Text = "";
+        }
+        catch (Exception ex) { ErrorText.Text = "Could not load systems: " + ex.Message; }
+    }
     private void Save_Click(object sender, RoutedEventArgs e)
     {
         try
         {
             if (!int.TryParse(LevelInput.Text, out var level) || level < 0)
                 throw new ArgumentException("Enter a non-negative whole number for the control account level.");
-            SavedRecord = _store.Create(_projectId, NameInput.Text, VersionInput.Text, level, _manager, (TemplateInput.SelectedItem as TemplateChoice)?.Id);
+            SavedRecord = _store.Create(_projectId, NameInput.Text, VersionInput.Text, level, _manager, (TemplateInput.SelectedItem as TemplateChoice)?.Id, (SystemInput.SelectedItem as SystemChoice)?.Id);
             DialogResult = true;
         }
         catch (Exception ex) { ErrorText.Text = "Could not save WBS: " + ex.Message; }

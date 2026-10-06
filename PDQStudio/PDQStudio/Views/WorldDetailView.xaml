@@ -129,6 +129,9 @@
                                                 <DataTrigger Binding="{Binding ToolId}" Value="unreal58-launcher">
                                                     <Setter Property="Content" Value="Launch DWM (UE 5.8)" />
                                                 </DataTrigger>
+                                                <DataTrigger Binding="{Binding ToolId}" Value="unity64-launcher">
+                                                    <Setter Property="Content" Value="Launch Unity 6.4" />
+                                                </DataTrigger>
                                             </Style.Triggers>
                                         </Style>
                                     </Button.Style>
@@ -140,6 +143,19 @@
                                             <Setter Property="Visibility" Value="Collapsed" />
                                             <Style.Triggers>
                                                 <DataTrigger Binding="{Binding ToolId}" Value="unreal58-launcher">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                                <TextBlock Text="{Binding DataContext.Unity64Status, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                           TextWrapping="Wrap" Margin="0 8 0 0">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock" BasedOn="{StaticResource MutedLabelStyle}">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding ToolId}" Value="unity64-launcher">
                                                     <Setter Property="Visibility" Value="Visible" />
                                                 </DataTrigger>
                                             </Style.Triggers>

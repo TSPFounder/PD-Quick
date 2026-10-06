@@ -1,8 +1,16 @@
 using System.IO;
 using Microsoft.Data.Sqlite;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using SE_Library;
+using Documents;
+using Mathematics;
 
 namespace PDQStudio.Services;
+
+public sealed record MissionElementChoice(
+    string Id, string Name, string Description, MissionElement.ElementTypeEnum Type,
+    string Source, bool IsSystem, string DetailsJson = "{}");
 
 /// <summary>Persists the editable identification and narrative fields of project Mission objects.</summary>
 public sealed class MissionsStore
@@ -14,8 +22,138 @@ public sealed class MissionsStore
 
     internal void EnsureSchema() { using var connection = Open(); }
 
+    public static string SerializeStakeholder(IReadOnlyDictionary<string, string> values, string description)
+    {
+        static string Value(IReadOnlyDictionary<string, string> source, string key) =>
+            source.TryGetValue(key, out var value) ? value.Trim() : "";
+        static double Number(IReadOnlyDictionary<string, string> source, string key)
+        {
+            var text = Value(source, key);
+            if (double.TryParse(text, System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out var value)) return value;
+            throw new ArgumentException($"{key} must be a number.");
+        }
+        static bool Boolean(IReadOnlyDictionary<string, string> source, string key)
+        {
+            var text = Value(source, key);
+            if (bool.TryParse(text, out var value)) return value;
+            throw new ArgumentException($"{key} must be true or false.");
+        }
+        static List<string> Lines(IReadOnlyDictionary<string, string> source, string key) =>
+            Value(source, key).Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+
+        if (Boolean(values, "IsAdversary"))
+            throw new ArgumentException("SE_Stakeholder requires Is Adversary to be false.");
+        var stakeholder = new SE_Stakeholder
+        {
+            FirstName = Value(values, "FirstName"), LastName = Value(values, "LastName"),
+            UserName = Value(values, "UserName"), ID = Value(values, "ID"),
+            Description = description, IsAdversary = false
+        };
+        var pointTypeText = Value(values, "MyPosition.MyType");
+        if (!Enum.TryParse<Point.PointTypeEnum>(pointTypeText, true, out var pointType) || !Enum.IsDefined(pointType))
+            throw new ArgumentException("My Position My Type must be Cartesian, Cylindrical, Spherical, or Complex.");
+        stakeholder.MyPosition = new Point
+        {
+            PointID = Value(values, "MyPosition.PointID"), MyType = pointType,
+            X_Value = Number(values, "MyPosition.X_Value"), Y_Value = Number(values, "MyPosition.Y_Value"),
+            Z_Value_Cartesian = Number(values, "MyPosition.Z_Value_Cartesian"),
+            Longitude = Number(values, "MyPosition.Longitude"), Latitude = Number(values, "MyPosition.Latitude"),
+            Altitude = Number(values, "MyPosition.Altitude")
+        };
+
+        var roleName = Value(values, "Role.Name");
+        if (!string.IsNullOrWhiteSpace(roleName))
+        {
+            if (!Enum.TryParse<Role.RoleGroupEnum>(Value(values, "Role.Group"), true, out var group) || !Enum.IsDefined(group))
+                throw new ArgumentException("Role Group must be one of the values in RoleGroupEnum.");
+            if (!Enum.TryParse<Role.DeveloperRoleEnum>(Value(values, "Role.DeveloperRole"), true, out var developerRole) || !Enum.IsDefined(developerRole))
+                throw new ArgumentException("Developer Role must be one of the values in DeveloperRoleEnum.");
+            var role = new Role
+            {
+                Name = roleName, RoleID = Value(values, "Role.RoleID"),
+                RoleDescription = Value(values, "Role.RoleDescription"), Group = group, DeveloperRole = developerRole
+            };
+            stakeholder.Role = role;
+            stakeholder.Roles.Add(role);
+        }
+
+        var hasNeed = values.Any(x => x.Key.StartsWith("CurrentNeed.", StringComparison.Ordinal) && !string.IsNullOrWhiteSpace(x.Value));
+        if (hasNeed)
+        {
+            var need = new NeedsStatement
+            {
+                Name = Value(values, "CurrentNeed.Name"), ID = Value(values, "CurrentNeed.ID"),
+                Description = Value(values, "CurrentNeed.Description"),
+                IsSatisfied = Boolean(values, "CurrentNeed.IsSatisfied")
+            };
+            need.AsAStatements.AddRange(Lines(values, "CurrentNeed.AsAStatements"));
+            need.INeedStatements.AddRange(Lines(values, "CurrentNeed.INeedStatements"));
+            need.SoThatStatements.AddRange(Lines(values, "CurrentNeed.SoThatStatements"));
+            foreach (var roleNameItem in Lines(values, "CurrentNeed.RoleNames"))
+                need.MyRoles.Add(new Role { Name = roleNameItem });
+            var requirementId = Value(values, "CurrentNeed.AssociatedRequirementID");
+            var requirementTitle = Value(values, "CurrentNeed.AssociatedRequirementTitle");
+            if (!string.IsNullOrWhiteSpace(requirementId) || !string.IsNullOrWhiteSpace(requirementTitle))
+                need.AssociatedRequirement = new MissionRequirement(requirementId, requirementTitle);
+            stakeholder.CurrentNeed = need;
+            stakeholder.MyNeeds.Add(need);
+        }
+        var roleJson = stakeholder.Role is null ? null : new JObject
+        {
+            ["Name"] = stakeholder.Role.Name, ["RoleID"] = stakeholder.Role.RoleID,
+            ["RoleDescription"] = stakeholder.Role.RoleDescription,
+            ["Group"] = stakeholder.Role.Group.ToString(),
+            ["DeveloperRole"] = stakeholder.Role.DeveloperRole.ToString()
+        };
+        JObject? needJson = null;
+        if (stakeholder.CurrentNeed is { } currentNeed)
+        {
+            needJson = new JObject
+            {
+                ["Name"] = currentNeed.Name, ["ID"] = currentNeed.ID,
+                ["Description"] = currentNeed.Description,
+                ["AsAStatements"] = JArray.FromObject(currentNeed.AsAStatements),
+                ["INeedStatements"] = JArray.FromObject(currentNeed.INeedStatements),
+                ["SoThatStatements"] = JArray.FromObject(currentNeed.SoThatStatements),
+                ["IsSatisfied"] = currentNeed.IsSatisfied,
+                ["MyRoles"] = new JArray(currentNeed.MyRoles.Select(x => new JObject { ["Name"] = x.Name })),
+                ["AssociatedRequirement"] = currentNeed.AssociatedRequirement is null ? null : new JObject
+                {
+                    ["ID"] = currentNeed.AssociatedRequirement.ID,
+                    ["Title"] = currentNeed.AssociatedRequirement.Title
+                }
+            };
+        }
+        var snapshot = new JObject
+        {
+            ["$type"] = typeof(SE_Stakeholder).FullName,
+            ["FirstName"] = stakeholder.FirstName, ["LastName"] = stakeholder.LastName,
+            ["UserName"] = stakeholder.UserName, ["ID"] = stakeholder.ID,
+            ["FullName"] = stakeholder.FullName, ["IsAdversary"] = stakeholder.IsAdversary,
+            ["Description"] = stakeholder.Description,
+            ["MyPosition"] = new JObject
+            {
+                ["PointID"] = stakeholder.MyPosition.PointID,
+                ["MyType"] = stakeholder.MyPosition.MyType.ToString(),
+                ["X_Value"] = stakeholder.MyPosition.X_Value,
+                ["Y_Value"] = stakeholder.MyPosition.Y_Value,
+                ["Z_Value_Cartesian"] = stakeholder.MyPosition.Z_Value_Cartesian,
+                ["Longitude"] = stakeholder.MyPosition.Longitude,
+                ["Latitude"] = stakeholder.MyPosition.Latitude,
+                ["Altitude"] = stakeholder.MyPosition.Altitude
+            },
+            ["Role"] = roleJson, ["Roles"] = roleJson is null ? new JArray() : new JArray(roleJson.DeepClone()),
+            ["CurrentNeed"] = needJson,
+            ["MyNeeds"] = needJson is null ? new JArray() : new JArray(needJson.DeepClone()),
+            ["CurrentMission"] = null, ["MyMissions"] = new JArray()
+        };
+        return snapshot.ToString(Formatting.Indented);
+    }
+
     private SqliteConnection Open()
     {
+        new SystemsLibraryStore(DatabasePath).EnsureSchema();
         Directory.CreateDirectory(Path.GetDirectoryName(DatabasePath)!);
         var connection = new SqliteConnection(new SqliteConnectionStringBuilder
             { DataSource = DatabasePath, Pooling = false, ForeignKeys = true }.ToString());
@@ -38,15 +176,39 @@ public sealed class MissionsStore
                     MissionID TEXT NOT NULL REFERENCES Missions(MissionID) ON DELETE CASCADE,
                     Name TEXT NOT NULL CHECK(length(trim(Name)) > 0),
                     Description TEXT NOT NULL DEFAULT '',
-                    MyType INTEGER NOT NULL
+                    MyType INTEGER NOT NULL,
+                    DetailsJson TEXT NOT NULL DEFAULT '{}'
                 );
                 CREATE INDEX IF NOT EXISTS IX_MissionElement_MissionID ON MissionElement(MissionID);
+                CREATE TABLE IF NOT EXISTS MissionElementMembership (
+                    MissionID TEXT NOT NULL REFERENCES Missions(MissionID) ON DELETE CASCADE,
+                    MissionElementID TEXT NOT NULL REFERENCES MissionElement(MissionElementID) ON DELETE CASCADE,
+                    PRIMARY KEY(MissionID,MissionElementID));
+                INSERT OR IGNORE INTO MissionElementMembership SELECT MissionID,MissionElementID FROM MissionElement;
+                CREATE TABLE IF NOT EXISTS MissionElementSystem (
+                    MissionElementID TEXT NOT NULL PRIMARY KEY REFERENCES MissionElement(MissionElementID) ON DELETE CASCADE,
+                    SystemId TEXT NOT NULL REFERENCES SE_System(ID));
+                CREATE UNIQUE INDEX IF NOT EXISTS IX_MissionElementSystem_SystemId
+                    ON MissionElementSystem(SystemId);
                 """;
             command.ExecuteNonQuery();
+            EnsureColumn(connection, "MissionElement", "DetailsJson", "TEXT NOT NULL DEFAULT '{}'");
             ObjectPropertyColumns.Ensure(connection, "Missions", typeof(Mission), Mapped);
             return connection;
         }
         catch { connection.Dispose(); throw; }
+    }
+
+    private static void EnsureColumn(SqliteConnection connection, string table, string column, string definition)
+    {
+        using var info = connection.CreateCommand();
+        info.CommandText = $"PRAGMA table_info({table})";
+        using var reader = info.ExecuteReader();
+        while (reader.Read()) if (reader.GetString(1) == column) return;
+        reader.Close();
+        using var alter = connection.CreateCommand();
+        alter.CommandText = $"ALTER TABLE {table} ADD COLUMN {column} {definition}";
+        alter.ExecuteNonQuery();
     }
 
     public IReadOnlyList<Mission> Load(string projectId)
@@ -71,8 +233,9 @@ public sealed class MissionsStore
         var byId = missions.ToDictionary(m => m.MissionID);
         using var elementsCommand = connection.CreateCommand();
         elementsCommand.CommandText = """
-            SELECT e.MissionElementID,e.MissionID,e.Name,e.Description,e.MyType
-            FROM MissionElement e JOIN Missions m ON m.MissionID=e.MissionID
+            SELECT e.MissionElementID,m.MissionID,e.Name,e.Description,e.MyType
+            FROM MissionElement e JOIN MissionElementMembership link ON link.MissionElementID=e.MissionElementID
+            JOIN Missions m ON m.MissionID=link.MissionID
             WHERE m.ProjectId=$project ORDER BY e.Name COLLATE NOCASE,e.MissionElementID;
             """;
         elementsCommand.Parameters.AddWithValue("$project", projectId);
@@ -131,7 +294,8 @@ public sealed class MissionsStore
         mission.MissionName = mission.MissionName.Trim();
     }
 
-    public void AddElement(string projectId, Mission mission, MissionElement element)
+    public void AddElement(string projectId, Mission mission, MissionElement element,
+        IReadOnlyDictionary<string, string>? details = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(projectId);
         ArgumentNullException.ThrowIfNull(mission);
@@ -140,11 +304,14 @@ public sealed class MissionsStore
         if (string.IsNullOrWhiteSpace(element.Name)) throw new ArgumentException("Enter an element name.");
         if (!Enum.IsDefined(element.MyType)) throw new ArgumentException("Choose a valid element type.");
         var id = Guid.NewGuid().ToString();
+        new SystemsLibraryStore(DatabasePath).EnsureSchema();
         using var connection = Open();
+        using var transaction = connection.BeginTransaction();
         using var command = connection.CreateCommand();
+        command.Transaction = transaction;
         command.CommandText = """
-            INSERT INTO MissionElement(MissionElementID,MissionID,Name,Description,MyType)
-            SELECT $id,MissionID,$name,$description,$type FROM Missions
+            INSERT INTO MissionElement(MissionElementID,MissionID,Name,Description,MyType,DetailsJson)
+            SELECT $id,MissionID,$name,$description,$type,$details FROM Missions
             WHERE MissionID=$mission AND ProjectId=$project;
             """;
         command.Parameters.AddWithValue("$id", id);
@@ -153,23 +320,264 @@ public sealed class MissionsStore
         command.Parameters.AddWithValue("$name", element.Name.Trim());
         command.Parameters.AddWithValue("$description", element.Description ?? "");
         command.Parameters.AddWithValue("$type", (int)element.MyType);
+        command.Parameters.AddWithValue("$details", JsonConvert.SerializeObject(details ?? new Dictionary<string, string>()));
         if (command.ExecuteNonQuery() != 1)
             throw new InvalidOperationException("The selected mission is no longer in this project. Refresh the mission list.");
+        LinkElement(connection, transaction, mission.MissionID, id);
+        EnsureElementSystem(connection, transaction, projectId, id, element.Name.Trim(), element.Description ?? "", element.MyType);
+        transaction.Commit();
         element.MissionElementID = id;
         element.Name = element.Name.Trim();
         element.MyMission = mission;
         mission.Elements.Add(element);
         mission.CurrentElement = element;
     }
+    public IReadOnlyList<MissionElement> LoadProjectElements(string projectId, MissionElement.ElementTypeEnum type) =>
+        Load(projectId).SelectMany(m => m.Elements).Where(e => e.MyType == type)
+            .DistinctBy(e => e.MissionElementID).OrderBy(e => e.Name).ToList();
+
+    public IReadOnlyList<MissionElementChoice> LoadExistingChoices(
+        string projectId, MissionElement.ElementTypeEnum type)
+    {
+        using var connection = Open();
+        using var elementCommand = connection.CreateCommand();
+        elementCommand.CommandText = """
+            SELECT DISTINCT e.MissionElementID,e.Name,e.Description,e.MyType,e.DetailsJson
+            FROM MissionElement e
+            JOIN MissionElementMembership link ON link.MissionElementID=e.MissionElementID
+            JOIN Missions m ON m.MissionID=link.MissionID
+            WHERE m.ProjectId=$project AND e.MyType=$type;
+            """;
+        elementCommand.Parameters.AddWithValue("$project", projectId);
+        elementCommand.Parameters.AddWithValue("$type", (int)type);
+        var choices = new List<MissionElementChoice>();
+        using (var elementReader = elementCommand.ExecuteReader())
+            while (elementReader.Read()) choices.Add(new MissionElementChoice(
+                elementReader.GetString(0), elementReader.GetString(1), elementReader.GetString(2),
+                (MissionElement.ElementTypeEnum)elementReader.GetInt32(3), "Mission element", false,
+                elementReader.GetString(4)));
+
+        var systemType = ToSystemType(type);
+        if (systemType is null) return choices;
+
+        using var mappedCommand = connection.CreateCommand();
+        mappedCommand.CommandText = """
+            SELECT mes.SystemId FROM MissionElementSystem mes
+            JOIN MissionElement e ON e.MissionElementID=mes.MissionElementID
+            JOIN Missions m ON m.MissionID=e.MissionID
+            WHERE m.ProjectId=$project;
+            """;
+        mappedCommand.Parameters.AddWithValue("$project", projectId);
+        using var reader = mappedCommand.ExecuteReader();
+        var mappedSystemIds = new HashSet<string>();
+        while (reader.Read()) mappedSystemIds.Add(reader.GetString(0));
+
+        choices.AddRange(new SystemsLibraryStore(DatabasePath).Load(projectId)
+            .Where(s => s.SystemType == systemType && !mappedSystemIds.Contains(s.ID!))
+            .Select(s => new MissionElementChoice(
+                s.ID!, s.Name ?? "", s.Description ?? "", type, "System", true)));
+        return choices.OrderBy(x => x.Name, StringComparer.OrdinalIgnoreCase).ThenBy(x => x.Source).ToList();
+    }
+
+    public IReadOnlyList<MissionElementChoice> LoadActorChoices(string projectId) =>
+        LoadExistingChoices(projectId, MissionElement.ElementTypeEnum.Stakeholder)
+            .Concat(LoadExistingChoices(projectId, MissionElement.ElementTypeEnum.User))
+            .Where(x => !x.IsSystem)
+            .DistinctBy(x => x.Id)
+            .OrderBy(x => x.Name, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(x => x.Type)
+            .ToList();
+
+    public IReadOnlyDictionary<string, string> LoadElementDetails(string projectId, string elementId)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT e.DetailsJson FROM MissionElement e JOIN Missions m ON m.MissionID=e.MissionID WHERE m.ProjectId=$project AND e.MissionElementID=$element";
+        command.Parameters.AddWithValue("$project", projectId);
+        command.Parameters.AddWithValue("$element", elementId);
+        var json = command.ExecuteScalar() as string
+            ?? throw new InvalidOperationException("The selected mission element is no longer in this project.");
+        return JsonConvert.DeserializeObject<Dictionary<string, string>>(json) ?? new Dictionary<string, string>();
+    }
+
+    public void UpdateElement(string projectId, string elementId, string name, string description,
+        IReadOnlyDictionary<string, string> details)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            UPDATE MissionElement SET Name=$name,Description=$description,DetailsJson=$details
+            WHERE MissionElementID=$element AND EXISTS(
+                SELECT 1 FROM Missions m JOIN MissionElementMembership link ON link.MissionID=m.MissionID
+                WHERE m.ProjectId=$project AND link.MissionElementID=$element);
+            """;
+        command.Parameters.AddWithValue("$name", name.Trim());
+        command.Parameters.AddWithValue("$description", description ?? "");
+        command.Parameters.AddWithValue("$details", JsonConvert.SerializeObject(details));
+        command.Parameters.AddWithValue("$element", elementId);
+        command.Parameters.AddWithValue("$project", projectId);
+        if (command.ExecuteNonQuery() != 1)
+            throw new InvalidOperationException("The selected mission element is no longer in this project.");
+        using var mapped = connection.CreateCommand();
+        mapped.CommandText = "SELECT SystemId FROM MissionElementSystem WHERE MissionElementID=$element";
+        mapped.Parameters.AddWithValue("$element", elementId);
+        if (mapped.ExecuteScalar() is string systemId)
+        {
+            var system = new SystemsLibraryStore(DatabasePath).Load(projectId).Single(s => s.ID == systemId);
+            new SystemsLibraryStore(DatabasePath).Update(projectId, systemId, name, description ?? "", system.SystemType);
+        }
+    }
+
+    public MissionElement AddExistingElement(string projectId, Mission mission, string elementId)
+    {
+        new SystemsLibraryStore(DatabasePath).EnsureSchema();
+        using var connection = Open();
+        using var tx = connection.BeginTransaction();
+        using var command = connection.CreateCommand(); command.Transaction = tx;
+        command.CommandText = "SELECT e.Name,e.Description,e.MyType FROM MissionElement e JOIN Missions owner ON owner.MissionID=e.MissionID WHERE e.MissionElementID=$element AND owner.ProjectId=$project AND EXISTS(SELECT 1 FROM Missions WHERE MissionID=$mission AND ProjectId=$project)";
+        command.Parameters.AddWithValue("$element", elementId);
+        command.Parameters.AddWithValue("$mission", mission.MissionID);
+        command.Parameters.AddWithValue("$project", projectId);
+        MissionElement element;
+        using (var reader = command.ExecuteReader())
+        {
+            if (!reader.Read()) throw new InvalidOperationException("The mission or element is no longer in this project. Refresh the list.");
+            element = new MissionElement { MissionElementID = elementId, Name = reader.GetString(0), Description = reader.GetString(1), MyType = (MissionElement.ElementTypeEnum)reader.GetInt32(2), MyMission = mission };
+        }
+        LinkElement(connection, tx, mission.MissionID, elementId);
+        EnsureElementSystem(connection, tx, projectId, elementId, element.Name!, element.Description!, element.MyType);
+        tx.Commit();
+        var existing = mission.Elements.FirstOrDefault(e => e.MissionElementID == elementId);
+        if (existing is null) mission.Elements.Add(element);
+        mission.CurrentElement = existing ?? element;
+        return mission.CurrentElement;
+    }
+
+    public MissionElement AddExistingSystemElement(
+        string projectId, Mission mission, string systemId, MissionElement.ElementTypeEnum type,
+        IReadOnlyDictionary<string, string>? details = null)
+    {
+        var expectedSystemType = ToSystemType(type)
+            ?? throw new ArgumentException("The selected element type is not a system type.");
+        new SystemsLibraryStore(DatabasePath).EnsureSchema();
+        using var connection = Open();
+
+        using (var existingCommand = connection.CreateCommand())
+        {
+            existingCommand.CommandText = "SELECT MissionElementID FROM MissionElementSystem WHERE SystemId=$system";
+            existingCommand.Parameters.AddWithValue("$system", systemId);
+            if (existingCommand.ExecuteScalar() is string existingElementId)
+                return AddExistingElement(projectId, mission, existingElementId);
+        }
+
+        using var tx = connection.BeginTransaction();
+        using var command = connection.CreateCommand();
+        command.Transaction = tx;
+        command.CommandText = """
+            SELECT s.Name,s.Description,s.SystemType FROM SE_System s
+            JOIN ProjectSystem ps ON ps.SystemId=s.ID
+            WHERE ps.ProjectId=$project AND s.ID=$system
+              AND EXISTS(SELECT 1 FROM Missions WHERE MissionID=$mission AND ProjectId=$project);
+            """;
+        command.Parameters.AddWithValue("$project", projectId);
+        command.Parameters.AddWithValue("$system", systemId);
+        command.Parameters.AddWithValue("$mission", mission.MissionID);
+        string name, description;
+        using (var reader = command.ExecuteReader())
+        {
+            if (!reader.Read())
+                throw new InvalidOperationException("The selected system or mission is no longer in this project. Refresh the list.");
+            if ((SE_System.SystemTypeEnum)reader.GetInt32(2) != expectedSystemType)
+                throw new InvalidOperationException("The selected system no longer matches the selected element type.");
+            name = reader.GetString(0);
+            description = reader.GetString(1);
+        }
+
+        var elementId = Guid.NewGuid().ToString();
+        command.Parameters.Clear();
+        command.CommandText = "INSERT INTO MissionElement(MissionElementID,MissionID,Name,Description,MyType,DetailsJson) VALUES($id,$mission,$name,$description,$type,$details)";
+        command.Parameters.AddWithValue("$id", elementId);
+        command.Parameters.AddWithValue("$mission", mission.MissionID);
+        command.Parameters.AddWithValue("$name", name);
+        command.Parameters.AddWithValue("$description", description);
+        command.Parameters.AddWithValue("$type", (int)type);
+        command.Parameters.AddWithValue("$details", JsonConvert.SerializeObject(details ?? new Dictionary<string, string>()));
+        command.ExecuteNonQuery();
+        LinkElement(connection, tx, mission.MissionID, elementId);
+        command.Parameters.Clear();
+        command.CommandText = "INSERT INTO MissionElementSystem(MissionElementID,SystemId) VALUES($element,$system)";
+        command.Parameters.AddWithValue("$element", elementId);
+        command.Parameters.AddWithValue("$system", systemId);
+        command.ExecuteNonQuery();
+        tx.Commit();
+
+        var element = new MissionElement
+        {
+            MissionElementID = elementId, Name = name, Description = description,
+            MyType = type, MyMission = mission
+        };
+        mission.Elements.Add(element);
+        mission.CurrentElement = element;
+        return element;
+    }
+
+    private static void LinkElement(SqliteConnection db, SqliteTransaction tx, string mission, string element)
+    {
+        using var cmd = db.CreateCommand(); cmd.Transaction = tx;
+        cmd.CommandText = "INSERT OR IGNORE INTO MissionElementMembership(MissionID,MissionElementID) VALUES($mission,$element)";
+        cmd.Parameters.AddWithValue("$mission", mission); cmd.Parameters.AddWithValue("$element", element);
+        cmd.ExecuteNonQuery();
+    }
+
+    private static void EnsureElementSystem(SqliteConnection db, SqliteTransaction tx, string project, string element, string name, string description, MissionElement.ElementTypeEnum type)
+    {
+        var systemType = ToSystemType(type);
+        if (systemType is null) return;
+        using var cmd = db.CreateCommand(); cmd.Transaction = tx;
+        cmd.CommandText = "SELECT SystemId FROM MissionElementSystem WHERE MissionElementID=$element";
+        cmd.Parameters.AddWithValue("$element", element);
+        var id = cmd.ExecuteScalar() as string;
+        if (id is null)
+        {
+            id = Guid.NewGuid().ToString();
+            cmd.CommandText = "INSERT INTO SE_System(ID,Name,Description,SystemType) VALUES($id,$name,$description,$type); INSERT INTO MissionElementSystem(MissionElementID,SystemId) VALUES($element,$id)";
+            cmd.Parameters.AddWithValue("$id", id); cmd.Parameters.AddWithValue("$name", name);
+            cmd.Parameters.AddWithValue("$description", description); cmd.Parameters.AddWithValue("$type", (int)systemType.Value);
+            cmd.ExecuteNonQuery();
+        }
+        else cmd.Parameters.AddWithValue("$id", id);
+        cmd.CommandText = "INSERT OR IGNORE INTO ProjectSystem(ProjectId,SystemId) VALUES($project,$id)";
+        cmd.Parameters.AddWithValue("$project", project); cmd.ExecuteNonQuery();
+    }
+
+    private static SE_System.SystemTypeEnum? ToSystemType(MissionElement.ElementTypeEnum type) => type switch
+        {
+            MissionElement.ElementTypeEnum.SoI => SE_System.SystemTypeEnum.SoI,
+            MissionElement.ElementTypeEnum.SoS => SE_System.SystemTypeEnum.SoS,
+            MissionElement.ElementTypeEnum.FoS => SE_System.SystemTypeEnum.FoS,
+            MissionElement.ElementTypeEnum.Subsystem => SE_System.SystemTypeEnum.Subsystem,
+            MissionElement.ElementTypeEnum.ConfigurationItem => SE_System.SystemTypeEnum.ConfigurationItem,
+            _ => null
+        };
+
     public bool Remove(string projectId, string missionId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(projectId);
         ArgumentException.ThrowIfNullOrWhiteSpace(missionId);
         using var connection = Open();
         using var command = connection.CreateCommand();
+        using var transaction = connection.BeginTransaction();
+        command.Transaction = transaction;
+        // Keep shared elements by assigning another linked mission as their owner before deletion.
+        command.CommandText = "UPDATE MissionElement SET MissionID=(SELECT min(link.MissionID) FROM MissionElementMembership link WHERE link.MissionElementID=MissionElement.MissionElementID AND link.MissionID<>$id) WHERE MissionID=$id AND EXISTS(SELECT 1 FROM Missions WHERE MissionID=$id AND ProjectId=$project) AND EXISTS(SELECT 1 FROM MissionElementMembership link WHERE link.MissionElementID=MissionElement.MissionElementID AND link.MissionID<>$id)";
+        command.Parameters.AddWithValue("$project", projectId); command.Parameters.AddWithValue("$id", missionId);
+        command.ExecuteNonQuery(); command.Parameters.Clear();
         command.CommandText = "DELETE FROM Missions WHERE ProjectId=$project AND MissionID=$id;";
         command.Parameters.AddWithValue("$project", projectId);
         command.Parameters.AddWithValue("$id", missionId);
-        return command.ExecuteNonQuery() == 1;
+        var removed = command.ExecuteNonQuery() == 1;
+        transaction.Commit();
+        return removed;
     }
 }

@@ -59,6 +59,7 @@ public sealed partial class WorldDetailViewModel
         if (SelectedMission is { } selected)
             selected.CurrentElement = selected.Elements.FirstOrDefault(e =>
                 e.MissionElementID == popup.SavedElement?.MissionElementID);
+        RefreshProjectSystems();
         MissionsStatus = $"Added {popup.SavedElement?.Name} to {mission.MissionName}.";
     }
     private void ShowMissionPopup(Mission? mission)
