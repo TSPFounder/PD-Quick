@@ -11,7 +11,7 @@ namespace PDQStudio
     {
         protected override void OnStartup(StartupEventArgs e)
         {
-            try { new Services.FusionCadObjectStore().Initialize(); new Services.ManufacturingToolStore().Initialize(); }
+            try { new Services.FusionCadObjectStore().Initialize(); new Services.ManufacturingToolStore().Initialize(); new Services.SysMlObjectSchema().Initialize(); }
             catch (Exception ex)
             {
                 MessageBox.Show("Could not initialize project database tables: " + ex.Message,
