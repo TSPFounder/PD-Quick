@@ -1,4 +1,5 @@
 using PDQStudio.Services;
+using CAD;
 using SE_Library;
 
 namespace PDQStudio.Tests;
@@ -58,6 +59,24 @@ public sealed class FusionProjectStoreTests : IDisposable
         var store = new FusionProjectStore(DatabasePath);
         Assert.Throws<ArgumentException>(() => store.Save(new("parent", "", "Wing", "", "Hank", "")));
         Assert.Empty(store.Load("parent"));
+    }
+
+    [Fact]
+    public void FusionProjectCanBeLinkedToOneSelectedDesign()
+    {
+        var design = new DesignsStore(DatabasePath).Create("parent", new CAD_Model
+        {
+            Name = "Wing", ModelType = CAD_Model.CAD_ModelTypeEnum.Component,
+            CAD_AppName = CAD_Model.CAD_AppEnum.Fusion360,
+            FileType = CAD_Model.CAD_FileTypeEnum.f3d
+        });
+        var store = new FusionProjectStore(DatabasePath);
+        var project = new SavedFusionProject("parent", "fusion-id", "Wing", "", "Hank", "now");
+        store.Save(project);
+        store.LinkToDesign("parent", design.Id, project.FusionId);
+
+        Assert.Equal(project, store.LoadForDesign("parent", design.Id));
+        Assert.Null(store.LoadForDesign("other-parent", design.Id));
     }
 
     public void Dispose()

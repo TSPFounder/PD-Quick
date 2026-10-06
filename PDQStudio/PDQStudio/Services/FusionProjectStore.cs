@@ -36,6 +36,14 @@ public sealed class FusionProjectStore
                     CreatedUtc TEXT NOT NULL,
                     PRIMARY KEY (ProjectId, FusionId)
                 );
+                CREATE TABLE IF NOT EXISTS DesignFusionProject (
+                    ProjectId TEXT NOT NULL,
+                    DesignId TEXT NOT NULL,
+                    FusionId TEXT NOT NULL,
+                    PRIMARY KEY (ProjectId, DesignId)
+                );
+                CREATE INDEX IF NOT EXISTS IX_DesignFusionProject_FusionId
+                    ON DesignFusionProject(ProjectId, FusionId);
                 """;
             command.ExecuteNonQuery();
             return connection;
@@ -84,5 +92,47 @@ public sealed class FusionProjectStore
             projects.Add(new(reader.GetString(0), reader.GetString(1), reader.GetString(2),
                 reader.GetString(3), reader.GetString(4), reader.GetString(5)));
         return projects;
+    }
+
+    public void LinkToDesign(string projectId, string designId, string fusionId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(projectId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(designId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(fusionId);
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            INSERT INTO DesignFusionProject(ProjectId,DesignId,FusionId)
+            SELECT $project,$design,$fusion
+            WHERE EXISTS(SELECT 1 FROM Designs WHERE ProjectId=$project AND Id=$design)
+              AND EXISTS(SELECT 1 FROM FusionProject WHERE ProjectId=$project AND FusionId=$fusion)
+            ON CONFLICT(ProjectId,DesignId) DO UPDATE SET FusionId=excluded.FusionId;
+            """;
+        command.Parameters.AddWithValue("$project", projectId);
+        command.Parameters.AddWithValue("$design", designId);
+        command.Parameters.AddWithValue("$fusion", fusionId);
+        if (command.ExecuteNonQuery() != 1)
+            throw new InvalidOperationException("The design and Fusion project must belong to the current project.");
+    }
+
+    public SavedFusionProject? LoadForDesign(string projectId, string designId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(projectId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(designId);
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT f.ProjectId,f.FusionId,f.Name,f.Description,f.Hub,f.CreatedUtc
+            FROM DesignFusionProject d
+            JOIN FusionProject f ON f.ProjectId=d.ProjectId AND f.FusionId=d.FusionId
+            WHERE d.ProjectId=$project AND d.DesignId=$design;
+            """;
+        command.Parameters.AddWithValue("$project", projectId);
+        command.Parameters.AddWithValue("$design", designId);
+        using var reader = command.ExecuteReader();
+        return reader.Read()
+            ? new(reader.GetString(0), reader.GetString(1), reader.GetString(2),
+                reader.GetString(3), reader.GetString(4), reader.GetString(5))
+            : null;
     }
 }

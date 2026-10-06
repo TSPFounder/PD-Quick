@@ -8,6 +8,7 @@ namespace PDQStudio.ViewModels;
 public sealed partial class WorldDetailViewModel
 {
     private readonly DesignsStore _designsStore = new();
+    private readonly FusionProjectStore _designFusionProjects = new();
     public ObservableCollection<ProjectDesign> Designs { get; } = new();
     public IReadOnlyList<CAD_Model.CAD_ModelTypeEnum> DesignTypes { get; } = Enum.GetValues<CAD_Model.CAD_ModelTypeEnum>();
     [ObservableProperty] private CAD_Model.CAD_ModelTypeEnum _selectedDesignType = CAD_Model.CAD_ModelTypeEnum.Component;
@@ -15,6 +16,12 @@ public sealed partial class WorldDetailViewModel
     [ObservableProperty] private string _designDescription = "";
     [ObservableProperty] private string _designsStatus = "";
     [ObservableProperty] private ProjectDesign? _selectedDesign;
+
+    partial void OnSelectedDesignChanged(ProjectDesign? value)
+    {
+        NewFusionProjectCommand.NotifyCanExecuteChanged();
+        EditFusionProjectCommand.NotifyCanExecuteChanged();
+    }
 
     [RelayCommand]
     public void RefreshDesigns()
@@ -52,5 +59,78 @@ public sealed partial class WorldDetailViewModel
             DesignsStatus = $"Created {model.Name}.";
         }
         catch (Exception ex) { DesignsStatus = "Could not create design: " + ex.Message; }
+    }
+
+    private bool CanUseSelectedDesign() => !IsBusy && SelectedDesign is not null;
+
+    private void NotifyDesignFusionCommands()
+    {
+        NewFusionProjectCommand.NotifyCanExecuteChanged();
+        EditFusionProjectCommand.NotifyCanExecuteChanged();
+    }
+
+    [RelayCommand(CanExecute = nameof(CanUseSelectedDesign))]
+    private async Task NewFusionProjectAsync()
+    {
+        var design = SelectedDesign!;
+        var projectId = World.WorldId.ToString();
+        if (_designFusionProjects.LoadForDesign(projectId, design.Id) is { } existing)
+        {
+            DesignsStatus = $"{design.Model.Name} is already linked to Fusion project {existing.Name}. Use Edit to open it.";
+            return;
+        }
+
+        IsBusy = true;
+        NotifyDesignFusionCommands();
+        var designName = string.IsNullOrWhiteSpace(design.Model.Name) ? "Untitled Design" : design.Model.Name.Trim();
+        DesignsStatus = $"Creating {designName} in Fusion...";
+        try
+        {
+            using var runner = new global::Fusion.Scripting.FusionPythonHttpRunner();
+            var result = await new DWM.Shared.Tooling.Cad.FusionProjectService(runner)
+                .CreateAsync(designName, design.Model.Description ?? string.Empty);
+            var saved = new SavedFusionProject(projectId, result.Id, result.Name,
+                design.Model.Description ?? string.Empty, result.Hub, DateTimeOffset.UtcNow.ToString("O"));
+            _designFusionProjects.Save(saved);
+            _designFusionProjects.LinkToDesign(projectId, design.Id, saved.FusionId);
+            DesignsStatus = $"Created {saved.Name} in Fusion and linked it to the selected design.";
+        }
+        catch (Exception ex) { DesignsStatus = "Could not create the Fusion project: " + ex.Message; }
+        finally { IsBusy = false; NotifyDesignFusionCommands(); }
+    }
+
+    [RelayCommand(CanExecute = nameof(CanUseSelectedDesign))]
+    private async Task EditFusionProjectAsync()
+    {
+        var design = SelectedDesign!;
+        var projectId = World.WorldId.ToString();
+        var project = _designFusionProjects.LoadForDesign(projectId, design.Id);
+        if (project is null)
+        {
+            project = _designFusionProjects.Load(projectId).FirstOrDefault(x =>
+                string.Equals(x.Name, design.Model.Name, StringComparison.OrdinalIgnoreCase));
+            if (project is not null)
+                _designFusionProjects.LinkToDesign(projectId, design.Id, project.FusionId);
+        }
+        if (project is null)
+        {
+            DesignsStatus = "The selected design has no Fusion project. Click New Fusion Project first.";
+            return;
+        }
+
+        IsBusy = true;
+        NotifyDesignFusionCommands();
+        DesignsStatus = $"Opening {project.Name} in Fusion...";
+        try
+        {
+            using var runner = new global::Fusion.Scripting.FusionPythonHttpRunner();
+            await new DWM.Shared.Tooling.Cad.FusionProjectService(runner).OpenAsync(project.FusionId);
+            var popup = new PDQStudio.Views.FusionEditProjectWindow(new FusionEditProjectViewModel(project))
+            { Owner = System.Windows.Application.Current.MainWindow };
+            popup.Show();
+            DesignsStatus = $"Opened {project.Name} in Fusion's Data Panel.";
+        }
+        catch (Exception ex) { DesignsStatus = "Could not open the Fusion project: " + ex.Message; }
+        finally { IsBusy = false; NotifyDesignFusionCommands(); }
     }
 }

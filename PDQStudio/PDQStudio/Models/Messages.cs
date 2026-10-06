@@ -9,6 +9,12 @@ namespace PDQStudio.Models
         public RemoveWorldMessage(WorldProject world) => World = world;
     }
 
+    public sealed class RenameWorldMessage
+    {
+        public WorldProject World { get; }
+        public RenameWorldMessage(WorldProject world) => World = world;
+    }
+
     public sealed class OpenWizardMessage { }
 
     public sealed class OpenWorldMessage

@@ -87,6 +87,13 @@ namespace PDQStudio.ViewModels
         }
 
         [RelayCommand]
+        private void RenameWorld(WorldProject? world)
+        {
+            if (world is null) return;
+            WeakReferenceMessenger.Default.Send(new RenameWorldMessage(world));
+        }
+
+        [RelayCommand]
         private void OpenWorld(WorldProject? world)
         {
             if (world is null) return;

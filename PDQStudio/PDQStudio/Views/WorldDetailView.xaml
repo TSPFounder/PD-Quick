@@ -366,6 +366,8 @@
                             <ComboBox ItemsSource="{Binding DesignTypes}" SelectedItem="{Binding SelectedDesignType}" Width="180"
                                       AutomationProperties.Name="CAD model type" Margin="0 0 12 0"/>
                             <Button Content="Create" Command="{Binding CreateDesignCommand}" Style="{StaticResource PrimaryButtonStyle}" Margin="0 0 10 0"/>
+                            <Button Content="New Fusion Project" Command="{Binding NewFusionProjectCommand}" Style="{StaticResource PrimaryButtonStyle}" Margin="0 0 10 0"/>
+                            <Button Content="Edit" Command="{Binding EditFusionProjectCommand}" Style="{StaticResource PrimaryButtonStyle}" Margin="0 0 10 0"/>
                             <Button Content="Refresh" Command="{Binding RefreshDesignsCommand}" Style="{StaticResource GhostButtonStyle}"/>
                         </WrapPanel>
                         <ListBox ItemsSource="{Binding Designs}" SelectedItem="{Binding SelectedDesign, Mode=TwoWay}"

@@ -12,13 +12,7 @@
 
         <StackPanel>
             <!-- Thumbnail -->
-            <Border Height="110" CornerRadius="6 6 0 0" Background="#1A2430">
-                <TextBlock Text="DWM"
-                           FontFamily="{StaticResource DwmDisplayFont}"
-                           FontSize="32" FontWeight="Bold" Opacity="0.08"
-                           Foreground="{StaticResource DwmCadBrush}"
-                           HorizontalAlignment="Center" VerticalAlignment="Center" />
-            </Border>
+            <Border Height="110" CornerRadius="6 6 0 0" Background="#1A2430" />
 
             <!-- Pipeline strip: 5 stage colours, dim until complete -->
             <Grid Height="4">
@@ -70,11 +64,17 @@
                             Command="{Binding OpenWorldCommand, ElementName=Root}"
                             CommandParameter="{Binding}" />
                 </Grid>
-                <Button Content="Remove Project" HorizontalAlignment="Left" Margin="0 8 0 0"
-                        Style="{StaticResource GhostButtonStyle}"
-                        ToolTip="Remove from the saved library. Model files stay on disk."
-                        Command="{Binding RemoveWorldCommand, ElementName=Root}"
-                        CommandParameter="{Binding}" />
+                <StackPanel Orientation="Horizontal" Margin="0 8 0 0">
+                    <Button Content="Rename"
+                            Style="{StaticResource GhostButtonStyle}"
+                            Command="{Binding RenameWorldCommand, ElementName=Root}"
+                            CommandParameter="{Binding}" />
+                    <Button Content="Remove Project" Margin="8 0 0 0"
+                            Style="{StaticResource GhostButtonStyle}"
+                            ToolTip="Remove from the saved library. Model files stay on disk."
+                            Command="{Binding RemoveWorldCommand, ElementName=Root}"
+                            CommandParameter="{Binding}" />
+                </StackPanel>
             </StackPanel>
         </StackPanel>
     </Border>

@@ -7,13 +7,15 @@ using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
 using PDQStudio.Models;
 using PDQStudio.Services;
+using PDQStudio.Views;
+using System.Windows;
 
 namespace PDQStudio.ViewModels
 {
     public sealed partial class MainViewModel : ObservableObject,
         IRecipient<OpenWizardMessage>,
         IRecipient<OpenWorldMessage>,
-        IRecipient<WorldCreatedMessage>, IRecipient<RemoveWorldMessage>
+        IRecipient<WorldCreatedMessage>, IRecipient<RemoveWorldMessage>, IRecipient<RenameWorldMessage>
     {
         private readonly ToolStatusService _toolStatus;
 
@@ -84,6 +86,38 @@ namespace PDQStudio.ViewModels
             catch (Exception ex)
             {
                 Dashboard.StatusMessage = $"Could not remove {world.Name}: {ex.Message}";
+            }
+        }
+
+        public void Receive(RenameWorldMessage message)
+        {
+            var world = message.World;
+            if (!Dashboard.Worlds.Contains(world)) return;
+            var popup = new RenameProjectWindow(world.Name) { Owner = Application.Current?.MainWindow };
+            if (popup.ShowDialog() != true) return;
+            var newName = popup.ProjectName.Trim();
+            if (Dashboard.Worlds.Any(x => x != world &&
+                string.Equals(x.Name, newName, StringComparison.OrdinalIgnoreCase)))
+            {
+                Dashboard.StatusMessage = $"A project named '{newName}' already exists.";
+                return;
+            }
+            var oldName = world.Name;
+            var oldModified = world.LastModifiedOn;
+            try
+            {
+                world.Name = newName;
+                world.LastModifiedOn = DateTimeOffset.Now;
+                _library.Save(Dashboard.Worlds);
+                var index = Dashboard.Worlds.IndexOf(world);
+                Dashboard.Worlds[index] = world;
+                Dashboard.StatusMessage = $"Renamed {oldName} to {newName}. All project data remains linked by project ID {world.WorldId}.";
+            }
+            catch (Exception ex)
+            {
+                world.Name = oldName;
+                world.LastModifiedOn = oldModified;
+                Dashboard.StatusMessage = $"Could not rename {oldName}: {ex.Message}";
             }
         }
 
