@@ -60,6 +60,7 @@
   <ItemGroup><Compile Include="..\PDQStudio\Services\SimulationsStore.cs" Link="SimulationsStore.cs" /></ItemGroup>
   <ItemGroup><Compile Include="..\PDQStudio\Services\SysMlStore.cs" Link="SysMlStore.cs" /></ItemGroup>
   <ItemGroup><Compile Include="..\PDQStudio\Services\MissionsStore.cs" Link="MissionsStore.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="..\PDQStudio\Services\StakeholderPropertyStore.cs" Link="StakeholderPropertyStore.cs" /></ItemGroup>
   <ItemGroup><Compile Include="..\PDQStudio\Services\RequirementsStore.cs" Link="RequirementsStore.cs" /></ItemGroup>
   <ItemGroup><Compile Include="..\PDQStudio\Services\RequirementsDocumentExporter.cs" Link="RequirementsDocumentExporter.cs" /></ItemGroup>
   <ItemGroup><Compile Include="..\PDQStudio\Services\FemapModelStore.cs" Link="FemapModelStore.cs" /></ItemGroup>

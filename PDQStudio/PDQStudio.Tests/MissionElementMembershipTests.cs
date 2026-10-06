@@ -157,6 +157,65 @@ public sealed class MissionElementMembershipTests : IDisposable
         Assert.All(actors, x => Assert.Contains(x.Type, allowedTypes));
     }
     [Fact]
+    public void StakeholderRoleAndNeedPropertiesPersistToTablesAndJsonFiles()
+    {
+        var missions = new MissionsStore(Db); var mission = Create(missions, "p", "Mission");
+        var stakeholder = new MissionElement { Name = "Operator", MyType = MissionElement.ElementTypeEnum.Stakeholder };
+        missions.AddElement("p", mission, stakeholder);
+        var properties = new StakeholderPropertyStore(Db);
+        var role = new StakeholderRoleProperty(Guid.NewGuid().ToString(), "Flight Operator", "role-1",
+            "Operates the vehicle", "User", "Other");
+        var need = new StakeholderNeedsStatementProperty(Guid.NewGuid().ToString(), "Rapid response", "need-1",
+            "Launch promptly", "operator", "rapid launch", "protect the mission", false, "Flight Operator", "MR-1", "Response time");
+
+        properties.SaveRole("p", stakeholder.MissionElementID!, role);
+        properties.SaveNeed("p", stakeholder.MissionElementID!, need);
+        Assert.Equal(role, Assert.Single(properties.LoadRoles("p", stakeholder.MissionElementID!)));
+        Assert.Equal(need, Assert.Single(properties.LoadNeeds("p", stakeholder.MissionElementID!)));
+
+        using var db = new SqliteConnection($"Data Source={Db};Pooling=False"); db.Open();
+        using var command = db.CreateCommand();
+        command.CommandText = "SELECT JsonPath FROM StakeholderRoleProperty WHERE ProjectId='p' AND Id=$id";
+        command.Parameters.AddWithValue("$id", role.Id); var rolePath = Assert.IsType<string>(command.ExecuteScalar());
+        command.CommandText = "SELECT JsonPath FROM StakeholderNeedsStatementProperty WHERE ProjectId='p' AND Id=$id";
+        command.Parameters.Clear(); command.Parameters.AddWithValue("$id", need.Id);
+        var needPath = Assert.IsType<string>(command.ExecuteScalar());
+        Assert.True(File.Exists(rolePath)); Assert.True(File.Exists(needPath));
+
+        Assert.True(properties.RemoveRole("p", stakeholder.MissionElementID!, role.Id));
+        Assert.True(properties.RemoveNeed("p", stakeholder.MissionElementID!, need.Id));
+        Assert.False(File.Exists(rolePath)); Assert.False(File.Exists(needPath));
+        Assert.Empty(properties.LoadRoles("p", stakeholder.MissionElementID!));
+        Assert.Empty(properties.LoadNeeds("p", stakeholder.MissionElementID!));
+    }
+    [Fact]
+    public void StakeholderSnapshotIncludesAllRoleAndNeedsStatementProperties()
+    {
+        var roles = new[]
+        {
+            new StakeholderRoleProperty(Guid.NewGuid().ToString(), "Operator", "r1", "Operates", "User", "Other"),
+            new StakeholderRoleProperty(Guid.NewGuid().ToString(), "Reviewer", "r2", "Reviews", "Regulator", "Other")
+        };
+        var needs = new[]
+        {
+            new StakeholderNeedsStatementProperty(Guid.NewGuid().ToString(), "Speed", "n1", "Fast", "operator", "speed", "respond", false, "Operator", "MR-1", "Fast response"),
+            new StakeholderNeedsStatementProperty(Guid.NewGuid().ToString(), "Safety", "n2", "Safe", "reviewer", "safety", "avoid harm", true, "Reviewer", "MR-2", "Safe operation")
+        };
+        var values = new Dictionary<string, string>
+        {
+            ["IsAdversary"] = "false", ["MyPosition.MyType"] = "Cartesian",
+            ["MyPosition.X_Value"] = "0", ["MyPosition.Y_Value"] = "0", ["MyPosition.Z_Value_Cartesian"] = "0",
+            ["MyPosition.Longitude"] = "0", ["MyPosition.Latitude"] = "0", ["MyPosition.Altitude"] = "0",
+            ["StakeholderRoles"] = Newtonsoft.Json.JsonConvert.SerializeObject(roles),
+            ["StakeholderNeeds"] = Newtonsoft.Json.JsonConvert.SerializeObject(needs)
+        };
+        var json = Newtonsoft.Json.Linq.JObject.Parse(MissionsStore.SerializeStakeholder(values, "Description"));
+        Assert.Equal(2, ((Newtonsoft.Json.Linq.JArray)json["Roles"]!).Count);
+        Assert.Equal("Operator", (string?)json["Role"]!["Name"]);
+        Assert.Equal(2, ((Newtonsoft.Json.Linq.JArray)json["MyNeeds"]!).Count);
+        Assert.Equal("Speed", (string?)json["CurrentNeed"]!["Name"]);
+    }
+    [Fact]
     public void FoSMigrationPreservesLegacySystemColumnsAndProjectLinks()
     {
         Directory.CreateDirectory(_dir);

@@ -1,6 +1,8 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Collections.ObjectModel;
+using Newtonsoft.Json;
 using SE_Library;
 using PDQStudio.Services;
 
@@ -13,16 +15,27 @@ internal sealed class MissionElementDetailsWindow : Window
     private readonly TextBox _description = new() { AcceptsReturn = true, Height = 80, TextWrapping = TextWrapping.Wrap };
     private readonly Dictionary<string, TextBox> _fields = new();
     private readonly Dictionary<string, ComboBox> _selectors = new();
+    private readonly StakeholderPropertyStore? _propertyStore;
+    private readonly string? _projectId;
+    private readonly string? _stakeholderElementId;
+    private readonly ObservableCollection<StakeholderRoleProperty> _roles = new();
+    private readonly ObservableCollection<StakeholderNeedsStatementProperty> _needs = new();
     private sealed record ActorOption(string Id, string Name, string Display);
     public string ElementName => _name.Text.Trim();
     public string ElementDescription => _description.Text;
     private Dictionary<string, string>? _savedDetails;
     public Dictionary<string, string> Details => _savedDetails ?? _fields.ToDictionary(x => x.Key, x => x.Value.Text);
+    public IReadOnlyList<StakeholderRoleProperty> StakeholderRoles => _roles.ToList();
+    public IReadOnlyList<StakeholderNeedsStatementProperty> StakeholderNeeds => _needs.ToList();
 
     public MissionElementDetailsWindow(MissionElement.ElementTypeEnum type, string name, string description,
-        IReadOnlyDictionary<string, string> details, IReadOnlyList<MissionElementChoice>? actors = null)
+        IReadOnlyDictionary<string, string> details, IReadOnlyList<MissionElementChoice>? actors = null,
+        StakeholderPropertyStore? propertyStore = null, string? projectId = null, string? stakeholderElementId = null)
     {
         _type = type;
+        _propertyStore = propertyStore;
+        _projectId = projectId;
+        _stakeholderElementId = stakeholderElementId;
         Title = $"Edit {Display(type.ToString())}";
         Width = 640; Height = 620; MinWidth = 460; MinHeight = 400;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
@@ -55,7 +68,11 @@ internal sealed class MissionElementDetailsWindow : Window
                 foreach (var selector in _selectors)
                     _savedDetails[selector.Key] = (selector.Value.SelectedItem as ActorOption)?.Name ?? "";
                 if (_type == MissionElement.ElementTypeEnum.Stakeholder)
+                {
+                    _savedDetails["StakeholderRoles"] = JsonConvert.SerializeObject(_roles);
+                    _savedDetails["StakeholderNeeds"] = JsonConvert.SerializeObject(_needs);
                     _savedDetails["SE_Stakeholder"] = Services.MissionsStore.SerializeStakeholder(_savedDetails, _description.Text);
+                }
                 DialogResult = true;
             }
             catch (Exception ex) { MessageBox.Show(this, ex.Message, "Invalid Stakeholder Properties", MessageBoxButton.OK, MessageBoxImage.Warning); }
@@ -90,13 +107,8 @@ internal sealed class MissionElementDetailsWindow : Window
         AddDetail(person, "IsAdversary", details, "false");
         AddGroup(panel, person);
 
-        var role = NewGroup("Role properties");
-        AddDetail(role, "Role.Name", details);
-        AddDetail(role, "Role.RoleID", details);
-        AddDetail(role, "Role.RoleDescription", details);
-        AddDetail(role, "Role.Group", details, "Other");
-        AddDetail(role, "Role.DeveloperRole", details, "Other");
-        AddGroup(panel, role);
+        LoadStakeholderCollections(details);
+        AddRoleProperties(panel);
 
         var position = NewGroup("MyPosition properties");
         AddDetail(position, "MyPosition.PointID", details);
@@ -109,19 +121,116 @@ internal sealed class MissionElementDetailsWindow : Window
         AddDetail(position, "MyPosition.Altitude", details, "0");
         AddGroup(panel, position);
 
-        var need = NewGroup("NeedsStatement (CurrentNeed) properties");
-        AddDetail(need, "CurrentNeed.Name", details);
-        AddDetail(need, "CurrentNeed.ID", details);
-        AddDetail(need, "CurrentNeed.Description", details, multiline: true);
-        AddDetail(need, "CurrentNeed.AsAStatements", details, multiline: true);
-        AddDetail(need, "CurrentNeed.INeedStatements", details, multiline: true);
-        AddDetail(need, "CurrentNeed.SoThatStatements", details, multiline: true);
-        AddDetail(need, "CurrentNeed.IsSatisfied", details, "false");
-        AddDetail(need, "CurrentNeed.RoleNames", details, multiline: true);
-        AddDetail(need, "CurrentNeed.AssociatedRequirementID", details);
-        AddDetail(need, "CurrentNeed.AssociatedRequirementTitle", details);
-        AddGroup(panel, need);
+        AddNeedsStatementProperties(panel);
     }
+
+    private bool CanPersistProperties => _propertyStore is not null &&
+        !string.IsNullOrWhiteSpace(_projectId) && !string.IsNullOrWhiteSpace(_stakeholderElementId);
+
+    private void LoadStakeholderCollections(IReadOnlyDictionary<string, string> details)
+    {
+        var roles = CanPersistProperties ? _propertyStore!.LoadRoles(_projectId!, _stakeholderElementId!) : [];
+        var needs = CanPersistProperties ? _propertyStore!.LoadNeeds(_projectId!, _stakeholderElementId!) : [];
+        if (roles.Count == 0 && details.TryGetValue("StakeholderRoles", out var rolesJson))
+            roles = JsonConvert.DeserializeObject<List<StakeholderRoleProperty>>(rolesJson) ?? [];
+        if (needs.Count == 0 && details.TryGetValue("StakeholderNeeds", out var needsJson))
+            needs = JsonConvert.DeserializeObject<List<StakeholderNeedsStatementProperty>>(needsJson) ?? [];
+        if (roles.Count == 0 && details.TryGetValue("Role.Name", out var roleName) && !string.IsNullOrWhiteSpace(roleName))
+            roles = [new StakeholderRoleProperty(Guid.NewGuid().ToString(), roleName,
+                Get(details, "Role.RoleID"), Get(details, "Role.RoleDescription"),
+                Get(details, "Role.Group", "Other"), Get(details, "Role.DeveloperRole", "Other"))];
+        if (needs.Count == 0 && details.Any(x => x.Key.StartsWith("CurrentNeed.", StringComparison.Ordinal) && !string.IsNullOrWhiteSpace(x.Value)))
+            needs = [new StakeholderNeedsStatementProperty(Guid.NewGuid().ToString(), Get(details, "CurrentNeed.Name"),
+                Get(details, "CurrentNeed.ID"), Get(details, "CurrentNeed.Description"), Get(details, "CurrentNeed.AsAStatements"),
+                Get(details, "CurrentNeed.INeedStatements"), Get(details, "CurrentNeed.SoThatStatements"),
+                bool.TryParse(Get(details, "CurrentNeed.IsSatisfied"), out var satisfied) && satisfied,
+                Get(details, "CurrentNeed.RoleNames"), Get(details, "CurrentNeed.AssociatedRequirementID"),
+                Get(details, "CurrentNeed.AssociatedRequirementTitle"))];
+        foreach (var role in roles) _roles.Add(role);
+        foreach (var need in needs) _needs.Add(need);
+    }
+
+    private void AddRoleProperties(Panel panel)
+    {
+        var group = NewGroup("Role Properties");
+        var list = new ListBox { Height = 125, ItemsSource = _roles, DisplayMemberPath = nameof(StakeholderRoleProperty.Display), Margin = new Thickness(0, 10, 0, 0) };
+        group.Children.Add(list);
+        group.Children.Add(CollectionButtons(
+            () => EditRole(null, list),
+            () => { if (list.SelectedItem is StakeholderRoleProperty role) EditRole(role, list); else ShowSelection("Role Property"); },
+            () => RemoveRole(list)));
+        AddGroup(panel, group);
+    }
+
+    private void AddNeedsStatementProperties(Panel panel)
+    {
+        var group = NewGroup("NeedsStatement Property");
+        var list = new ListBox { Height = 125, ItemsSource = _needs, DisplayMemberPath = nameof(StakeholderNeedsStatementProperty.Display), Margin = new Thickness(0, 10, 0, 0) };
+        group.Children.Add(list);
+        group.Children.Add(CollectionButtons(
+            () => EditNeed(null, list),
+            () => { if (list.SelectedItem is StakeholderNeedsStatementProperty need) EditNeed(need, list); else ShowSelection("NeedsStatement Property"); },
+            () => RemoveNeed(list)));
+        AddGroup(panel, group);
+    }
+
+    private StackPanel CollectionButtons(Action add, Action edit, Action remove)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
+        foreach (var item in new[] { ("New", add), ("Edit", edit), ("Remove", remove) })
+        {
+            var button = new Button { Content = item.Item1, Margin = new Thickness(0, 0, 10, 0), Style = (Style)FindResource(item.Item1 == "New" ? "PrimaryButtonStyle" : "GhostButtonStyle") };
+            button.Click += (_, _) => { try { item.Item2(); } catch (Exception ex) { MessageBox.Show(this, ex.Message, Title, MessageBoxButton.OK, MessageBoxImage.Warning); } };
+            row.Children.Add(button);
+        }
+        return row;
+    }
+
+    private void EditRole(StakeholderRoleProperty? existing, ListBox list)
+    {
+        var popup = new RolePropertyWindow(existing) { Owner = this };
+        if (popup.ShowDialog() != true || popup.SavedRole is not { } saved) return;
+        if (CanPersistProperties) _propertyStore!.SaveRole(_projectId!, _stakeholderElementId!, saved);
+        Replace(_roles, existing, saved); list.SelectedItem = saved;
+    }
+
+    private void EditNeed(StakeholderNeedsStatementProperty? existing, ListBox list)
+    {
+        var popup = new NeedsStatementPropertyWindow(existing) { Owner = this };
+        if (popup.ShowDialog() != true || popup.SavedNeed is not { } saved) return;
+        if (CanPersistProperties) _propertyStore!.SaveNeed(_projectId!, _stakeholderElementId!, saved);
+        Replace(_needs, existing, saved); list.SelectedItem = saved;
+    }
+
+    private void RemoveRole(ListBox list)
+    {
+        if (list.SelectedItem is not StakeholderRoleProperty selected) { ShowSelection("Role Property"); return; }
+        if (!ConfirmRemove(selected.Name, "Role Property")) return;
+        if (CanPersistProperties && !_propertyStore!.RemoveRole(_projectId!, _stakeholderElementId!, selected.Id))
+            throw new InvalidOperationException("The selected Role Property no longer exists.");
+        _roles.Remove(selected);
+    }
+
+    private void RemoveNeed(ListBox list)
+    {
+        if (list.SelectedItem is not StakeholderNeedsStatementProperty selected) { ShowSelection("NeedsStatement Property"); return; }
+        if (!ConfirmRemove(selected.Name, "NeedsStatement Property")) return;
+        if (CanPersistProperties && !_propertyStore!.RemoveNeed(_projectId!, _stakeholderElementId!, selected.Id))
+            throw new InvalidOperationException("The selected NeedsStatement Property no longer exists.");
+        _needs.Remove(selected);
+    }
+
+    private bool ConfirmRemove(string name, string kind) => MessageBox.Show(this,
+        $"Remove {kind} '{name}' from this Stakeholder? Its database record and JSON file will be deleted.",
+        "Confirm Remove", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
+
+    private void ShowSelection(string kind) => MessageBox.Show(this, $"Select a {kind} first.", Title);
+    private static void Replace<T>(ObservableCollection<T> items, T? existing, T saved) where T : class
+    {
+        if (existing is null) items.Add(saved); else items[items.IndexOf(existing)] = saved;
+    }
+    private static string Get(IReadOnlyDictionary<string, string> details, string key, string defaultValue = "") =>
+        details.TryGetValue(key, out var value) ? value : defaultValue;
 
     private static StackPanel NewGroup(string title)
     {

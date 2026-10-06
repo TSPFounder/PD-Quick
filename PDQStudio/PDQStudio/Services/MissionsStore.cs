@@ -39,9 +39,6 @@ public sealed class MissionsStore
             if (bool.TryParse(text, out var value)) return value;
             throw new ArgumentException($"{key} must be true or false.");
         }
-        static List<string> Lines(IReadOnlyDictionary<string, string> source, string key) =>
-            Value(source, key).Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
-
         if (Boolean(values, "IsAdversary"))
             throw new ArgumentException("SE_Stakeholder requires Is Adversary to be false.");
         var stakeholder = new SE_Stakeholder
@@ -62,69 +59,76 @@ public sealed class MissionsStore
             Altitude = Number(values, "MyPosition.Altitude")
         };
 
-        var roleName = Value(values, "Role.Name");
-        if (!string.IsNullOrWhiteSpace(roleName))
+        var roleRecords = values.TryGetValue("StakeholderRoles", out var roleRecordsJson)
+            ? JsonConvert.DeserializeObject<List<StakeholderRoleProperty>>(roleRecordsJson) ?? [] : [];
+        if (roleRecords.Count == 0 && !string.IsNullOrWhiteSpace(Value(values, "Role.Name")))
+            roleRecords.Add(new StakeholderRoleProperty(Guid.NewGuid().ToString(), Value(values, "Role.Name"),
+                Value(values, "Role.RoleID"), Value(values, "Role.RoleDescription"),
+                Value(values, "Role.Group"), Value(values, "Role.DeveloperRole")));
+        foreach (var roleRecord in roleRecords)
         {
-            if (!Enum.TryParse<Role.RoleGroupEnum>(Value(values, "Role.Group"), true, out var group) || !Enum.IsDefined(group))
+            if (!Enum.TryParse<Role.RoleGroupEnum>(roleRecord.Group, true, out var group) || !Enum.IsDefined(group))
                 throw new ArgumentException("Role Group must be one of the values in RoleGroupEnum.");
-            if (!Enum.TryParse<Role.DeveloperRoleEnum>(Value(values, "Role.DeveloperRole"), true, out var developerRole) || !Enum.IsDefined(developerRole))
+            if (!Enum.TryParse<Role.DeveloperRoleEnum>(roleRecord.DeveloperRole, true, out var developerRole) || !Enum.IsDefined(developerRole))
                 throw new ArgumentException("Developer Role must be one of the values in DeveloperRoleEnum.");
             var role = new Role
             {
-                Name = roleName, RoleID = Value(values, "Role.RoleID"),
-                RoleDescription = Value(values, "Role.RoleDescription"), Group = group, DeveloperRole = developerRole
+                Name = roleRecord.Name, RoleID = roleRecord.RoleID,
+                RoleDescription = roleRecord.RoleDescription, Group = group, DeveloperRole = developerRole
             };
-            stakeholder.Role = role;
+            stakeholder.Role ??= role;
             stakeholder.Roles.Add(role);
         }
 
-        var hasNeed = values.Any(x => x.Key.StartsWith("CurrentNeed.", StringComparison.Ordinal) && !string.IsNullOrWhiteSpace(x.Value));
-        if (hasNeed)
+        var needRecords = values.TryGetValue("StakeholderNeeds", out var needRecordsJson)
+            ? JsonConvert.DeserializeObject<List<StakeholderNeedsStatementProperty>>(needRecordsJson) ?? [] : [];
+        if (needRecords.Count == 0 && values.Any(x => x.Key.StartsWith("CurrentNeed.", StringComparison.Ordinal) && !string.IsNullOrWhiteSpace(x.Value)))
+            needRecords.Add(new StakeholderNeedsStatementProperty(Guid.NewGuid().ToString(), Value(values, "CurrentNeed.Name"),
+                Value(values, "CurrentNeed.ID"), Value(values, "CurrentNeed.Description"),
+                Value(values, "CurrentNeed.AsAStatements"), Value(values, "CurrentNeed.INeedStatements"),
+                Value(values, "CurrentNeed.SoThatStatements"), Boolean(values, "CurrentNeed.IsSatisfied"),
+                Value(values, "CurrentNeed.RoleNames"), Value(values, "CurrentNeed.AssociatedRequirementID"),
+                Value(values, "CurrentNeed.AssociatedRequirementTitle")));
+        foreach (var needRecord in needRecords)
         {
             var need = new NeedsStatement
             {
-                Name = Value(values, "CurrentNeed.Name"), ID = Value(values, "CurrentNeed.ID"),
-                Description = Value(values, "CurrentNeed.Description"),
-                IsSatisfied = Boolean(values, "CurrentNeed.IsSatisfied")
+                Name = needRecord.Name, ID = needRecord.NeedID,
+                Description = needRecord.Description, IsSatisfied = needRecord.IsSatisfied
             };
-            need.AsAStatements.AddRange(Lines(values, "CurrentNeed.AsAStatements"));
-            need.INeedStatements.AddRange(Lines(values, "CurrentNeed.INeedStatements"));
-            need.SoThatStatements.AddRange(Lines(values, "CurrentNeed.SoThatStatements"));
-            foreach (var roleNameItem in Lines(values, "CurrentNeed.RoleNames"))
+            need.AsAStatements.AddRange(needRecord.AsAStatements.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+            need.INeedStatements.AddRange(needRecord.INeedStatements.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+            need.SoThatStatements.AddRange(needRecord.SoThatStatements.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+            foreach (var roleNameItem in needRecord.RoleNames.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
                 need.MyRoles.Add(new Role { Name = roleNameItem });
-            var requirementId = Value(values, "CurrentNeed.AssociatedRequirementID");
-            var requirementTitle = Value(values, "CurrentNeed.AssociatedRequirementTitle");
+            var requirementId = needRecord.AssociatedRequirementID;
+            var requirementTitle = needRecord.AssociatedRequirementTitle;
             if (!string.IsNullOrWhiteSpace(requirementId) || !string.IsNullOrWhiteSpace(requirementTitle))
                 need.AssociatedRequirement = new MissionRequirement(requirementId, requirementTitle);
-            stakeholder.CurrentNeed = need;
+            stakeholder.CurrentNeed ??= need;
             stakeholder.MyNeeds.Add(need);
         }
-        var roleJson = stakeholder.Role is null ? null : new JObject
+        static JObject RoleJson(Role role) => new()
         {
-            ["Name"] = stakeholder.Role.Name, ["RoleID"] = stakeholder.Role.RoleID,
-            ["RoleDescription"] = stakeholder.Role.RoleDescription,
-            ["Group"] = stakeholder.Role.Group.ToString(),
-            ["DeveloperRole"] = stakeholder.Role.DeveloperRole.ToString()
+            ["Name"] = role.Name, ["RoleID"] = role.RoleID,
+            ["RoleDescription"] = role.RoleDescription,
+            ["Group"] = role.Group.ToString(), ["DeveloperRole"] = role.DeveloperRole.ToString()
         };
-        JObject? needJson = null;
-        if (stakeholder.CurrentNeed is { } currentNeed)
+        static JObject NeedJson(NeedsStatement need) => new()
         {
-            needJson = new JObject
+            ["Name"] = need.Name, ["ID"] = need.ID, ["Description"] = need.Description,
+            ["AsAStatements"] = JArray.FromObject(need.AsAStatements),
+            ["INeedStatements"] = JArray.FromObject(need.INeedStatements),
+            ["SoThatStatements"] = JArray.FromObject(need.SoThatStatements),
+            ["IsSatisfied"] = need.IsSatisfied,
+            ["MyRoles"] = new JArray(need.MyRoles.Select(x => new JObject { ["Name"] = x.Name })),
+            ["AssociatedRequirement"] = need.AssociatedRequirement is null ? null : new JObject
             {
-                ["Name"] = currentNeed.Name, ["ID"] = currentNeed.ID,
-                ["Description"] = currentNeed.Description,
-                ["AsAStatements"] = JArray.FromObject(currentNeed.AsAStatements),
-                ["INeedStatements"] = JArray.FromObject(currentNeed.INeedStatements),
-                ["SoThatStatements"] = JArray.FromObject(currentNeed.SoThatStatements),
-                ["IsSatisfied"] = currentNeed.IsSatisfied,
-                ["MyRoles"] = new JArray(currentNeed.MyRoles.Select(x => new JObject { ["Name"] = x.Name })),
-                ["AssociatedRequirement"] = currentNeed.AssociatedRequirement is null ? null : new JObject
-                {
-                    ["ID"] = currentNeed.AssociatedRequirement.ID,
-                    ["Title"] = currentNeed.AssociatedRequirement.Title
-                }
-            };
-        }
+                ["ID"] = need.AssociatedRequirement.ID, ["Title"] = need.AssociatedRequirement.Title
+            }
+        };
+        var roleJson = stakeholder.Role is null ? null : RoleJson(stakeholder.Role);
+        var needJson = stakeholder.CurrentNeed is null ? null : NeedJson(stakeholder.CurrentNeed);
         var snapshot = new JObject
         {
             ["$type"] = typeof(SE_Stakeholder).FullName,
@@ -143,9 +147,9 @@ public sealed class MissionsStore
                 ["Latitude"] = stakeholder.MyPosition.Latitude,
                 ["Altitude"] = stakeholder.MyPosition.Altitude
             },
-            ["Role"] = roleJson, ["Roles"] = roleJson is null ? new JArray() : new JArray(roleJson.DeepClone()),
+            ["Role"] = roleJson, ["Roles"] = new JArray(stakeholder.Roles.Select(RoleJson)),
             ["CurrentNeed"] = needJson,
-            ["MyNeeds"] = needJson is null ? new JArray() : new JArray(needJson.DeepClone()),
+            ["MyNeeds"] = new JArray(stakeholder.MyNeeds.Select(NeedJson)),
             ["CurrentMission"] = null, ["MyMissions"] = new JArray()
         };
         return snapshot.ToString(Formatting.Indented);

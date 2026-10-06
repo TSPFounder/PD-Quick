@@ -9,6 +9,8 @@ public partial class MissionElementWindow : Window
     private readonly string _projectId;
     private readonly Mission _mission;
     private Dictionary<string, string> _newDetails = new();
+    private IReadOnlyList<StakeholderRoleProperty> _newStakeholderRoles = [];
+    private IReadOnlyList<StakeholderNeedsStatementProperty> _newStakeholderNeeds = [];
     private readonly Dictionary<string, Dictionary<string, string>> _systemDraftDetails = new();
     private MissionElement.ElementTypeEnum? _newDetailsType;
     public MissionElement? SavedElement { get; private set; }
@@ -29,7 +31,10 @@ public partial class MissionElementWindow : Window
     private void NewTypeChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
     {
         if (TypeInput.SelectedItem is not MissionElement.ElementTypeEnum type) return;
-        if (_newDetailsType.HasValue && _newDetailsType != type) _newDetails.Clear();
+        if (_newDetailsType.HasValue && _newDetailsType != type)
+        {
+            _newDetails.Clear(); _newStakeholderRoles = []; _newStakeholderNeeds = [];
+        }
         _newDetailsType = type;
     }
 
@@ -42,12 +47,16 @@ public partial class MissionElementWindow : Window
                 if (TypeInput.SelectedItem is not MissionElement.ElementTypeEnum type)
                     throw new ArgumentException("Choose an element type.");
                 var popup = new MissionElementDetailsWindow(type, NameInput.Text, DescriptionInput.Text, _newDetails,
-                    type == MissionElement.ElementTypeEnum.UseCase ? _store.LoadActorChoices(_projectId) : null)
+                    type == MissionElement.ElementTypeEnum.UseCase ? _store.LoadActorChoices(_projectId) : null,
+                    type == MissionElement.ElementTypeEnum.Stakeholder ? new StakeholderPropertyStore(_store.DatabasePath) : null,
+                    type == MissionElement.ElementTypeEnum.Stakeholder ? _projectId : null)
                     { Owner = this };
                 if (popup.ShowDialog() != true) return;
                 NameInput.Text = popup.ElementName;
                 DescriptionInput.Text = popup.ElementDescription;
                 _newDetails = popup.Details;
+                _newStakeholderRoles = popup.StakeholderRoles;
+                _newStakeholderNeeds = popup.StakeholderNeeds;
                 return;
             }
 
@@ -57,7 +66,10 @@ public partial class MissionElementWindow : Window
                 ? new Dictionary<string, string>()
                 : new Dictionary<string, string>(_store.LoadElementDetails(_projectId, selected.Id));
             var editor = new MissionElementDetailsWindow(selected.Type, selected.Name, selected.Description, details,
-                selected.Type == MissionElement.ElementTypeEnum.UseCase ? _store.LoadActorChoices(_projectId) : null)
+                selected.Type == MissionElement.ElementTypeEnum.UseCase ? _store.LoadActorChoices(_projectId) : null,
+                selected.Type == MissionElement.ElementTypeEnum.Stakeholder ? new StakeholderPropertyStore(_store.DatabasePath) : null,
+                selected.Type == MissionElement.ElementTypeEnum.Stakeholder ? _projectId : null,
+                selected.Type == MissionElement.ElementTypeEnum.Stakeholder ? selected.Id : null)
                 { Owner = this };
             if (editor.ShowDialog() != true) return;
             if (selected.IsSystem)
@@ -118,6 +130,9 @@ public partial class MissionElementWindow : Window
                 Name = NameInput.Text, Description = DescriptionInput.Text, MyType = type
             };
             _store.AddElement(_projectId, _mission, element, _newDetails);
+            if (type == MissionElement.ElementTypeEnum.Stakeholder)
+                new StakeholderPropertyStore(_store.DatabasePath).SaveCollections(
+                    _projectId, element.MissionElementID!, _newStakeholderRoles, _newStakeholderNeeds);
             SavedElement = element;
             DialogResult = true;
         }
