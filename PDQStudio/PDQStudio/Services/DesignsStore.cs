@@ -5,6 +5,7 @@ using Microsoft.Data.Sqlite;
 namespace PDQStudio.Services;
 
 public sealed record ProjectDesign(string Id, CAD_Model Model);
+public sealed record SystemDesignLink(string ProjectId,string SystemId,string DesignId,string DesignType,string CadObjectId);
 
 /// <summary>Persists the CAD_Model metadata created by the project Designs tab.</summary>
 public sealed class DesignsStore
@@ -36,6 +37,17 @@ public sealed class DesignsStore
                     FileType INTEGER NOT NULL
                 );
                 CREATE INDEX IF NOT EXISTS IX_Designs_ProjectId ON Designs(ProjectId);
+                CREATE TABLE IF NOT EXISTS SystemDesign (
+                    ProjectId TEXT NOT NULL,
+                    SystemId TEXT NOT NULL,
+                    DesignId TEXT NOT NULL,
+                    DesignType TEXT NOT NULL CHECK(DesignType IN ('CAD_Part','CAD_Assembly','CAD_Drawing','CAD_Library')),
+                    CadObjectId TEXT NOT NULL,
+                    PRIMARY KEY(ProjectId,DesignId),
+                    FOREIGN KEY(SystemId) REFERENCES SE_System(ID),
+                    FOREIGN KEY(DesignId) REFERENCES Designs(Id)
+                );
+                CREATE INDEX IF NOT EXISTS IX_SystemDesign_SystemId ON SystemDesign(ProjectId,SystemId,DesignType);
                 """;
             command.ExecuteNonQuery();
             ObjectPropertyColumns.Ensure(connection, "Designs", typeof(CAD_Model), Mapped);
@@ -76,6 +88,26 @@ public sealed class DesignsStore
         return new(id, model);
     }
 
+    public void Update(string projectId,string id,CAD_Model model)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(projectId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(id);
+        ArgumentNullException.ThrowIfNull(model);
+        if(string.IsNullOrWhiteSpace(model.Name)) throw new ArgumentException("Enter a design name.");
+        using var connection=Open(); using var transaction=connection.BeginTransaction(); using var command=connection.CreateCommand();
+        command.Transaction=transaction;
+        command.CommandText="""
+            UPDATE Designs SET Name=$name,Description=$description,Version=$version,FilePath=$path,
+                ModelType=$type,CADApp=$app,FileType=$format WHERE Id=$id AND ProjectId=$project;
+            """;
+        command.Parameters.AddWithValue("$id",id);command.Parameters.AddWithValue("$project",projectId);
+        command.Parameters.AddWithValue("$name",model.Name.Trim());command.Parameters.AddWithValue("$description",(object?)model.Description??DBNull.Value);
+        command.Parameters.AddWithValue("$version",(object?)model.Version??DBNull.Value);command.Parameters.AddWithValue("$path",(object?)model.FilePath??DBNull.Value);
+        command.Parameters.AddWithValue("$type",(int)model.ModelType);command.Parameters.AddWithValue("$app",(int)model.CAD_AppName);command.Parameters.AddWithValue("$format",(int)model.FileType);
+        if(command.ExecuteNonQuery()!=1)throw new InvalidOperationException("The selected design no longer belongs to this project.");
+        ObjectPropertyColumns.Save(connection,transaction,"Designs","Id",id,model,Mapped);transaction.Commit();model.Name=model.Name.Trim();
+    }
+
     public IReadOnlyList<ProjectDesign> Load(string projectId)
     {
         using var connection = Open();
@@ -104,6 +136,36 @@ public sealed class DesignsStore
         }
         reader.Close();
         foreach (var row in rows) ObjectPropertyColumns.Restore(connection, "Designs", "Id", row.Id, row.Model, Mapped);
+        return rows;
+    }
+
+    public void LinkToSystem(string projectId,string systemId,string designId,string designType,string cadObjectId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(projectId);ArgumentException.ThrowIfNullOrWhiteSpace(systemId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(designId);ArgumentException.ThrowIfNullOrWhiteSpace(cadObjectId);
+        if(designType is not ("CAD_Part" or "CAD_Assembly" or "CAD_Drawing" or "CAD_Library"))
+            throw new ArgumentException("Choose a supported CAD design type.",nameof(designType));
+        using var connection=Open();using var command=connection.CreateCommand();
+        command.CommandText="""
+            INSERT INTO SystemDesign(ProjectId,SystemId,DesignId,DesignType,CadObjectId)
+            SELECT $project,$system,$design,$type,$object
+            WHERE EXISTS(SELECT 1 FROM Designs WHERE ProjectId=$project AND Id=$design)
+              AND EXISTS(SELECT 1 FROM ProjectSystem WHERE ProjectId=$project AND SystemId=$system)
+            ON CONFLICT(ProjectId,DesignId) DO UPDATE SET
+                SystemId=excluded.SystemId,DesignType=excluded.DesignType,CadObjectId=excluded.CadObjectId;
+            """;
+        command.Parameters.AddWithValue("$project",projectId);command.Parameters.AddWithValue("$system",systemId);
+        command.Parameters.AddWithValue("$design",designId);command.Parameters.AddWithValue("$type",designType);command.Parameters.AddWithValue("$object",cadObjectId);
+        if(command.ExecuteNonQuery()!=1)throw new InvalidOperationException("The selected design or system is no longer part of this project.");
+    }
+
+    public IReadOnlyList<SystemDesignLink> LoadSystemDesigns(string projectId,string systemId)
+    {
+        using var connection=Open();using var command=connection.CreateCommand();
+        command.CommandText="SELECT ProjectId,SystemId,DesignId,DesignType,CadObjectId FROM SystemDesign WHERE ProjectId=$project AND SystemId=$system ORDER BY DesignType,DesignId";
+        command.Parameters.AddWithValue("$project",projectId);command.Parameters.AddWithValue("$system",systemId);
+        using var reader=command.ExecuteReader();var rows=new List<SystemDesignLink>();
+        while(reader.Read())rows.Add(new(reader.GetString(0),reader.GetString(1),reader.GetString(2),reader.GetString(3),reader.GetString(4)));
         return rows;
     }
 }

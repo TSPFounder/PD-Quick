@@ -5,6 +5,8 @@ using SE_Library;
 
 namespace PDQStudio.Services;
 
+public sealed record ProjectWbsElementChoice(string WbsId, string WbsName, WBS_Element Element);
+
 public sealed class WbsElementStore
 {
     private readonly string _database;
@@ -50,6 +52,16 @@ public sealed class WbsElementStore
         while(reader.Read()) rows.Add(new() { Id=reader.GetString(0),WbsId=reader.GetString(1),Name=reader.GetString(2),Description=reader.GetString(3),Code=reader.GetString(4),ElementType=(MissionElement.ElementTypeEnum)reader.GetInt32(5) });
         // Preserve hierarchy order: 1.2 precedes 1.10; Appendix L retains its source identifiers.
         return rows.OrderBy(x => string.Join(".", x.Code.Split('.').Select(p => p.PadLeft(12, '0'))), StringComparer.Ordinal).ToList();
+    }
+    public IReadOnlyList<ProjectWbsElementChoice> LoadProjectElements(string project)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(project);
+        return new WbsStore(_database).Load(project)
+            .Where(wbs => wbs.ProjectId == project && !wbs.IsReference)
+            .SelectMany(wbs => Load(project, wbs.Id).Select(element => new ProjectWbsElementChoice(wbs.Id, wbs.Name, element)))
+            .OrderBy(choice => choice.WbsName, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(choice => string.Join(".", choice.Element.Code.Split('.').Select(part => part.PadLeft(12, '0'))), StringComparer.Ordinal)
+            .ToList();
     }
     public void Save(string project, WBS_Element element, bool isNew)
     {

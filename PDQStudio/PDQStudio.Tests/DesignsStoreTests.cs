@@ -1,5 +1,6 @@
 using CAD;
 using PDQStudio.Services;
+using SE_Library;
 namespace PDQStudio.Tests;
 public sealed class DesignsStoreTests : IDisposable
 {
@@ -48,6 +49,24 @@ public sealed class DesignsStoreTests : IDisposable
         Assert.Throws<ArgumentException>(() => store.Create("a", new CAD_Model { Name = " " }));
         Assert.Throws<ArgumentException>(() => store.Create("a", new CAD_Model { Name = "Model", ModelType = (CAD_Model.CAD_ModelTypeEnum)999 }));
         Assert.Empty(store.Load("a"));
+    }
+    [Fact]
+    public void DesignIsLinkedToAProjectSystemWithItsConcreteCadType()
+    {
+        var systems=new SystemsLibraryStore(Db);
+        var system=new SE_System { Name="Airframe System",SystemType=SE_System.SystemTypeEnum.Subsystem };
+        systems.SaveNew(system,"project");
+        var store=new DesignsStore(Db);
+        var design=store.Create("project",new CAD_Model { Name="Wing",ModelType=CAD_Model.CAD_ModelTypeEnum.Assembly });
+
+        store.LinkToSystem("project",system.ID!,design.Id,"CAD_Assembly","cad-object-1");
+
+        var link=Assert.Single(store.LoadSystemDesigns("project",system.ID!));
+        Assert.Equal(design.Id,link.DesignId);
+        Assert.Equal("CAD_Assembly",link.DesignType);
+        Assert.Equal("cad-object-1",link.CadObjectId);
+        Assert.Throws<InvalidOperationException>(()=>store.LinkToSystem("other",system.ID!,design.Id,"CAD_Assembly","cad-object-1"));
+        Assert.Throws<ArgumentException>(()=>store.LinkToSystem("project",system.ID!,design.Id,"CAD_Model","cad-object-1"));
     }
     public void Dispose()
     {

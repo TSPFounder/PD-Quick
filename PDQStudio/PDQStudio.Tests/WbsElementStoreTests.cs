@@ -43,5 +43,24 @@ public sealed class WbsElementStoreTests : IDisposable
         Assert.Throws<UnauthorizedAccessException>(()=>store.Save("p",element,true));
         Assert.Empty(store.Load("p",wbs.Id));
     }
+    [Fact]
+    public void ProjectElementChoicesIncludeWbsNameAndSupportLevelFiltering()
+    {
+        var db=Path.Combine(_dir,"test.db");
+        var projectWbs=new WbsStore(db).Create("p","Vehicle WBS","1",3,new WBS_Manager());
+        var otherWbs=new WbsStore(db).Create("other","Other WBS","1",3,new WBS_Manager());
+        var store=new WbsElementStore(db);
+        store.Save("p",new WBS_Element { WbsId=projectWbs.Id,Name="Flight Controls",Description="Controls the vehicle",Code="1.1.1",ElementType=MissionElement.ElementTypeEnum.Subsystem },true);
+        store.Save("p",new WBS_Element { WbsId=projectWbs.Id,Name="Air Vehicle",Code="1.1",ElementType=MissionElement.ElementTypeEnum.SoI },true);
+        store.Save("other",new WBS_Element { WbsId=otherWbs.Id,Name="Foreign",Code="1.1.1" },true);
+
+        var choices=store.LoadProjectElements("p");
+
+        Assert.Equal(2,choices.Count);
+        var levelThree=Assert.Single(choices.Where(choice=>choice.Element.Level==3));
+        Assert.Equal("Vehicle WBS",levelThree.WbsName);
+        Assert.Equal("Flight Controls",levelThree.Element.Name);
+        Assert.DoesNotContain(choices,choice=>choice.Element.Name=="Foreign");
+    }
     public void Dispose() { if(Directory.Exists(_dir)) Directory.Delete(_dir,true); }
 }

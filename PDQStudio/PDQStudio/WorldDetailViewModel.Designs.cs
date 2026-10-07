@@ -114,21 +114,30 @@ public sealed partial class WorldDetailViewModel
         }
         if (project is null)
         {
-            DesignsStatus = "The selected design has no Fusion project. Click New Fusion Project first.";
-            return;
+            project=new SavedFusionProject(projectId,"local-design:"+design.Id,design.Model.Name??"Untitled Design",
+                design.Model.Description??string.Empty,"",DateTimeOffset.UtcNow.ToString("O"));
         }
 
         IsBusy = true;
         NotifyDesignFusionCommands();
-        DesignsStatus = $"Opening {project.Name} in Fusion...";
+        var hasFusionProject=!project.FusionId.StartsWith("local-design:",StringComparison.Ordinal);
+        DesignsStatus = hasFusionProject?$"Opening {project.Name} in Fusion...":$"Opening {design.Model.Name} design properties...";
         try
         {
-            using var runner = new global::Fusion.Scripting.FusionPythonHttpRunner();
-            await new DWM.Shared.Tooling.Cad.FusionProjectService(runner).OpenAsync(project.FusionId);
-            var popup = new PDQStudio.Views.FusionEditProjectWindow(new FusionEditProjectViewModel(project))
+            if(hasFusionProject)
+            {
+                using var runner = new global::Fusion.Scripting.FusionPythonHttpRunner();
+                await new DWM.Shared.Tooling.Cad.FusionProjectService(runner).OpenAsync(project.FusionId);
+            }
+            var popup = new PDQStudio.Views.FusionEditProjectWindow(new FusionEditProjectViewModel(project,design))
             { Owner = System.Windows.Application.Current.MainWindow };
-            popup.Show();
-            DesignsStatus = $"Opened {project.Name} in Fusion's Data Panel.";
+            if(popup.ShowDialog()==true)
+            {
+                RefreshDesigns();
+                SelectedDesign=Designs.FirstOrDefault(x=>x.Id==design.Id);
+                DesignsStatus=$"Saved {design.Model.Name} design properties.";
+            }
+            else DesignsStatus = hasFusionProject?$"Opened {project.Name} in Fusion's Data Panel.":"Design editing canceled.";
         }
         catch (Exception ex) { DesignsStatus = "Could not open the Fusion project: " + ex.Message; }
         finally { IsBusy = false; NotifyDesignFusionCommands(); }

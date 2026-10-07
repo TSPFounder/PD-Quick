@@ -83,5 +83,60 @@ public sealed class ProjectSystemsStoreTests : IDisposable
         Assert.ThrowsAny<IOException>(() => store.Update("a", system.ID, "Changed", "", SE_System.SystemTypeEnum.Other));
         Assert.Equal("Original", Assert.Single(store.Load()).Name);
     }
+    [Fact]
+    public void NewSubsystemIsPersistedLinkedExportedAndAddedToParentList()
+    {
+        var store = new SystemsLibraryStore(Db);
+        var parent = new SE_System { Name = "Vehicle", SystemType = SE_System.SystemTypeEnum.SoI };
+        store.SaveNew(parent, "project");
+        var child = new SE_System { Name = "Avionics", Description = "Flight electronics", SystemType = SE_System.SystemTypeEnum.Subsystem };
+
+        store.SaveNewSubsystem("project", parent.ID!, child);
+
+        var savedParent = Assert.Single(store.Load("project"), system => system.ID == parent.ID);
+        Assert.Equal(child.ID, Assert.Single(savedParent.Subsystems).ID);
+        Assert.Contains(store.Load("project"), system => system.ID == child.ID);
+        Assert.True(File.Exists(store.GetJsonPath(child.ID!)));
+        Assert.Contains("Avionics", File.ReadAllText(store.GetJsonPath(parent.ID!)));
+        using var connection = new SqliteConnection("Data Source=" + Db + ";Pooling=False");
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT COUNT(*) FROM SystemSubsystem WHERE ParentSystemId=$parent AND ChildSystemId=$child";
+        command.Parameters.AddWithValue("$parent", parent.ID);
+        command.Parameters.AddWithValue("$child", child.ID);
+        Assert.Equal(1L, (long)command.ExecuteScalar()!);
+    }
+    [Fact]
+    public void ExistingSubsystemChoicesAreFilteredAndLinkingIsIdempotent()
+    {
+        var store = new SystemsLibraryStore(Db);
+        var parent = new SE_System { Name = "Vehicle", SystemType = SE_System.SystemTypeEnum.SoI };
+        var available = new SE_System { Name = "Payload", SystemType = SE_System.SystemTypeEnum.ConfigurationItem };
+        var wrongType = new SE_System { Name = "Enterprise", SystemType = SE_System.SystemTypeEnum.SoS };
+        store.SaveNew(parent, "project");
+        store.SaveNew(available);
+        store.SaveNew(wrongType);
+
+        Assert.Equal(available.ID, Assert.Single(store.LoadAvailableSubsystems(parent.ID!, SE_System.SystemTypeEnum.ConfigurationItem)).ID);
+        store.AddSubsystem("project", parent.ID!, available.ID!);
+        store.AddSubsystem("project", parent.ID!, available.ID!);
+
+        Assert.Empty(store.LoadAvailableSubsystems(parent.ID!, SE_System.SystemTypeEnum.ConfigurationItem));
+        Assert.Equal(available.ID, Assert.Single(store.LoadSubsystems(parent.ID!)).ID);
+        Assert.Contains(store.Load("project"), system => system.ID == available.ID);
+        Assert.True(File.Exists(store.GetJsonPath(available.ID!)));
+        Assert.Throws<ArgumentException>(() => store.LoadAvailableSubsystems(parent.ID!, SE_System.SystemTypeEnum.SoS));
+    }
+    [Fact]
+    public void SubsystemHierarchyRejectsCircularLinks()
+    {
+        var store = new SystemsLibraryStore(Db);
+        var parent = new SE_System { Name = "Parent", SystemType = SE_System.SystemTypeEnum.SoI };
+        var child = new SE_System { Name = "Child", SystemType = SE_System.SystemTypeEnum.Subsystem };
+        store.SaveNew(parent, "project");
+        store.SaveNew(child, "project");
+        store.AddSubsystem("project", parent.ID!, child.ID!);
+        Assert.Throws<InvalidOperationException>(() => store.AddSubsystem("project", child.ID!, parent.ID!));
+    }
     public void Dispose(){if(Directory.Exists(folder))Directory.Delete(folder,true);}
 }

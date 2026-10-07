@@ -6,6 +6,7 @@ using Mathematics;
 using CAD;
 using Documents;
 using System.IO;
+using System.Linq;
 using System.Reflection.PortableExecutable;
 
 namespace SE_Library
@@ -58,6 +59,7 @@ namespace SE_Library
         private readonly List<CAD_Model> _cadModels = new();
         private readonly List<SE_SystemModel> _systemModels = new();
         private readonly List<CAD_Assembly> _mySubassemblies = new();
+        private readonly List<SE_System> _subsystems = new();
         /*
         private readonly List<DWM_Design> _designs = new();
         private readonly List<DWM_Analysis> _analyses = new();        
@@ -141,6 +143,7 @@ namespace SE_Library
         public IReadOnlyList<CAD_Model> CAD_Models => _cadModels;
         public IReadOnlyList<SE_SystemModel> SystemModels => _systemModels;
         public IReadOnlyList<CAD_Assembly> Subassemblies => _mySubassemblies;
+        public IReadOnlyList<SE_System> Subsystems => _subsystems;
         /*
         public IReadOnlyList<DWM_Design> Designs => _designs;
         public IReadOnlyList<DWM_Analysis> Analyses => _analyses;
@@ -233,6 +236,21 @@ namespace SE_Library
         }
         public bool RemoveSubassembly(CAD_Assembly a) => a is not null && _mySubassemblies.Remove(a);
 
+        //  Subsystems ****
+        public void AddSubsystem(SE_System subsystem)
+        {
+            if (subsystem is null) throw new ArgumentNullException(nameof(subsystem));
+            if (ReferenceEquals(subsystem, this) ||
+                (!string.IsNullOrWhiteSpace(ID) && string.Equals(ID, subsystem.ID, StringComparison.Ordinal)))
+                throw new ArgumentException("A system cannot contain itself.", nameof(subsystem));
+            if (!_subsystems.Any(existing => ReferenceEquals(existing, subsystem) ||
+                (!string.IsNullOrWhiteSpace(existing.ID) && string.Equals(existing.ID, subsystem.ID, StringComparison.Ordinal))))
+                _subsystems.Add(subsystem);
+        }
+        public bool RemoveSubsystem(SE_System subsystem) => subsystem is not null &&
+            _subsystems.RemoveAll(existing => ReferenceEquals(existing, subsystem) ||
+                (!string.IsNullOrWhiteSpace(existing.ID) && string.Equals(existing.ID, subsystem.ID, StringComparison.Ordinal))) > 0;
+
         //  Tests ****
         public void AddTest(SE_Test t)
         {
@@ -319,6 +337,7 @@ namespace SE_Library
             _parameters.Clear();
             _dimensions.Clear();
             _systemModels.Clear();
+            _subsystems.Clear();
             /*
             _users.Clear();       
             _subassemblies.Clear();            

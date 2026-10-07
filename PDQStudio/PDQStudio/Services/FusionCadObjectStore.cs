@@ -3,7 +3,7 @@ using CAD;
 using Microsoft.Data.Sqlite;
 
 namespace PDQStudio.Services;
-public sealed record FusionCadObject(string Id, string Kind, string Name, string JsonPath, object Model);
+public sealed record FusionCadObject(string Id, string Kind, string Name, string JsonPath, object Model, string? DesignId = null);
 public sealed class FusionCadObjectStore
 {
     public static readonly IReadOnlyDictionary<string,Type> ObjectTypes = new Dictionary<string,Type>
@@ -28,16 +28,27 @@ public sealed class FusionCadObjectStore
         try
         {
             db.Open(); using var cmd=db.CreateCommand();
-            cmd.CommandText=$"CREATE TABLE IF NOT EXISTS [{type.Name}](RecordId TEXT PRIMARY KEY,ProjectId TEXT NOT NULL,FusionProjectId TEXT NOT NULL,DesignKind TEXT NOT NULL,DisplayName TEXT NOT NULL,JsonPath TEXT NOT NULL,DataJson TEXT NOT NULL)";
-            cmd.ExecuteNonQuery(); ObjectPropertyColumns.Ensure(db,type.Name,type);
+            cmd.CommandText=$"CREATE TABLE IF NOT EXISTS [{type.Name}](RecordId TEXT PRIMARY KEY,ProjectId TEXT NOT NULL,FusionProjectId TEXT NOT NULL,DesignId TEXT,DesignKind TEXT NOT NULL,DisplayName TEXT NOT NULL,JsonPath TEXT NOT NULL,DataJson TEXT NOT NULL)";
+            cmd.ExecuteNonQuery();
+            cmd.CommandText=$"PRAGMA table_info([{type.Name}])";
+            using (var reader=cmd.ExecuteReader())
+            {
+                var hasDesignId=false;
+                while(reader.Read()) hasDesignId|=string.Equals(reader.GetString(1),"DesignId",StringComparison.OrdinalIgnoreCase);
+                reader.Close();
+                if(!hasDesignId) { cmd.CommandText=$"ALTER TABLE [{type.Name}] ADD COLUMN DesignId TEXT"; cmd.ExecuteNonQuery(); }
+            }
+            ObjectPropertyColumns.Ensure(db,type.Name,type);
             // ProjectId is the owning PD Quick/RocketSim project; FusionProjectId identifies its Fusion project.
             cmd.CommandText = $"CREATE INDEX IF NOT EXISTS [IX_{type.Name}_ProjectId_FusionProjectId] ON [{type.Name}](ProjectId,FusionProjectId)";
+            cmd.ExecuteNonQuery();
+            cmd.CommandText = $"CREATE INDEX IF NOT EXISTS [IX_{type.Name}_ProjectId_DesignId] ON [{type.Name}](ProjectId,DesignId)";
             cmd.ExecuteNonQuery();
             return db;
         }
         catch { db.Dispose(); throw; }
     }
-    public FusionCadObject Save(SavedFusionProject project,string kind,object model,string? id=null)
+    public FusionCadObject Save(SavedFusionProject project,string kind,object model,string? id=null,string? designId=null)
     {
         var type=ObjectTypes[kind];
         if(model.GetType()!=type) throw new ArgumentException("The object does not match the selected design type.");
@@ -50,10 +61,11 @@ public sealed class FusionCadObjectStore
         var json=ObjectPropertyColumns.SerializeObject(model);
         using var db=Open(type); using var tx=db.BeginTransaction(); using var cmd=db.CreateCommand(); cmd.Transaction=tx;
         cmd.CommandText=isNew
-            ? $"INSERT INTO [{type.Name}](RecordId,ProjectId,FusionProjectId,DesignKind,DisplayName,JsonPath,DataJson) VALUES($id,$p,$f,$k,$n,$path,$json)"
-            : $"UPDATE [{type.Name}] SET DisplayName=$n,DataJson=$json WHERE RecordId=$id AND ProjectId=$p AND FusionProjectId=$f AND DesignKind=$k";
+            ? $"INSERT INTO [{type.Name}](RecordId,ProjectId,FusionProjectId,DesignId,DesignKind,DisplayName,JsonPath,DataJson) VALUES($id,$p,$f,$d,$k,$n,$path,$json)"
+            : $"UPDATE [{type.Name}] SET FusionProjectId=$f,DesignId=$d,DisplayName=$n,DataJson=$json WHERE RecordId=$id AND ProjectId=$p AND DesignKind=$k";
         cmd.Parameters.AddWithValue("$id",id); cmd.Parameters.AddWithValue("$p",project.ProjectId); cmd.Parameters.AddWithValue("$f",project.FusionId);
         cmd.Parameters.AddWithValue("$k",kind); cmd.Parameters.AddWithValue("$n",name); cmd.Parameters.AddWithValue("$path",path);cmd.Parameters.AddWithValue("$json",json);
+        cmd.Parameters.AddWithValue("$d",(object?)designId??DBNull.Value);
         if(cmd.ExecuteNonQuery()!=1) throw new InvalidOperationException("This object is no longer part of this Fusion project.");
         ObjectPropertyColumns.Save(db,tx,type.Name,"RecordId",id,model);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -62,7 +74,8 @@ public sealed class FusionCadObjectStore
         try { File.WriteAllText(temp,json); File.Move(temp,path,true); replaced=true; tx.Commit(); }
         catch { if(replaced) { if(previous is null) File.Delete(path); else File.WriteAllBytes(path,previous); } throw; }
         finally { if(File.Exists(temp)) File.Delete(temp); }
-        return new(id,kind,name,path,model);
+        if(designId is not null)DetachOtherDesignObjects(project,designId,id,type);
+        return new(id,kind,name,path,model,designId);
     }
     public List<FusionCadObject> Load(SavedFusionProject project)
     {
@@ -70,11 +83,36 @@ public sealed class FusionCadObjectStore
         foreach(var type in ObjectTypes.Values.Distinct())
         {
             using var db=Open(type); using var cmd=db.CreateCommand();
-            cmd.CommandText=$"SELECT RecordId,DesignKind,DisplayName,JsonPath,DataJson FROM [{type.Name}] WHERE ProjectId=$p AND FusionProjectId=$f";
+            cmd.CommandText=$"SELECT RecordId,DesignKind,DisplayName,JsonPath,DataJson,DesignId FROM [{type.Name}] WHERE ProjectId=$p AND FusionProjectId=$f";
             cmd.Parameters.AddWithValue("$p",project.ProjectId);cmd.Parameters.AddWithValue("$f",project.FusionId);
             using var reader=cmd.ExecuteReader();
-            while(reader.Read()) rows.Add(new(reader.GetString(0),reader.GetString(1),reader.GetString(2),reader.GetString(3),ObjectPropertyColumns.DeserializeObject(reader.GetString(4),type)));
+            while(reader.Read()) rows.Add(new(reader.GetString(0),reader.GetString(1),reader.GetString(2),reader.GetString(3),ObjectPropertyColumns.DeserializeObject(reader.GetString(4),type),reader.IsDBNull(5)?null:reader.GetString(5)));
         }
         return rows;
+    }
+    public FusionCadObject? LoadForDesign(SavedFusionProject project,string designId)
+    {
+        foreach(var type in ObjectTypes.Values.Distinct())
+        {
+            using var db=Open(type);using var cmd=db.CreateCommand();
+            cmd.CommandText=$"SELECT RecordId,DesignKind,DisplayName,JsonPath,DataJson,DesignId FROM [{type.Name}] WHERE ProjectId=$p AND DesignId=$d LIMIT 1";
+            cmd.Parameters.AddWithValue("$p",project.ProjectId);cmd.Parameters.AddWithValue("$d",designId);
+            using var reader=cmd.ExecuteReader();
+            if(reader.Read())return new(reader.GetString(0),reader.GetString(1),reader.GetString(2),reader.GetString(3),
+                ObjectPropertyColumns.DeserializeObject(reader.GetString(4),type),reader.GetString(5));
+        }
+        return null;
+    }
+    private void DetachOtherDesignObjects(SavedFusionProject project,string designId,string recordId,Type savedType)
+    {
+        foreach(var type in ObjectTypes.Values.Distinct())
+        {
+            using var db=Open(type);using var cmd=db.CreateCommand();
+            cmd.CommandText=type==savedType
+                ? $"UPDATE [{type.Name}] SET DesignId=NULL WHERE ProjectId=$p AND DesignId=$d AND RecordId<>$id"
+                : $"UPDATE [{type.Name}] SET DesignId=NULL WHERE ProjectId=$p AND DesignId=$d";
+            cmd.Parameters.AddWithValue("$p",project.ProjectId);cmd.Parameters.AddWithValue("$d",designId);cmd.Parameters.AddWithValue("$id",recordId);
+            cmd.ExecuteNonQuery();
+        }
     }
 }

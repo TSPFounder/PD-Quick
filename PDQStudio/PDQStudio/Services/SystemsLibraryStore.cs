@@ -9,7 +9,7 @@ namespace PDQStudio.Services;
 /// <summary>PD Quick's systems table. Other SE_System associations are not edited by this form.</summary>
 public sealed class SystemsLibraryStore
 {
-    private static readonly string[] Mapped = { "ID", "Name", "Description", "SystemType" };
+    private static readonly string[] Mapped = { "ID", "Name", "Description", "SystemType", "Subsystems" };
     public static string DefaultPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "PD Quick", "PDQuick.db");
     public string DatabasePath { get; }
@@ -39,6 +39,12 @@ public sealed class SystemsLibraryStore
                     ProjectId TEXT NOT NULL,
                     SystemId TEXT NOT NULL REFERENCES SE_System(ID),
                     PRIMARY KEY(ProjectId, SystemId)
+                );
+                CREATE TABLE IF NOT EXISTS SystemSubsystem (
+                    ParentSystemId TEXT NOT NULL REFERENCES SE_System(ID),
+                    ChildSystemId TEXT NOT NULL REFERENCES SE_System(ID),
+                    PRIMARY KEY(ParentSystemId, ChildSystemId),
+                    CHECK(ParentSystemId <> ChildSystemId)
                 );
                 """;
             command.ExecuteNonQuery();
@@ -98,6 +104,14 @@ public sealed class SystemsLibraryStore
         }
         reader.Close();
         foreach (var system in systems) ObjectPropertyColumns.Restore(connection, "SE_System", "ID", system.ID!, system, Mapped);
+        var byId = systems.ToDictionary(system => system.ID!, StringComparer.Ordinal);
+        using var relations = connection.CreateCommand();
+        relations.CommandText = "SELECT ParentSystemId, ChildSystemId FROM SystemSubsystem ORDER BY ParentSystemId, ChildSystemId;";
+        using var relationReader = relations.ExecuteReader();
+        while (relationReader.Read())
+            if (byId.TryGetValue(relationReader.GetString(0), out var parent) &&
+                byId.TryGetValue(relationReader.GetString(1), out var child))
+                parent.AddSubsystem(child);
         return systems;
     }
 
@@ -199,4 +213,114 @@ public sealed class SystemsLibraryStore
         command.Parameters.AddWithValue("$project", projectId);
         command.Parameters.AddWithValue("$system", systemId);
         command.ExecuteNonQuery();
-    }}
+    }
+
+    public IReadOnlyList<SE_System> LoadSubsystems(string parentSystemId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(parentSystemId);
+        var parent = Load().SingleOrDefault(system => system.ID == parentSystemId)
+            ?? throw new InvalidOperationException("The selected parent system no longer exists.");
+        return parent.Subsystems.ToList();
+    }
+
+    public IReadOnlyList<SE_System> LoadAvailableSubsystems(string parentSystemId, SE_System.SystemTypeEnum systemType)
+    {
+        ValidateSubsystemType(systemType);
+        var linked = LoadSubsystems(parentSystemId).Select(system => system.ID).ToHashSet(StringComparer.Ordinal);
+        return Load().Where(system => system.ID != parentSystemId && system.SystemType == systemType && !linked.Contains(system.ID)).ToList();
+    }
+
+    public void SaveNewSubsystem(string projectId, string parentSystemId, SE_System subsystem)
+    {
+        ArgumentNullException.ThrowIfNull(subsystem);
+        ValidateSubsystemType(subsystem.SystemType);
+        ValidateParent(projectId, parentSystemId);
+        SaveNew(subsystem, projectId);
+        AddSubsystem(projectId, parentSystemId, subsystem.ID!);
+    }
+
+    public void AddSubsystem(string projectId, string parentSystemId, string childSystemId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(projectId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(parentSystemId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(childSystemId);
+        if (parentSystemId == childSystemId) throw new ArgumentException("A system cannot contain itself.");
+
+        using var connection = Open();
+        using var transaction = connection.BeginTransaction();
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "SELECT COUNT(*) FROM ProjectSystem WHERE ProjectId=$project AND SystemId=$parent;";
+        command.Parameters.AddWithValue("$project", projectId);
+        command.Parameters.AddWithValue("$parent", parentSystemId);
+        if (Convert.ToInt32(command.ExecuteScalar()) != 1)
+            throw new InvalidOperationException("The selected parent system is no longer linked to this project.");
+
+        command.Parameters.Clear();
+        command.CommandText = "SELECT SystemType FROM SE_System WHERE ID=$child;";
+        command.Parameters.AddWithValue("$child", childSystemId);
+        var typeValue = command.ExecuteScalar();
+        if (typeValue is null) throw new InvalidOperationException("The selected subsystem no longer exists.");
+        ValidateSubsystemType((SE_System.SystemTypeEnum)Convert.ToInt32(typeValue));
+
+        command.Parameters.Clear();
+        command.CommandText = """
+            WITH RECURSIVE Descendants(SystemId) AS (
+                SELECT ChildSystemId FROM SystemSubsystem WHERE ParentSystemId=$child
+                UNION
+                SELECT link.ChildSystemId FROM SystemSubsystem link JOIN Descendants d ON link.ParentSystemId=d.SystemId
+            )
+            SELECT COUNT(*) FROM Descendants WHERE SystemId=$parent;
+            """;
+        command.Parameters.AddWithValue("$child", childSystemId);
+        command.Parameters.AddWithValue("$parent", parentSystemId);
+        if (Convert.ToInt32(command.ExecuteScalar()) != 0)
+            throw new InvalidOperationException("That subsystem link would create a circular system hierarchy.");
+
+        command.Parameters.Clear();
+        command.CommandText = "INSERT INTO ProjectSystem(ProjectId,SystemId) VALUES($project,$child) ON CONFLICT(ProjectId,SystemId) DO NOTHING;";
+        command.Parameters.AddWithValue("$project", projectId);
+        command.Parameters.AddWithValue("$child", childSystemId);
+        command.ExecuteNonQuery();
+        command.Parameters.Clear();
+        command.CommandText = "INSERT INTO SystemSubsystem(ParentSystemId,ChildSystemId) VALUES($parent,$child) ON CONFLICT(ParentSystemId,ChildSystemId) DO NOTHING;";
+        command.Parameters.AddWithValue("$parent", parentSystemId);
+        command.Parameters.AddWithValue("$child", childSystemId);
+        command.ExecuteNonQuery();
+        transaction.Commit();
+
+        WriteSystemJson(childSystemId);
+        WriteSystemJson(parentSystemId);
+    }
+
+    private void ValidateParent(string projectId, string parentSystemId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(projectId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(parentSystemId);
+        if (!Load(projectId).Any(system => system.ID == parentSystemId))
+            throw new InvalidOperationException("The selected parent system is no longer linked to this project.");
+    }
+
+    private static void ValidateSubsystemType(SE_System.SystemTypeEnum type)
+    {
+        if (type is not (SE_System.SystemTypeEnum.SoI or SE_System.SystemTypeEnum.Subsystem or SE_System.SystemTypeEnum.ConfigurationItem))
+            throw new ArgumentException("Choose SoI, Subsystem, or Configuration.");
+    }
+
+    private void WriteSystemJson(string systemId)
+    {
+        var system = Load().Single(item => item.ID == systemId);
+        var path = GetJsonPath(systemId);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            File.WriteAllText(temp, ObjectPropertyColumns.SerializeObject(system));
+            File.Move(temp, path, true);
+        }
+        finally
+        {
+            if (File.Exists(temp)) File.Delete(temp);
+        }
+    }
+}

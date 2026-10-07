@@ -37,7 +37,28 @@ public sealed class FusionCadObjectStoreTests : IDisposable
             cmd.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name=$name";
             cmd.Parameters.AddWithValue("$name", $"IX_{table}_ProjectId_FusionProjectId");
             Assert.Equal(1L, cmd.ExecuteScalar());
+            cmd.Parameters["$name"].Value=$"IX_{table}_ProjectId_DesignId";
+            Assert.Equal(1L,cmd.ExecuteScalar());
         }
+    }
+    [Fact]
+    public void AssociatesSavedCadObjectWithSelectedDesign()
+    {
+        var store=new FusionCadObjectStore(Path.Combine(_dir,"design.sqlite"));
+        var project=new SavedFusionProject("project","fusion","Project","","Hub","now");
+        var saved=store.Save(project,"Part",new CAD.CAD_Part { Name="Wing" },designId:"design-1");
+        Assert.Equal("design-1",saved.DesignId);
+        Assert.Equal(saved.Id,store.LoadForDesign(project,"design-1")?.Id);
+        Assert.Null(store.LoadForDesign(project,"another-design"));
+        var changed=store.Save(project,"Assembly",new CAD.CAD_Assembly { Name="Wing Assembly" },designId:"design-1");
+        Assert.Equal(changed.Id,store.LoadForDesign(project,"design-1")?.Id);
+        Assert.Null(store.Load(project).Single(x=>x.Id==saved.Id).DesignId);
+        var local=project with { FusionId="local-design:design-2" };
+        var localObject=store.Save(local,"Part",new CAD.CAD_Part { Name="Local" },designId:"design-2");
+        var linked=project with { FusionId="real-fusion-project" };
+        Assert.Equal(localObject.Id,store.LoadForDesign(linked,"design-2")?.Id);
+        store.Save(linked,"Part",localObject.Model,localObject.Id,"design-2");
+        Assert.Equal(localObject.Id,Assert.Single(store.Load(linked)).Id);
     }
     public void Dispose() { if(Directory.Exists(_dir))Directory.Delete(_dir,true); }
 }

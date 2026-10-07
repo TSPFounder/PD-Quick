@@ -29,6 +29,8 @@ public partial class ProjectSystemWindow : Window
                 DescriptionInput.Text = system.Description;
                 TypeInput.SelectedItem = system.SystemType;
                 SharedNotice.Visibility = Visibility.Visible;
+                SubsystemSection.Visibility = Visibility.Visible;
+                RefreshSubsystems();
             }
             catch (Exception ex) { ErrorText.Text = "Could not load system: " + ex.Message; SaveButton.IsEnabled = false; }
         }
@@ -74,5 +76,32 @@ public partial class ProjectSystemWindow : Window
             DialogResult = true;
         }
         catch (Exception ex) { ErrorText.Text = "Could not save system: " + ex.Message; }
+    }
+
+    private void AddNewSubsystem_Click(object sender, RoutedEventArgs e) => ShowSubsystemPopup(false);
+    private void AddExistingSubsystem_Click(object sender, RoutedEventArgs e) => ShowSubsystemPopup(true);
+
+    private void ShowSubsystemPopup(bool existing)
+    {
+        if (_editSystemId is null) return;
+        var popup = new SystemSubsystemWindow(_store, _projectId, _editSystemId, existing) { Owner = this };
+        if (popup.ShowDialog() != true) return;
+        RefreshSubsystems();
+        ErrorText.Text = "";
+    }
+
+    private void RefreshSubsystems()
+    {
+        if (_editSystemId is null) return;
+        try
+        {
+            var subsystems = _store.LoadSubsystems(_editSystemId);
+            SubsystemsList.ItemsSource = subsystems;
+            NoSubsystemsText.Visibility = subsystems.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+        catch (Exception ex)
+        {
+            ErrorText.Text = "Could not load subsystems: " + ex.Message;
+        }
     }
 }

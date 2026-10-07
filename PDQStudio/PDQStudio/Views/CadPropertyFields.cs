@@ -36,7 +36,8 @@ internal sealed class CadPropertyFields
         var button=new Button { Content=title,Style=(Style)Application.Current.FindResource("GhostButtonStyle"),Margin=new Thickness(0,6,8,6),HorizontalAlignment=HorizontalAlignment.Left };
         button.Click+=(_,_)=>action();return button;
     }
-    public CadPropertyFields(string name,Type type,Func<object?> get,Action<object?>? set,HashSet<object>? ancestors=null,Func<object,Task<string>>? createInFusion=null)
+    public CadPropertyFields(string name,Type type,Func<object?> get,Action<object?>? set,HashSet<object>? ancestors=null,
+        Func<object,Task<string>>? createInFusion=null,Func<Type,object?>? selectExisting=null)
     {
         ancestors??=new HashSet<object>(ReferenceEqualityComparer.Instance);
         var panel=new StackPanel();
@@ -94,7 +95,14 @@ internal sealed class CadPropertyFields
                 if(typeof(IEnumerable).IsAssignableFrom(type))
                     panel.Children.Add(new ListBox { MinHeight=90,MaxHeight=210,Background=Brushes.Transparent,Foreground=Brushes.White });
                 panel.Children.Add(Label("Not set"));
-                if(set is not null)panel.Children.Add(Button("Create "+type.Name,()=>Safe(()=>{set(CadPropertyEditing.Create(type));Build();})));
+                if(set is not null)
+                {
+                    var choices=new WrapPanel();
+                    choices.Children.Add(Button("Create "+type.Name,()=>Safe(()=>{set(CadPropertyEditing.Create(type));Build();})));
+                    if(selectExisting is not null && type.FullName=="SE_Library.SE_System")
+                        choices.Children.Add(Button("Add Existing",()=>Safe(()=>{var selected=selectExisting(type);if(selected is not null){set(selected);Build();}})));
+                    panel.Children.Add(choices);
+                }
                 panel.Children.Add(FusionButton("Create in Fusion",get,type));
                 panel.Children.Add(error);return;
             }
@@ -125,7 +133,7 @@ internal sealed class CadPropertyFields
                     detail.Children.Clear();_children.Clear();selected=index;
                     if(index<0)return;
                     var actual=items[index]?.GetType()??itemType;
-                    var field=new CadPropertyFields("Selected item",actual,()=>items[index],items.IsReadOnly?null:v=>items[index]=v,next,createInFusion);
+                    var field=new CadPropertyFields("Selected item",actual,()=>items[index],items.IsReadOnly?null:v=>items[index]=v,next,createInFusion,selectExisting);
                     _children.Add(field);detail.Children.Add(field.View);
                 }
                 var edit=Button("Edit item",()=>Safe(()=>
@@ -184,7 +192,7 @@ internal sealed class CadPropertyFields
                     if(dimension==array.Rank)
                     {
                         var index=(int[])indices.Clone();
-                        var field=new CadPropertyFields("["+string.Join(", ",index)+"]",itemType,()=>array.GetValue(index),v=>array.SetValue(v,index),next,createInFusion);
+                        var field=new CadPropertyFields("["+string.Join(", ",index)+"]",itemType,()=>array.GetValue(index),v=>array.SetValue(v,index),next,createInFusion,selectExisting);
                         _children.Add(field);panel.Children.Add(field.View);return;
                     }
                     for(int i=0;i<array.GetLength(dimension);i++){indices[dimension]=i;AddIndex(dimension+1,indices);}
@@ -201,7 +209,7 @@ internal sealed class CadPropertyFields
                 foreach(var p in CadPropertyEditing.Properties(value.GetType()))
                 {
                     var setter=p.GetSetMethod(true);
-                    var field=new CadPropertyFields(p.Name,p.PropertyType,()=>p.GetValue(value),setter is null?null:v=>p.SetValue(value,v),next,createInFusion);
+                    var field=new CadPropertyFields(p.Name,p.PropertyType,()=>p.GetValue(value),setter is null?null:v=>p.SetValue(value,v),next,createInFusion,selectExisting);
                     _children.Add(field);panel.Children.Add(field.View);
                 }
             }
