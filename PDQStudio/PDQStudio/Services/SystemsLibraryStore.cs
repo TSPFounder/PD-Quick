@@ -6,7 +6,7 @@ using SE_Library;
 
 namespace PDQStudio.Services;
 
-/// <summary>PD Quick's systems table. Other SE_System associations are not edited by this form.</summary>
+/// <summary>PD Quick's systems table and persisted SE_System property aggregate.</summary>
 public sealed class SystemsLibraryStore
 {
     private static readonly string[] Mapped = { "ID", "Name", "Description", "SystemType", "Subsystems" };
@@ -103,7 +103,11 @@ public sealed class SystemsLibraryStore
             });
         }
         reader.Close();
-        foreach (var system in systems) ObjectPropertyColumns.Restore(connection, "SE_System", "ID", system.ID!, system, Mapped);
+        foreach (var system in systems)
+        {
+            ObjectPropertyColumns.Restore(connection, "SE_System", "ID", system.ID!, system, Mapped);
+            system.MyUsers ??= [];
+        }
         var byId = systems.ToDictionary(system => system.ID!, StringComparer.Ordinal);
         using var relations = connection.CreateCommand();
         relations.CommandText = "SELECT ParentSystemId, ChildSystemId FROM SystemSubsystem ORDER BY ParentSystemId, ChildSystemId;";
@@ -121,6 +125,7 @@ public sealed class SystemsLibraryStore
         if (string.IsNullOrWhiteSpace(system.Name)) throw new ArgumentException("Enter a system name.");
         if (!Enum.IsDefined(system.SystemType)) throw new ArgumentException("Choose a valid system type.");
         var id = string.IsNullOrWhiteSpace(system.ID) ? Guid.NewGuid().ToString() : system.ID;
+        system.MyUsers ??= [];
         using var connection = Open();
         using var command = connection.CreateCommand();
         using var transaction = connection.BeginTransaction();
@@ -156,23 +161,38 @@ public sealed class SystemsLibraryStore
 
     public void Update(string projectId, string systemId, string name, string description, SE_System.SystemTypeEnum systemType)
     {
+        var system = Load(projectId).SingleOrDefault(item => item.ID == systemId)
+            ?? throw new InvalidOperationException("The selected system is no longer linked to this project.");
+        system.Name = name; system.Description = description; system.SystemType = systemType;
+        Update(projectId, system);
+    }
+
+    public void Update(string projectId, SE_System system)
+    {
+        ArgumentNullException.ThrowIfNull(system);
         ArgumentException.ThrowIfNullOrWhiteSpace(projectId);
-        ArgumentException.ThrowIfNullOrWhiteSpace(systemId);
-        if (string.IsNullOrWhiteSpace(name)) throw new ArgumentException("Enter a system name.");
-        if (!Enum.IsDefined(systemType)) throw new ArgumentException("Choose a valid system type.");
+        ArgumentException.ThrowIfNullOrWhiteSpace(system.ID);
+        if (string.IsNullOrWhiteSpace(system.Name)) throw new ArgumentException("Enter a system name.");
+        if (!Enum.IsDefined(system.SystemType)) throw new ArgumentException("Choose a valid system type.");
+        system.Name = system.Name.Trim();
+        system.Description ??= "";
+        system.MyUsers ??= [];
+        var systemId = system.ID;
+        var authoritativeSubsystems = LoadSubsystems(systemId).ToList();
+        foreach (var existing in system.Subsystems.ToList()) system.RemoveSubsystem(existing);
+        foreach (var subsystem in authoritativeSubsystems) system.AddSubsystem(subsystem);
         using var connection = Open();
         using var transaction = connection.BeginTransaction();
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = "UPDATE SE_System SET Name=$name, Description=$description, SystemType=$type WHERE ID=$id AND EXISTS (SELECT 1 FROM ProjectSystem WHERE ProjectId=$project AND SystemId=$id);";
-        command.Parameters.AddWithValue("$name", name.Trim());
-        command.Parameters.AddWithValue("$description", description ?? "");
-        command.Parameters.AddWithValue("$type", (int)systemType);
+        command.Parameters.AddWithValue("$name", system.Name);
+        command.Parameters.AddWithValue("$description", system.Description);
+        command.Parameters.AddWithValue("$type", (int)system.SystemType);
         command.Parameters.AddWithValue("$id", systemId);
         command.Parameters.AddWithValue("$project", projectId);
         if (command.ExecuteNonQuery() != 1) throw new InvalidOperationException("The selected system is no longer linked to this project.");
-        var system = new SE_System { ID = systemId, Name = name.Trim(), Description = description ?? "", SystemType = systemType };
-        ObjectPropertyColumns.Restore(connection, "SE_System", "ID", systemId, system, Mapped);
+        ObjectPropertyColumns.Save(connection, transaction, "SE_System", "ID", systemId, system, Mapped);
         var path = GetJsonPath(systemId);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";

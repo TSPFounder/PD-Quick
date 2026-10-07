@@ -1,4 +1,6 @@
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
 using PDQStudio.Services;
 using SE_Library;
 
@@ -9,6 +11,8 @@ public partial class ProjectSystemWindow : Window
     private readonly string _projectId;
     private readonly bool _existing;
     private readonly string? _editSystemId;
+    private readonly List<CadPropertyFields> _propertyFields = [];
+    private SE_System? _editingSystem;
     public string? SavedSystemId { get; private set; }
     public ProjectSystemWindow(SystemsLibraryStore store, string projectId, bool existing, string? editSystemId = null)
     {
@@ -25,10 +29,12 @@ public partial class ProjectSystemWindow : Window
             try
             {
                 var system = store.Load(projectId).Single(s => s.ID == editSystemId);
+                _editingSystem = system;
                 NameInput.Text = system.Name;
                 DescriptionInput.Text = system.Description;
                 TypeInput.SelectedItem = system.SystemType;
                 SharedNotice.Visibility = Visibility.Visible;
+                BuildPropertyFields(system);
                 SubsystemSection.Visibility = Visibility.Visible;
                 RefreshSubsystems();
             }
@@ -52,8 +58,12 @@ public partial class ProjectSystemWindow : Window
         {
             if (_editSystemId is not null)
             {
-                _store.Update(_projectId, _editSystemId, NameInput.Text, DescriptionInput.Text,
-                    (SE_System.SystemTypeEnum)TypeInput.SelectedItem);
+                foreach (var field in _propertyFields) field.Apply();
+                var system = _editingSystem ?? throw new InvalidOperationException("The selected system is no longer available.");
+                system.Name = NameInput.Text;
+                system.Description = DescriptionInput.Text;
+                system.SystemType = (SE_System.SystemTypeEnum)TypeInput.SelectedItem;
+                _store.Update(_projectId, system);
                 SavedSystemId = _editSystemId;
             }
             else if (_existing)
@@ -78,6 +88,27 @@ public partial class ProjectSystemWindow : Window
         catch (Exception ex) { ErrorText.Text = "Could not save system: " + ex.Message; }
     }
 
+    private void BuildPropertyFields(SE_System system)
+    {
+        PropertyFieldsPanel.Children.Clear();
+        _propertyFields.Clear();
+        var omitted = new HashSet<string>(StringComparer.Ordinal) { nameof(SE_System.Name), nameof(SE_System.Description), nameof(SE_System.SystemType), nameof(SE_System.Subsystems) };
+        var ancestors = new HashSet<object>(ReferenceEqualityComparer.Instance) { system };
+        foreach (var property in CadPropertyEditing.Properties(typeof(SE_System)).Where(property => !omitted.Contains(property.Name)))
+        {
+            var setter = property.GetSetMethod(true);
+            var field = new CadPropertyFields(property.Name, property.PropertyType, () => property.GetValue(system),
+                setter is null ? null : value => property.SetValue(system, value), ancestors, showFusionActions: false);
+            _propertyFields.Add(field);
+            PropertyFieldsPanel.Children.Add(field.View is Border ? field.View : new Border
+            {
+                BorderBrush = new SolidColorBrush(Color.FromRgb(75, 88, 105)), BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(4), Padding = new Thickness(12), Margin = new Thickness(0, 8, 0, 4), Child = field.View
+            });
+        }
+        PropertyFieldsPanel.Visibility = Visibility.Visible;
+    }
+
     private void AddNewSubsystem_Click(object sender, RoutedEventArgs e) => ShowSubsystemPopup(false);
     private void AddExistingSubsystem_Click(object sender, RoutedEventArgs e) => ShowSubsystemPopup(true);
 
@@ -97,6 +128,11 @@ public partial class ProjectSystemWindow : Window
         {
             var subsystems = _store.LoadSubsystems(_editSystemId);
             SubsystemsList.ItemsSource = subsystems;
+            if (_editingSystem is not null)
+            {
+                foreach (var existing in _editingSystem.Subsystems.ToList()) _editingSystem.RemoveSubsystem(existing);
+                foreach (var subsystem in subsystems) _editingSystem.AddSubsystem(subsystem);
+            }
             NoSubsystemsText.Visibility = subsystems.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         }
         catch (Exception ex)

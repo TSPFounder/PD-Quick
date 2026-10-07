@@ -36,10 +36,20 @@ public partial class FusionEditProjectWindow : Window
 
     private object? SelectExisting(Type type)
     {
-        if(type!=typeof(SE_System))return null;
-        var systems=new SystemsLibraryStore().Load(_viewModel.ProjectId);
-        var popup=new ExistingDesignSystemWindow(systems){Owner=this};
-        return popup.ShowDialog()==true?popup.SelectedSystem:null;
+        if(type==typeof(SE_System))
+        {
+            var systems=new SystemsLibraryStore().Load(_viewModel.ProjectId);
+            var popup=new ExistingDesignSystemWindow(systems){Owner=this};
+            return popup.ShowDialog()==true?popup.SelectedSystem:null;
+        }
+        if(type==typeof(CAD.CAD_Assembly))
+        {
+            var assemblies=new FusionCadObjectStore().LoadForProject(_viewModel.ProjectId,"Assembly")
+                .Where(item=>item.DesignId!=_viewModel.DesignId).ToList();
+            var popup=new ExistingDesignAssemblyWindow(assemblies){Owner=this};
+            return popup.ShowDialog()==true?popup.SelectedAssembly:null;
+        }
+        return null;
     }
 
     private void ApplyFields()
@@ -57,6 +67,36 @@ public partial class FusionEditProjectWindow : Window
     {
         try{ApplyFields();await _viewModel.AddToCadAsync(_viewModel.Model);}
         catch(Exception ex){_viewModel.Status="Could not add the design to CAD: "+ex.Message;}
+    }
+}
+
+internal sealed class ExistingDesignAssemblyWindow : Window
+{
+    public CAD.CAD_Assembly? SelectedAssembly { get; private set; }
+    public ExistingDesignAssemblyWindow(IReadOnlyList<FusionCadObject> assemblies)
+    {
+        Title="Add Existing Assembly";Width=600;Height=520;MinWidth=460;MinHeight=360;
+        WindowStartupLocation=WindowStartupLocation.CenterOwner;
+        Background=(Brush)Application.Current.FindResource("DwmShellBrush");
+        var panel=new StackPanel { Margin=new Thickness(24) };
+        panel.Children.Add(new TextBlock { Text="Add Existing Assembly",FontSize=24,FontWeight=FontWeights.SemiBold,Foreground=Brushes.White });
+        panel.Children.Add(new TextBlock { Text="Select one of this project's saved CAD assemblies to use as the parent assembly.",Foreground=Brushes.LightGray,Margin=new Thickness(0,8,0,12),TextWrapping=TextWrapping.Wrap });
+        var list=new ListBox { ItemsSource=assemblies,DisplayMemberPath="Name",MinHeight=250,Background=Brushes.Transparent,Foreground=Brushes.White };
+        panel.Children.Add(list);
+        var status=new TextBlock { Foreground=Brushes.LightGray,Margin=new Thickness(0,8,0,0),
+            Text=assemblies.Count==0?"This project has no other saved CAD assemblies.":$"{assemblies.Count} assemblies available." };
+        panel.Children.Add(status);
+        var buttons=new StackPanel { Orientation=Orientation.Horizontal,Margin=new Thickness(0,18,0,0) };
+        var save=new Button { Content="Save",Style=(Style)Application.Current.FindResource("PrimaryButtonStyle"),Margin=new Thickness(0,0,8,0) };
+        void Select()
+        {
+            if(list.SelectedItem is not FusionCadObject selected || selected.Model is not CAD.CAD_Assembly assembly)
+            { status.Text="Select an assembly.";return; }
+            SelectedAssembly=assembly;DialogResult=true;
+        }
+        save.Click+=(_,_)=>Select();list.MouseDoubleClick+=(_,_)=>Select();
+        buttons.Children.Add(save);buttons.Children.Add(new Button { Content="Cancel",IsCancel=true,Style=(Style)Application.Current.FindResource("GhostButtonStyle") });
+        panel.Children.Add(buttons);Content=panel;
     }
 }
 

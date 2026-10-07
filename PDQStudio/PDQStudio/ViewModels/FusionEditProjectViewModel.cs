@@ -19,6 +19,7 @@ public sealed partial class FusionEditProjectViewModel : ObservableObject
 
     public string Title=>"Edit Design";
     public string DesignName=>_design?.Model.Name??_project.Name;
+    public string? DesignId=>_design?.Id;
     public string ProjectId=>_project.ProjectId;
     public IReadOnlyList<string> DesignTypes { get; }=["CAD_Part","CAD_Assembly","CAD_Drawing","CAD_Library"];
     [ObservableProperty] private string _designType="CAD_Part";

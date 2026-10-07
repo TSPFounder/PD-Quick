@@ -74,6 +74,34 @@ public sealed class ProjectSystemsStoreTests : IDisposable
         Assert.False(File.Exists(store.GetJsonPath(system.ID)));
     }
     [Fact]
+    public void EditPersistsAllSystemPropertiesListsAndJson()
+    {
+        var store=new SystemsLibraryStore(Db);
+        var system=new SE_System { Name="Vehicle",SystemType=SE_System.SystemTypeEnum.SoI };
+        store.SaveNew(system,"project");
+        var editable=Assert.Single(store.Load("project"));
+        editable.Version="2.0";
+        editable.SystemCategoryName="Flight Vehicle";
+        editable.WBS_Level=3;
+        editable.IsPurchasedPart=true;
+        editable.MyUsers.Add(new Person("Ada","Lovelace"));
+        editable.AddParameter(new CAD.CAD_Parameter { Name="Mass" });
+
+        store.Update("project",editable);
+
+        var saved=Assert.Single(store.Load("project"));
+        Assert.Equal("2.0",saved.Version);
+        Assert.Equal("Flight Vehicle",saved.SystemCategoryName);
+        Assert.Equal(3,saved.WBS_Level);
+        Assert.True(saved.IsPurchasedPart);
+        Assert.Equal("Ada",Assert.Single(saved.MyUsers).FirstName);
+        Assert.Equal("Mass",Assert.Single(saved.Parameters).Name);
+        var json=File.ReadAllText(store.GetJsonPath(saved.ID!));
+        Assert.Contains("Flight Vehicle",json);
+        Assert.Contains("Lovelace",json);
+        Assert.Contains("Mass",json);
+    }
+    [Fact]
     public void JsonFailureRollsBackDatabaseEdit()
     {
         var store = new SystemsLibraryStore(Db);

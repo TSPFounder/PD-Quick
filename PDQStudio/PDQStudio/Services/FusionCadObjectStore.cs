@@ -90,6 +90,18 @@ public sealed class FusionCadObjectStore
         }
         return rows;
     }
+    public List<FusionCadObject> LoadForProject(string projectId,string kind)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(projectId);
+        if(!ObjectTypes.TryGetValue(kind,out var type))throw new ArgumentException("Choose a supported design type.",nameof(kind));
+        using var db=Open(type);using var cmd=db.CreateCommand();
+        cmd.CommandText=$"SELECT RecordId,DesignKind,DisplayName,JsonPath,DataJson,DesignId FROM [{type.Name}] WHERE ProjectId=$p AND DesignKind=$k ORDER BY DisplayName COLLATE NOCASE";
+        cmd.Parameters.AddWithValue("$p",projectId);cmd.Parameters.AddWithValue("$k",kind);
+        using var reader=cmd.ExecuteReader();var rows=new List<FusionCadObject>();
+        while(reader.Read())rows.Add(new(reader.GetString(0),reader.GetString(1),reader.GetString(2),reader.GetString(3),
+            ObjectPropertyColumns.DeserializeObject(reader.GetString(4),type),reader.IsDBNull(5)?null:reader.GetString(5)));
+        return rows;
+    }
     public FusionCadObject? LoadForDesign(SavedFusionProject project,string designId)
     {
         foreach(var type in ObjectTypes.Values.Distinct())

@@ -34,7 +34,7 @@ namespace SE_Library
         // -----------------------------
         // Backing stores (mutable privately, exposed read-only)
         // -----------------------------
-        public List<Person> MyUsers { get; set; }
+        public List<Person> MyUsers { get; set; } = new();
         /*
         public List<CAD_Parameter> MyParameters { get; set; }
         public List<CAD.Dimension> MyDimensions { get; set; }
@@ -71,6 +71,7 @@ namespace SE_Library
         // -----------------------------
         public SE_System()
         {
+            MyUsers = new List<Person>();
             // Seed a default sensor group so CreateBarometer has a container.
             var defaultGroup = new SensorGroup();
             //SensorGroups.Add(defaultGroup);

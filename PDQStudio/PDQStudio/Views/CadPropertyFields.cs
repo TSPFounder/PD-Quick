@@ -37,7 +37,7 @@ internal sealed class CadPropertyFields
         button.Click+=(_,_)=>action();return button;
     }
     public CadPropertyFields(string name,Type type,Func<object?> get,Action<object?>? set,HashSet<object>? ancestors=null,
-        Func<object,Task<string>>? createInFusion=null,Func<Type,object?>? selectExisting=null)
+        Func<object,Task<string>>? createInFusion=null,Func<Type,object?>? selectExisting=null,bool showFusionActions=true)
     {
         ancestors??=new HashSet<object>(ReferenceEqualityComparer.Instance);
         var panel=new StackPanel();
@@ -101,9 +101,11 @@ internal sealed class CadPropertyFields
                     choices.Children.Add(Button("Create "+type.Name,()=>Safe(()=>{set(CadPropertyEditing.Create(type));Build();})));
                     if(selectExisting is not null && type.FullName=="SE_Library.SE_System")
                         choices.Children.Add(Button("Add Existing",()=>Safe(()=>{var selected=selectExisting(type);if(selected is not null){set(selected);Build();}})));
+                    if(selectExisting is not null && type.FullName=="CAD.CAD_Assembly")
+                        choices.Children.Add(Button("Add Existing Assembly",()=>Safe(()=>{var selected=selectExisting(type);if(selected is not null){set(selected);Build();}})));
                     panel.Children.Add(choices);
                 }
-                panel.Children.Add(FusionButton("Create in Fusion",get,type));
+                if(showFusionActions)panel.Children.Add(FusionButton("Create in Fusion",get,type));
                 panel.Children.Add(error);return;
             }
             if(ancestors.Contains(value))
@@ -133,7 +135,7 @@ internal sealed class CadPropertyFields
                     detail.Children.Clear();_children.Clear();selected=index;
                     if(index<0)return;
                     var actual=items[index]?.GetType()??itemType;
-                    var field=new CadPropertyFields("Selected item",actual,()=>items[index],items.IsReadOnly?null:v=>items[index]=v,next,createInFusion,selectExisting);
+                    var field=new CadPropertyFields("Selected item",actual,()=>items[index],items.IsReadOnly?null:v=>items[index]=v,next,createInFusion,selectExisting,showFusionActions);
                     _children.Add(field);detail.Children.Add(field.View);
                 }
                 var edit=Button("Edit item",()=>Safe(()=>
@@ -167,7 +169,7 @@ internal sealed class CadPropertyFields
                     else { items.Add(item);Fill(items.Count-1);Select(items.Count-1);edit.IsEnabled=true;remove.IsEnabled=canResize; }
                 }));
                 add.IsEnabled=canResize;buttons.Children.Add(add);buttons.Children.Add(edit);buttons.Children.Add(remove);
-                buttons.Children.Add(FusionButton("Create Selected in Fusion",()=>selected<0?null:items[selected],itemType));
+                if(showFusionActions)buttons.Children.Add(FusionButton("Create Selected in Fusion",()=>selected<0?null:items[selected],itemType));
                 listbox.SelectionChanged+=(_,_)=>
                 {
                     if(switching)return;
@@ -192,7 +194,7 @@ internal sealed class CadPropertyFields
                     if(dimension==array.Rank)
                     {
                         var index=(int[])indices.Clone();
-                        var field=new CadPropertyFields("["+string.Join(", ",index)+"]",itemType,()=>array.GetValue(index),v=>array.SetValue(v,index),next,createInFusion,selectExisting);
+                        var field=new CadPropertyFields("["+string.Join(", ",index)+"]",itemType,()=>array.GetValue(index),v=>array.SetValue(v,index),next,createInFusion,selectExisting,showFusionActions);
                         _children.Add(field);panel.Children.Add(field.View);return;
                     }
                     for(int i=0;i<array.GetLength(dimension);i++){indices[dimension]=i;AddIndex(dimension+1,indices);}
@@ -209,11 +211,11 @@ internal sealed class CadPropertyFields
                 foreach(var p in CadPropertyEditing.Properties(value.GetType()))
                 {
                     var setter=p.GetSetMethod(true);
-                    var field=new CadPropertyFields(p.Name,p.PropertyType,()=>p.GetValue(value),setter is null?null:v=>p.SetValue(value,v),next,createInFusion,selectExisting);
+                    var field=new CadPropertyFields(p.Name,p.PropertyType,()=>p.GetValue(value),setter is null?null:v=>p.SetValue(value,v),next,createInFusion,selectExisting,showFusionActions);
                     _children.Add(field);panel.Children.Add(field.View);
                 }
             }
-            if(value is not IEnumerable)panel.Children.Add(FusionButton("Create in Fusion",get,value.GetType()));
+            if(showFusionActions && value is not IEnumerable)panel.Children.Add(FusionButton("Create in Fusion",get,value.GetType()));
             if(set is not null&&!type.IsValueType)panel.Children.Add(Button("Clear "+name,()=>Safe(()=>{set(null);Build();})));
             panel.Children.Add(error);
         }

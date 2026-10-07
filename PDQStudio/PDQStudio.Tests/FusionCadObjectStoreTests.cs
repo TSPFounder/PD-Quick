@@ -60,5 +60,21 @@ public sealed class FusionCadObjectStoreTests : IDisposable
         store.Save(linked,"Part",localObject.Model,localObject.Id,"design-2");
         Assert.Equal(localObject.Id,Assert.Single(store.Load(linked)).Id);
     }
+    [Fact]
+    public void LoadsAssembliesAcrossFusionProjectsForTheOwningProject()
+    {
+        var store=new FusionCadObjectStore(Path.Combine(_dir,"assemblies.sqlite"));
+        var first=new SavedFusionProject("project","fusion-1","First","","Hub","now");
+        var second=first with { FusionId="fusion-2",Name="Second" };
+        store.Save(first,"Assembly",new CAD.CAD_Assembly { Name="Wing" },designId:"wing-design");
+        store.Save(second,"Assembly",new CAD.CAD_Assembly { Name="Airframe" },designId:"airframe-design");
+        store.Save(first,"Part",new CAD.CAD_Part { Name="Rib" },designId:"rib-design");
+        store.Save(first with { ProjectId="other" },"Assembly",new CAD.CAD_Assembly { Name="Other" });
+
+        var assemblies=store.LoadForProject("project","Assembly");
+
+        Assert.Equal(new[] { "Airframe", "Wing" },assemblies.Select(x=>x.Name));
+        Assert.All(assemblies,x=>Assert.IsType<CAD.CAD_Assembly>(x.Model));
+    }
     public void Dispose() { if(Directory.Exists(_dir))Directory.Delete(_dir,true); }
 }
