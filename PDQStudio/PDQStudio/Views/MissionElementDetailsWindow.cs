@@ -46,13 +46,10 @@ internal sealed class MissionElementDetailsWindow : Window
         AddField(panel, "Description", _description, description);
         if (type == MissionElement.ElementTypeEnum.Stakeholder)
             AddStakeholderProperties(panel, details);
+        else if (type == MissionElement.ElementTypeEnum.UseCase)
+            AddUseCaseProperties(panel, details, actors ?? []);
         else foreach (var field in Fields(type))
         {
-            if (type == MissionElement.ElementTypeEnum.UseCase && field == "PrimaryActor")
-            {
-                AddActorSelector(panel, details.TryGetValue(field, out var actor) ? actor : "", actors ?? []);
-                continue;
-            }
             var input = new TextBox();
             AddField(panel, Display(field), input, details.TryGetValue(field, out var value) ? value : "");
             _fields[field] = input;
@@ -64,6 +61,8 @@ internal sealed class MissionElementDetailsWindow : Window
             if (string.IsNullOrWhiteSpace(_name.Text)) { MessageBox.Show(this, "Enter a name.", Title); return; }
             try
             {
+                if (_type == MissionElement.ElementTypeEnum.UseCase)
+                    _fields["SysML.LastUpdatedOn"].Text = DateTimeOffset.UtcNow.ToString("O");
                 _savedDetails = _fields.ToDictionary(x => x.Key, x => x.Value.Text);
                 foreach (var selector in _selectors)
                     _savedDetails[selector.Key] = (selector.Value.SelectedItem as ActorOption)?.Name ?? "";
@@ -75,12 +74,60 @@ internal sealed class MissionElementDetailsWindow : Window
                 }
                 DialogResult = true;
             }
-            catch (Exception ex) { MessageBox.Show(this, ex.Message, "Invalid Stakeholder Properties", MessageBoxButton.OK, MessageBoxImage.Warning); }
+            catch (Exception ex) { MessageBox.Show(this, ex.Message, "Invalid Element Properties", MessageBoxButton.OK, MessageBoxImage.Warning); }
         };
         buttons.Children.Add(save);
         buttons.Children.Add(new Button { Content = "Cancel", IsCancel = true, Margin = new Thickness(10, 0, 0, 0), Style = (Style)FindResource("GhostButtonStyle") });
         panel.Children.Add(buttons);
         Content = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+    }
+
+    private void AddUseCaseProperties(Panel panel, IReadOnlyDictionary<string, string> details,
+        IReadOnlyList<MissionElementChoice> actors)
+    {
+        var properties = NewGroup("SysML_UseCase Properties");
+        AddUseCaseDetail(properties, "SysML.Id", "Id", details, Guid.NewGuid().ToString(), readOnly: true);
+        var now = DateTimeOffset.UtcNow.ToString("O");
+        AddUseCaseDetail(properties, "SysML.CreatedOn", "Created On", details, now, readOnly: true);
+        AddUseCaseDetail(properties, "SysML.LastUpdatedOn", "Last Updated On", details, now, readOnly: true);
+        AddUseCaseDetail(properties, "SysML.Tags", "Tags (one per line)", details, multiline: true);
+
+        var metadata = AddUseCaseDetail(properties, "SysML.Metadata", "Metadata (one key=value pair per line)",
+            details, multiline: true);
+        var readOnlyMetadata = new TextBox
+        {
+            IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap,
+            MinHeight = 55, Text = metadata.Text
+        };
+        AddField(properties, "Read Only Metadata", readOnlyMetadata, metadata.Text);
+        metadata.TextChanged += (_, _) => readOnlyMetadata.Text = metadata.Text;
+
+        AddUseCaseDetail(properties, "SysML.Steps", "Steps (one description per line; order sets the step number)",
+            details, multiline: true);
+        AddUseCaseDetail(properties, "SysML.AssociatedRequirements",
+            "Associated Requirements (one ID | Name | Text entry per line)", details, multiline: true);
+        AddGroup(panel, properties);
+
+        var context = NewGroup("Mission Use Case Context");
+        AddActorSelector(context, details.TryGetValue("PrimaryActor", out var actor) ? actor : "", actors);
+        AddDetail(context, "Preconditions", details, multiline: true);
+        AddDetail(context, "Postconditions", details, multiline: true);
+        AddGroup(panel, context);
+    }
+
+    private TextBox AddUseCaseDetail(Panel panel, string key, string label,
+        IReadOnlyDictionary<string, string> details, string defaultValue = "",
+        bool multiline = false, bool readOnly = false)
+    {
+        var input = new TextBox
+        {
+            AcceptsReturn = multiline, TextWrapping = TextWrapping.Wrap,
+            IsReadOnly = readOnly
+        };
+        if (multiline) input.MinHeight = 55;
+        AddField(panel, label, input, details.TryGetValue(key, out var value) ? value : defaultValue);
+        _fields[key] = input;
+        return input;
     }
 
     private void AddActorSelector(Panel panel, string selectedName, IReadOnlyList<MissionElementChoice> actors)
@@ -270,7 +317,7 @@ internal sealed class MissionElementDetailsWindow : Window
         MissionElement.ElementTypeEnum.SoI => ["Purpose", "Boundary"],
         MissionElement.ElementTypeEnum.Subsystem => ["Function", "ParentSystem"],
         MissionElement.ElementTypeEnum.ConfigurationItem => ["PartNumber", "Version", "Status"],
-        MissionElement.ElementTypeEnum.UseCase => ["PrimaryActor", "Preconditions", "Postconditions"],
+        MissionElement.ElementTypeEnum.UseCase => [],
         MissionElement.ElementTypeEnum.MissionScenario => ["MissionScenarioID", "MissionScenarioName", "Noun", "Action", "ObjectID"],
         MissionElement.ElementTypeEnum.MissionScene => ["ID", "Version", "Location", "StartTime"],
         MissionElement.ElementTypeEnum.MissionStage => ["Sequence", "EntryCriteria", "ExitCriteria"],

@@ -216,6 +216,43 @@ public sealed class MissionElementMembershipTests : IDisposable
         Assert.Equal("Speed", (string?)json["CurrentNeed"]!["Name"]);
     }
     [Fact]
+    public void SysMlUseCasePropertiesPersistInDedicatedTableAndReloadForEditing()
+    {
+        var store = new MissionsStore(Db);
+        var mission = Create(store, "p", "Mission");
+        var sysmlId = Guid.NewGuid().ToString();
+        var created = "2026-10-06T12:00:00.0000000+00:00";
+        var details = new Dictionary<string, string>
+        {
+            ["SysML.Id"] = sysmlId,
+            ["SysML.CreatedOn"] = created,
+            ["SysML.LastUpdatedOn"] = "2026-10-06T12:01:00.0000000+00:00",
+            ["SysML.Tags"] = "flight\nsafety\nflight",
+            ["SysML.Metadata"] = "owner=Systems\nstatus=Draft",
+            ["SysML.Steps"] = "Power on\nRun self-test",
+            ["SysML.AssociatedRequirements"] = "REQ-1 | Startup | The system shall start",
+            ["PrimaryActor"] = "Operator", ["Preconditions"] = "Power available", ["Postconditions"] = "Ready"
+        };
+        var element = new MissionElement { Name = "Start System", Description = "Startup", MyType = MissionElement.ElementTypeEnum.UseCase };
+        store.AddElement("p", mission, element, details);
+
+        var loaded = store.LoadElementDetails("p", element.MissionElementID!);
+        Assert.Equal(sysmlId, loaded["SysML.Id"]);
+        Assert.Equal("flight" + Environment.NewLine + "safety", loaded["SysML.Tags"]);
+        Assert.Equal("Power on" + Environment.NewLine + "Run self-test", loaded["SysML.Steps"]);
+        Assert.Equal("Operator", loaded["PrimaryActor"]);
+
+        using var db = new SqliteConnection($"Data Source={Db};Pooling=False");
+        db.Open(); using var command = db.CreateCommand();
+        command.CommandText = "SELECT Name,Description,CreatedOn,TagsJson,MetadataJson,StepsJson,AssociatedRequirementsJson FROM SysML_UseCase WHERE MissionElementID=$id";
+        command.Parameters.AddWithValue("$id", element.MissionElementID);
+        using var reader = command.ExecuteReader(); Assert.True(reader.Read());
+        Assert.Equal("Start System", reader.GetString(0)); Assert.Equal("Startup", reader.GetString(1));
+        Assert.Equal(created, reader.GetString(2)); Assert.Contains("flight", reader.GetString(3));
+        Assert.Contains("Systems", reader.GetString(4)); Assert.Contains("StepNumber", reader.GetString(5));
+        Assert.Contains("REQ-1", reader.GetString(6));
+    }
+    [Fact]
     public void FoSMigrationPreservesLegacySystemColumnsAndProjectLinks()
     {
         Directory.CreateDirectory(_dir);

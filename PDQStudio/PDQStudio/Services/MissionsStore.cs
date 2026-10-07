@@ -184,6 +184,18 @@ public sealed class MissionsStore
                     DetailsJson TEXT NOT NULL DEFAULT '{}'
                 );
                 CREATE INDEX IF NOT EXISTS IX_MissionElement_MissionID ON MissionElement(MissionID);
+                CREATE TABLE IF NOT EXISTS SysML_UseCase (
+                    MissionElementID TEXT NOT NULL PRIMARY KEY REFERENCES MissionElement(MissionElementID) ON DELETE CASCADE,
+                    Id TEXT NOT NULL UNIQUE,
+                    Name TEXT NOT NULL,
+                    Description TEXT NOT NULL DEFAULT '',
+                    CreatedOn TEXT NOT NULL,
+                    LastUpdatedOn TEXT NOT NULL,
+                    TagsJson TEXT NOT NULL DEFAULT '[]',
+                    MetadataJson TEXT NOT NULL DEFAULT '{}',
+                    StepsJson TEXT NOT NULL DEFAULT '[]',
+                    AssociatedRequirementsJson TEXT NOT NULL DEFAULT '[]'
+                );
                 CREATE TABLE IF NOT EXISTS MissionElementMembership (
                     MissionID TEXT NOT NULL REFERENCES Missions(MissionID) ON DELETE CASCADE,
                     MissionElementID TEXT NOT NULL REFERENCES MissionElement(MissionElementID) ON DELETE CASCADE,
@@ -327,6 +339,8 @@ public sealed class MissionsStore
         command.Parameters.AddWithValue("$details", JsonConvert.SerializeObject(details ?? new Dictionary<string, string>()));
         if (command.ExecuteNonQuery() != 1)
             throw new InvalidOperationException("The selected mission is no longer in this project. Refresh the mission list.");
+        if (element.MyType == MissionElement.ElementTypeEnum.UseCase)
+            SaveUseCase(connection, transaction, id, element.Name.Trim(), element.Description ?? "", details ?? new Dictionary<string, string>());
         LinkElement(connection, transaction, mission.MissionID, id);
         EnsureElementSystem(connection, transaction, projectId, id, element.Name.Trim(), element.Description ?? "", element.MyType);
         transaction.Commit();
@@ -401,7 +415,30 @@ public sealed class MissionsStore
         command.Parameters.AddWithValue("$element", elementId);
         var json = command.ExecuteScalar() as string
             ?? throw new InvalidOperationException("The selected mission element is no longer in this project.");
-        return JsonConvert.DeserializeObject<Dictionary<string, string>>(json) ?? new Dictionary<string, string>();
+        var details = JsonConvert.DeserializeObject<Dictionary<string, string>>(json) ?? new Dictionary<string, string>();
+        using var useCase = connection.CreateCommand();
+        useCase.CommandText = """
+            SELECT u.Id,u.CreatedOn,u.LastUpdatedOn,u.TagsJson,u.MetadataJson,u.StepsJson,u.AssociatedRequirementsJson
+            FROM SysML_UseCase u JOIN MissionElement e ON e.MissionElementID=u.MissionElementID
+            JOIN Missions m ON m.MissionID=e.MissionID
+            WHERE m.ProjectId=$project AND u.MissionElementID=$element;
+            """;
+        useCase.Parameters.AddWithValue("$project", projectId);
+        useCase.Parameters.AddWithValue("$element", elementId);
+        using var reader = useCase.ExecuteReader();
+        if (reader.Read())
+        {
+            details["SysML.Id"] = reader.GetString(0);
+            details["SysML.CreatedOn"] = reader.GetString(1);
+            details["SysML.LastUpdatedOn"] = reader.GetString(2);
+            details["SysML.Tags"] = string.Join(Environment.NewLine, JArray.Parse(reader.GetString(3)).Values<string>());
+            details["SysML.Metadata"] = string.Join(Environment.NewLine, JObject.Parse(reader.GetString(4)).Properties().Select(x => $"{x.Name}={x.Value}"));
+            details["SysML.Steps"] = string.Join(Environment.NewLine, JArray.Parse(reader.GetString(5)).Children<JObject>().Select(x => (string?)x["Description"] ?? ""));
+            details["SysML.AssociatedRequirements"] = string.Join(Environment.NewLine,
+                JArray.Parse(reader.GetString(6)).Children<JObject>().Select(x =>
+                    string.Join(" | ", new[] { (string?)x["RequirementId"] ?? "", (string?)x["Name"] ?? "", (string?)x["Text"] ?? "" }).TrimEnd(' ', '|')));
+        }
+        return details;
     }
 
     public void UpdateElement(string projectId, string elementId, string name, string description,
@@ -409,7 +446,9 @@ public sealed class MissionsStore
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         using var connection = Open();
+        using var transaction = connection.BeginTransaction();
         using var command = connection.CreateCommand();
+        command.Transaction = transaction;
         command.CommandText = """
             UPDATE MissionElement SET Name=$name,Description=$description,DetailsJson=$details
             WHERE MissionElementID=$element AND EXISTS(
@@ -423,6 +462,15 @@ public sealed class MissionsStore
         command.Parameters.AddWithValue("$project", projectId);
         if (command.ExecuteNonQuery() != 1)
             throw new InvalidOperationException("The selected mission element is no longer in this project.");
+        using (var typeCommand = connection.CreateCommand())
+        {
+            typeCommand.Transaction = transaction;
+            typeCommand.CommandText = "SELECT MyType FROM MissionElement WHERE MissionElementID=$element";
+            typeCommand.Parameters.AddWithValue("$element", elementId);
+            if ((MissionElement.ElementTypeEnum)Convert.ToInt32(typeCommand.ExecuteScalar()) == MissionElement.ElementTypeEnum.UseCase)
+                SaveUseCase(connection, transaction, elementId, name.Trim(), description ?? "", details);
+        }
+        transaction.Commit();
         using var mapped = connection.CreateCommand();
         mapped.CommandText = "SELECT SystemId FROM MissionElementSystem WHERE MissionElementID=$element";
         mapped.Parameters.AddWithValue("$element", elementId);
@@ -431,6 +479,67 @@ public sealed class MissionsStore
             var system = new SystemsLibraryStore(DatabasePath).Load(projectId).Single(s => s.ID == systemId);
             new SystemsLibraryStore(DatabasePath).Update(projectId, systemId, name, description ?? "", system.SystemType);
         }
+    }
+
+    private static void SaveUseCase(SqliteConnection connection, SqliteTransaction transaction,
+        string elementId, string name, string description, IReadOnlyDictionary<string, string> details)
+    {
+        static string Value(IReadOnlyDictionary<string, string> source, string key, string fallback = "") =>
+            source.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value) ? value.Trim() : fallback;
+        static IEnumerable<string> Lines(string text) => text.Split(new[] { '\r', '\n' },
+            StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+        var idText = Value(details, "SysML.Id", Guid.NewGuid().ToString());
+        if (!Guid.TryParse(idText, out var id)) throw new ArgumentException("SysML Use Case Id must be a GUID.");
+        var createdText = Value(details, "SysML.CreatedOn", DateTimeOffset.UtcNow.ToString("O"));
+        var updatedText = Value(details, "SysML.LastUpdatedOn", DateTimeOffset.UtcNow.ToString("O"));
+        if (!DateTimeOffset.TryParse(createdText, out var created)) throw new ArgumentException("Created On must be a date and time.");
+        if (!DateTimeOffset.TryParse(updatedText, out var updated)) throw new ArgumentException("Last Updated On must be a date and time.");
+
+        var tags = Lines(Value(details, "SysML.Tags")).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        var metadata = new JObject();
+        foreach (var line in Lines(Value(details, "SysML.Metadata")))
+        {
+            var split = line.IndexOf('=');
+            if (split < 1) throw new ArgumentException("Each metadata entry must use key=value format.");
+            metadata[line[..split].Trim()] = line[(split + 1)..].Trim();
+        }
+        var steps = new JArray(Lines(Value(details, "SysML.Steps")).Select((text, index) =>
+            new JObject { ["StepNumber"] = index + 1, ["Description"] = text }));
+        var requirements = new JArray(Lines(Value(details, "SysML.AssociatedRequirements")).Select(line =>
+        {
+            var parts = line.Split('|', 3, StringSplitOptions.TrimEntries);
+            if (string.IsNullOrWhiteSpace(parts[0])) throw new ArgumentException("Each associated requirement needs an ID.");
+            return new JObject
+            {
+                ["RequirementId"] = parts[0],
+                ["Name"] = parts.Length > 1 ? parts[1] : "",
+                ["Text"] = parts.Length > 2 ? parts[2] : ""
+            };
+        }));
+
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            INSERT INTO SysML_UseCase(MissionElementID,Id,Name,Description,CreatedOn,LastUpdatedOn,TagsJson,MetadataJson,StepsJson,AssociatedRequirementsJson)
+            VALUES($element,$id,$name,$description,$created,$updated,$tags,$metadata,$steps,$requirements)
+            ON CONFLICT(MissionElementID) DO UPDATE SET
+                Id=excluded.Id,Name=excluded.Name,Description=excluded.Description,
+                LastUpdatedOn=excluded.LastUpdatedOn,TagsJson=excluded.TagsJson,
+                MetadataJson=excluded.MetadataJson,StepsJson=excluded.StepsJson,
+                AssociatedRequirementsJson=excluded.AssociatedRequirementsJson;
+            """;
+        command.Parameters.AddWithValue("$element", elementId);
+        command.Parameters.AddWithValue("$id", id.ToString());
+        command.Parameters.AddWithValue("$name", name);
+        command.Parameters.AddWithValue("$description", description);
+        command.Parameters.AddWithValue("$created", created.ToString("O"));
+        command.Parameters.AddWithValue("$updated", updated.ToString("O"));
+        command.Parameters.AddWithValue("$tags", JsonConvert.SerializeObject(tags));
+        command.Parameters.AddWithValue("$metadata", metadata.ToString(Formatting.None));
+        command.Parameters.AddWithValue("$steps", steps.ToString(Formatting.None));
+        command.Parameters.AddWithValue("$requirements", requirements.ToString(Formatting.None));
+        command.ExecuteNonQuery();
     }
 
     public MissionElement AddExistingElement(string projectId, Mission mission, string elementId)
