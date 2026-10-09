@@ -6,6 +6,114 @@ public sealed class ProjectSystemsStoreTests : IDisposable
 {
     private readonly string folder=Path.Combine(Path.GetTempPath(),"ProjectSystems-"+Guid.NewGuid().ToString("N"));
     private string Db=>Path.Combine(folder,"app.db");
+    [Theory]
+    [InlineData("Parameters")]
+    [InlineData("Dimensions")]
+    [InlineData("Tests")]
+    [InlineData("SensorGroups")]
+    [InlineData("Controllers")]
+    [InlineData("Plants")]
+    [InlineData("Interfaces")]
+    public void ExistingPropertyCanBeReusedWithoutCopyingItsRow(string listName)
+    {
+        var store = new SystemsLibraryStore(Db);
+        Assert.Empty(store.LoadListItems(listName));
+        var source = new SE_System { Name = "Source" };
+        var target = new SE_System { Name = "Target" };
+        store.SaveNew(source, "source-project"); store.SaveNew(target, "target-project");
+        var type = SystemsLibraryStore.ListItemTypes[listName];
+        var item = CadPropertyEditing.Create(type);
+        var label = type.GetProperty("Name") ?? type.GetProperty("Description");
+        label?.SetValue(item, "Reusable " + listName);
+        var id = store.SaveNewListItem("source-project", source, listName, item);
+        var available = Assert.Single(store.LoadListItems(listName));
+        Assert.Equal(id, available.Id);
+        Assert.Equal(source.ID, available.SourceSystemId);
+        store.AddExistingListItem("target-project", target, listName, id);
+        var saved = Assert.Single(store.Load("target-project"));
+        var values = (System.Collections.IEnumerable)typeof(SE_System).GetProperty(listName)!.GetValue(saved)!;
+        var child = Assert.Single(values.Cast<object>());
+        if (label is not null) Assert.Equal(label.GetValue(item), label.GetValue(child));
+        Assert.True(store.ContainsListItem(saved, listName, available.Model));
+        Assert.Throws<InvalidOperationException>(() => store.AddExistingListItem("target-project", saved, listName, id));
+        Assert.Single(store.LoadListItems(listName));
+        var jsonSystem = (SE_System)ObjectPropertyColumns.DeserializeObject(File.ReadAllText(store.GetJsonPath(target.ID!)), typeof(SE_System));
+        Assert.Single(((System.Collections.IEnumerable)typeof(SE_System).GetProperty(listName)!.GetValue(jsonSystem)!).Cast<object>());
+        Assert.Single(((System.Collections.IEnumerable)typeof(SE_System).GetProperty(listName)!.GetValue(Assert.Single(store.Load("source-project")))!).Cast<object>());
+    }
+
+    [Fact]
+    public void ExistingPropertyFailureLeavesMembershipAndDatabaseUnchanged()
+    {
+        var store = new SystemsLibraryStore(Db);
+        var source = new SE_System { Name = "Source" }; var target = new SE_System { Name = "Target" };
+        store.SaveNew(source, "a"); store.SaveNew(target, "a");
+        var id = store.SaveNewListItem("a", source, "Parameters", new CAD.CAD_Parameter { Name = "Mass" });
+        Directory.CreateDirectory(store.GetJsonPath(target.ID!));
+        Assert.ThrowsAny<IOException>(() => store.AddExistingListItem("a", target, "Parameters", id));
+        Assert.Empty(target.Parameters);
+        Assert.Empty(store.Load("a").Single(system => system.ID == target.ID).Parameters);
+        Assert.Single(store.LoadListItems("Parameters"));
+        Assert.Throws<InvalidOperationException>(() => store.AddExistingListItem("wrong-project", target, "Parameters", id));
+        Assert.Throws<InvalidOperationException>(() => store.AddExistingListItem("a", target, "Parameters", "missing"));
+    }
+    [Theory]
+    [InlineData("Parameters")]
+    [InlineData("Dimensions")]
+    [InlineData("Tests")]
+    [InlineData("SensorGroups")]
+    [InlineData("Controllers")]
+    [InlineData("Plants")]
+    [InlineData("Interfaces")]
+    public void NewPropertyPersistsObjectTableBothJsonFilesAndSystemList(string listName)
+    {
+        var store = new SystemsLibraryStore(Db);
+        var system = new SE_System { Name = "Vehicle" };
+        store.SaveNew(system, "a");
+        var type = SystemsLibraryStore.ListItemTypes[listName];
+        var item = CadPropertyEditing.Create(type);
+        var text = type.GetProperty("Name") ?? type.GetProperty("Description");
+        text?.SetValue(item, "New " + listName);
+        var id = store.SaveNewListItem("a", system, listName, item);
+        var restored = Assert.Single(new SystemsLibraryStore(Db).Load("a"));
+        var items = (System.Collections.IEnumerable)typeof(SE_System).GetProperty(listName)!.GetValue(restored)!;
+        var reloadedItem = Assert.Single(items.Cast<object>());
+        Assert.Equal(type, reloadedItem.GetType());
+        if (text is not null) Assert.Equal(text.GetValue(item), text.GetValue(reloadedItem));
+        using var connection = new SqliteConnection("Data Source=" + Db + ";Pooling=False");
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = $"SELECT JsonPath FROM \"{type.Name}\" WHERE PropertyId=$id AND ProjectId='a' AND SystemId=$system";
+        command.Parameters.AddWithValue("$id", id);
+        command.Parameters.AddWithValue("$system", system.ID!);
+        var path = Assert.IsType<string>(command.ExecuteScalar());
+        var exported = ObjectPropertyColumns.DeserializeObject(File.ReadAllText(path), type);
+        if (text is not null) Assert.Equal(text.GetValue(item), text.GetValue(exported));
+        var exportedSystem = (SE_System)ObjectPropertyColumns.DeserializeObject(File.ReadAllText(store.GetJsonPath(system.ID!)), typeof(SE_System));
+        Assert.Single(((System.Collections.IEnumerable)typeof(SE_System).GetProperty(listName)!.GetValue(exportedSystem)!).Cast<object>());
+        Assert.Empty(store.Load("b"));
+    }
+
+    [Fact]
+    public void FailedPropertyExportRollsBackObjectRowAndMembership()
+    {
+        var store = new SystemsLibraryStore(Db);
+        var system = new SE_System { Name = "Vehicle" };
+        store.SaveNew(system, "a");
+        store.Update("a", system);
+        var original = File.ReadAllText(store.GetJsonPath(system.ID!));
+        var propertyFolder = Path.Combine(folder, "Systems", "Properties");
+        File.WriteAllText(propertyFolder, "Blocks creation of a property export directory");
+        Assert.ThrowsAny<IOException>(() => store.SaveNewListItem("a", system, "Parameters", new CAD.CAD_Parameter { Name = "Mass" }));
+        Assert.Empty(system.Parameters);
+        Assert.Empty(Assert.Single(store.Load("a")).Parameters);
+        Assert.Equal(original, File.ReadAllText(store.GetJsonPath(system.ID!)));
+        using var connection = new SqliteConnection("Data Source=" + Db + ";Pooling=False");
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT COUNT(*) FROM CAD_Parameter";
+        Assert.Equal(0L, command.ExecuteScalar());
+    }
     [Fact]
     public void NewSystemIsSavedAndLinkedOnlyToSelectedProject()
     {
@@ -29,6 +137,19 @@ public sealed class ProjectSystemsStoreTests : IDisposable
         Assert.Single(store.Load());
         Assert.Equal(system.ID,Assert.Single(store.Load("a")).ID);
         Assert.Equal(system.ID,Assert.Single(store.Load("b")).ID);
+    }
+    [Fact]
+    public void RemovingSystemUnlinksOnlyTheSelectedProjectAndKeepsLibraryRecord()
+    {
+        var store=new SystemsLibraryStore(Db);
+        var system=new SE_System{Name="Shared"};
+        store.SaveNew(system,"a");
+        store.AddToProject("b",system.ID!);
+        Assert.True(store.RemoveFromProject("a",system.ID!));
+        Assert.False(store.RemoveFromProject("a",system.ID!));
+        Assert.Empty(store.Load("a"));
+        Assert.Equal(system.ID,Assert.Single(store.Load("b")).ID);
+        Assert.Equal(system.ID,Assert.Single(store.Load()).ID);
     }
     [Fact]
     public void InvalidLinkRollsBackNewSystem()

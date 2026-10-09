@@ -3,6 +3,25 @@ using PDQStudio.Services;
 namespace PDQStudio.Tests;
 public sealed class CadPropertyEditingTests
 {
+    [Theory]
+    [InlineData(typeof(SE_Library.Controller), "ProportionalGain")]
+    [InlineData(typeof(SE_Library.Plant), "TimeConstantSeconds")]
+    public void ControlPopupsOnlyExposeClassSpecificProperties(Type type, string expected)
+    {
+        var properties = CadPropertyEditing.SystemListItemProperties(type);
+        Assert.NotEmpty(properties);
+        Assert.All(properties, property => Assert.Equal(type, property.DeclaringType));
+        Assert.Contains(properties, property => property.Name == expected);
+        Assert.DoesNotContain(properties, property => property.Name == "Name" || property.Name == "Subsystems");
+        Assert.Equal(CadPropertyEditing.Properties(type).Count(p => p.DeclaringType == type), properties.Length);
+    }
+
+    [Fact]
+    public void OtherSystemListItemEditorsKeepInheritedProperties()
+    {
+        Assert.Equal(CadPropertyEditing.Properties(typeof(SE_Library.SE_Test)),
+            CadPropertyEditing.SystemListItemProperties(typeof(SE_Library.SE_Test)));
+    }
     [Fact]
     public void NestedEditsSurviveSaveAndDoNotMutateOriginal()
     {

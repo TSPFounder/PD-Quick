@@ -43,6 +43,14 @@ internal static class CadPropertyEditing
     }
     public static PropertyInfo[] Properties(Type type)=>type.GetProperties(BindingFlags.Instance|BindingFlags.Public)
         .Where(IsInspectable).OrderBy(p=>p.DeclaringType==type?0:1).GroupBy(p=>p.Name).Select(g=>g.First()).ToArray();
+    /// <summary>Control object popups expose their own fields, without the inherited system aggregate.</summary>
+    public static PropertyInfo[] SystemListItemProperties(Type type)
+    {
+        var properties = Properties(type);
+        return type == typeof(SE_Library.Controller) || type == typeof(SE_Library.Plant)
+            ? properties.Where(p => p.DeclaringType == type).ToArray()
+            : properties;
+    }
     private static bool IsInspectable(PropertyInfo p)
     {
         try { return p.CanRead && !(p.PropertyType.Namespace?.StartsWith("Microsoft.Office",StringComparison.Ordinal)??false) && p.GetIndexParameters().Length==0; }

@@ -36,6 +36,21 @@ public sealed class SimulationsStoreTests : IDisposable
         Assert.Single(store.Load("b"));
     }
     [Fact]
+    public void RemoveIsProjectScopedAndDoesNotDeleteTheUnrealProject()
+    {
+        var store=new SimulationsStore(Db);
+        var path=Path.Combine(folder,"Factory.uproject");
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(path,"{}");
+        var first=store.Create("a","First","",path);
+        var second=store.Create("b","Second","","");
+        Assert.True(store.Remove("a",first.Id));
+        Assert.False(store.Remove("a",first.Id));
+        Assert.True(File.Exists(path));
+        Assert.Empty(store.Load("a"));
+        Assert.Equal(second,Assert.Single(store.Load("b")));
+    }
+    [Fact]
     public void InvalidInputsAreRejectedWithoutWritingRecords()
     {
         var store = new SimulationsStore(Db);

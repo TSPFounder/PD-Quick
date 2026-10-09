@@ -109,6 +109,13 @@ namespace PDQStudio.ViewModels
         [NotifyPropertyChangedFor(nameof(EditTooltip))]
         private Services.SavedFusionProject? _selectedFusionProject;
 
+        partial void OnSelectedFusionProjectChanged(Services.SavedFusionProject? value)
+        {
+            if (!IsFusion || value is null || value.ProjectId != _matlabProjectId) return;
+            try { _fusionProjectStore.SetCurrent(value); }
+            catch (Exception ex) { FusionProjectStatus = "Could not remember the current Fusion project: " + ex.Message; }
+        }
+
         [RelayCommand]
         private void RetryFusionSave()
         {
@@ -354,10 +361,13 @@ namespace PDQStudio.ViewModels
                 try
                 {
                     var selected = SelectedFusionProject;
-                    var projects = _fusionProjectStore.Load();
+                    var projects = _fusionProjectStore.Load(_matlabProjectId);
+                    var current = _fusionProjectStore.LoadCurrent(_matlabProjectId);
                     FusionProjects.Clear();
                     foreach (var project in projects) FusionProjects.Add(project);
-                    SelectedFusionProject = projects.FirstOrDefault(p => p.ProjectId == selected?.ProjectId && p.FusionId == selected?.FusionId) ?? projects.FirstOrDefault();
+                    SelectedFusionProject = projects.FirstOrDefault(p => p.FusionId == selected?.FusionId)
+                        ?? projects.FirstOrDefault(p => p.FusionId == current?.FusionId)
+                        ?? projects.FirstOrDefault();
                     StatusMessage = projects.Count == 0 ? "No Fusion projects saved in PD Quick yet." : string.Empty;
                 }
                 catch (Exception ex) { StatusMessage = "Could not load saved Fusion projects: " + ex.Message; }

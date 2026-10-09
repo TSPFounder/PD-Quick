@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Win32;
@@ -13,7 +14,9 @@ public sealed partial class WorldDetailViewModel
     [ObservableProperty] private string _simulationDescription = "";
     [ObservableProperty] private string _simulationProjectPath = "";
     [ObservableProperty] private string _simulationsStatus = "";
-    [ObservableProperty] private SimulationRecord? _selectedSimulation;
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(RemoveSimulationCommand))]
+    private SimulationRecord? _selectedSimulation;
 
     [RelayCommand]
     public void RefreshSimulations()
@@ -64,5 +67,22 @@ public sealed partial class WorldDetailViewModel
             SimulationsStatus = $"Created {record.Name}.";
         }
         catch (Exception ex) { SimulationsStatus = "Could not create simulation: " + ex.Message; }
+    }
+
+    private bool CanRemoveSimulation() => SelectedSimulation is not null;
+    [RelayCommand(CanExecute = nameof(CanRemoveSimulation))]
+    private void RemoveSimulation()
+    {
+        if (SelectedSimulation is not { } simulation) return;
+        if (MessageBox.Show($"Remove '{simulation.Name}' from this project and the database? Its Unreal project will be retained.",
+            "Remove Simulation", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        try
+        {
+            if (!_simulationsStore.Remove(World.WorldId.ToString(), simulation.Id))
+                throw new InvalidOperationException("The selected simulation is no longer in this project.");
+            RefreshSimulations();
+            SimulationsStatus = $"Removed {simulation.Name}. Its Unreal project was retained.";
+        }
+        catch (Exception ex) { SimulationsStatus = "Could not remove simulation: " + ex.Message; }
     }
 }

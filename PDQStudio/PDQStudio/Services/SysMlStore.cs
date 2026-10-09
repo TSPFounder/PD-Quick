@@ -184,4 +184,16 @@ public sealed class SysMlStore
                 reader.GetString(3), reader.GetString(4)));
         return records;
     }
+
+    public bool Remove(string projectId, string sysMlProjectId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(projectId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(sysMlProjectId);
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "DELETE FROM SysMl WHERE ProjectId=$project AND Id=$id";
+        command.Parameters.AddWithValue("$project", projectId);
+        command.Parameters.AddWithValue("$id", sysMlProjectId);
+        return command.ExecuteNonQuery() == 1;
+    }
 }

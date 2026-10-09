@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.IO;
+using System.Windows;
 using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -15,10 +16,12 @@ public sealed partial class WorldDetailViewModel
     [ObservableProperty] private string _sysMlStatus = "";
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(OpenSysMlProjectCommand))]
+    [NotifyCanExecuteChangedFor(nameof(RemoveSysMlProjectCommand))]
     private SysMlProject? _selectedSysMlProject;
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(OpenSysMlProjectCommand))]
     [NotifyCanExecuteChangedFor(nameof(CreateSysMlProjectCommand))]
+    [NotifyCanExecuteChangedFor(nameof(RemoveSysMlProjectCommand))]
     private bool _isSysMlBusy;
 
     [RelayCommand]
@@ -83,5 +86,22 @@ public sealed partial class WorldDetailViewModel
         }
         catch (Exception ex) { SysMlStatus = "Could not open UModel project: " + ex.Message; }
         finally { IsSysMlBusy = false; }
+    }
+
+    private bool CanRemoveSysMlProject() => !IsSysMlBusy && SelectedSysMlProject is not null;
+    [RelayCommand(CanExecute = nameof(CanRemoveSysMlProject))]
+    private void RemoveSysMlProject()
+    {
+        if (SelectedSysMlProject is not { } project) return;
+        if (MessageBox.Show($"Remove '{project.Name}' from this project and the database? Its UModel file will be retained.",
+            "Remove SysML Project", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        try
+        {
+            if (!_sysMlStore.Remove(World.WorldId.ToString(), project.Id))
+                throw new InvalidOperationException("The selected SysML project is no longer in this project.");
+            RefreshSysMlProjects();
+            SysMlStatus = $"Removed {project.Name}. Its UModel file was retained.";
+        }
+        catch (Exception ex) { SysMlStatus = "Could not remove SysML project: " + ex.Message; }
     }
 }

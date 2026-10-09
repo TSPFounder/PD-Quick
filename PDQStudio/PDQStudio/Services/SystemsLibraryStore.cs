@@ -6,9 +6,17 @@ using SE_Library;
 
 namespace PDQStudio.Services;
 
+public sealed record SystemPropertyItem(string Id, string Name, string SourceSystemId, object Model);
+
 /// <summary>PD Quick's systems table and persisted SE_System property aggregate.</summary>
 public sealed class SystemsLibraryStore
 {
+    public static readonly IReadOnlyDictionary<string, Type> ListItemTypes = new Dictionary<string, Type>
+    {
+        ["Parameters"] = typeof(CAD.CAD_Parameter), ["Dimensions"] = typeof(CAD.CAD_Dimension),
+        ["Tests"] = typeof(SE_Test), ["SensorGroups"] = typeof(SensorGroup),
+        ["Controllers"] = typeof(Controller), ["Plants"] = typeof(Plant), ["Interfaces"] = typeof(SE_Interface)
+    };
     private static readonly string[] Mapped = { "ID", "Name", "Description", "SystemType", "Subsystems" };
     public static string DefaultPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "PD Quick", "PDQuick.db");
@@ -167,7 +175,108 @@ public sealed class SystemsLibraryStore
         Update(projectId, system);
     }
 
-    public void Update(string projectId, SE_System system)
+    public void Update(string projectId, SE_System system) => UpdateCore(projectId, system);
+
+    public IReadOnlyList<SystemPropertyItem> LoadListItems(string listName)
+    {
+        if (!ListItemTypes.TryGetValue(listName, out var type)) throw new ArgumentException("Choose a supported property list.");
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=$table";
+        command.Parameters.AddWithValue("$table", type.Name);
+        if (Convert.ToInt32(command.ExecuteScalar()) == 0) return [];
+        ObjectPropertyColumns.Ensure(connection, type.Name, type, "PropertyId", "ProjectId", "SystemId", "JsonPath");
+        command.Parameters.Clear();
+        command.CommandText = $"SELECT PropertyId,SystemId FROM \"{type.Name}\" ORDER BY rowid";
+        var keys = new List<(string Id, string System)>();
+        using (var reader = command.ExecuteReader())
+            while (reader.Read()) keys.Add((reader.GetString(0), reader.GetString(1)));
+        var results = new List<SystemPropertyItem>();
+        foreach (var key in keys)
+        {
+            var model = CadPropertyEditing.Create(type);
+            ObjectPropertyColumns.Restore(connection, type.Name, "PropertyId", key.Id, model,
+                "PropertyId", "ProjectId", "SystemId", "JsonPath");
+            var label = new[] { "Name", "Title", "Description", "DimensionID", "Id", "ID" }
+                .Select(name => type.GetProperty(name)?.GetValue(model)?.ToString())
+                .FirstOrDefault(value => !string.IsNullOrWhiteSpace(value));
+            results.Add(new(key.Id, label ?? type.Name + " — " + key.Id, key.System, model));
+        }
+        return results.OrderBy(item => item.Name, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    public bool ContainsListItem(SE_System system, string listName, object candidate)
+    {
+        if (!ListItemTypes.TryGetValue(listName, out var type) || candidate.GetType() != type)
+            throw new ArgumentException("Choose an object of the correct system property type.");
+        var identity = type.GetProperty("Id") ?? type.GetProperty("ID") ?? type.GetProperty("DimensionID");
+        var key = identity?.GetValue(candidate)?.ToString();
+        var json = ObjectPropertyColumns.SerializeObject(candidate);
+        var items = (System.Collections.IEnumerable)typeof(SE_System).GetProperty(listName)!.GetValue(system)!;
+        return items.Cast<object>().Any(item =>
+            (!string.IsNullOrWhiteSpace(key) && identity?.GetValue(item)?.ToString() == key) ||
+            ObjectPropertyColumns.SerializeObject(item) == json);
+    }
+
+    public object AddExistingListItem(string projectId, SE_System system, string listName, string propertyId)
+    {
+        ArgumentNullException.ThrowIfNull(system);
+        ArgumentException.ThrowIfNullOrWhiteSpace(propertyId);
+        ValidateParent(projectId, system.ID!);
+        var selected = LoadListItems(listName).SingleOrDefault(item => item.Id == propertyId)
+            ?? throw new InvalidOperationException("The selected property object no longer exists.");
+        if (ContainsListItem(system, listName, selected.Model))
+            throw new InvalidOperationException("That object is already in this system's list.");
+        var items = (System.Collections.IList)typeof(SE_System).GetProperty(listName)!.GetValue(system)!;
+        items.Add(selected.Model);
+        try { Update(projectId, system); return selected.Model; }
+        catch { items.Remove(selected.Model); throw; }
+    }
+
+    public string SaveNewListItem(string projectId, SE_System system, string listName, object item)
+    {
+        ArgumentNullException.ThrowIfNull(system);
+        ArgumentNullException.ThrowIfNull(item);
+        if (!ListItemTypes.TryGetValue(listName, out var type) || item.GetType() != type)
+            throw new ArgumentException("Choose an object of the correct system property type.");
+        ValidateParent(projectId, system.ID!);
+        var items = (System.Collections.IList)typeof(SE_System).GetProperty(listName)!.GetValue(system)!;
+        var id = Guid.NewGuid().ToString();
+        var identity = type.GetProperty("Id") ?? type.GetProperty("ID") ?? type.GetProperty("DimensionID");
+        if (identity?.PropertyType == typeof(string) && identity.SetMethod?.IsPublic == true &&
+            string.IsNullOrWhiteSpace(identity.GetValue(item) as string)) identity.SetValue(item, id);
+        var table = type.Name;
+        using (var schema = Open())
+        {
+            using var command = schema.CreateCommand();
+            command.CommandText = $"CREATE TABLE IF NOT EXISTS \"{table}\" (PropertyId TEXT PRIMARY KEY, ProjectId TEXT NOT NULL, SystemId TEXT NOT NULL REFERENCES SE_System(ID), JsonPath TEXT NOT NULL);";
+            command.ExecuteNonQuery();
+            ObjectPropertyColumns.Ensure(schema, table, type, "PropertyId", "ProjectId", "SystemId", "JsonPath");
+        }
+        var path = Path.Combine(Path.GetDirectoryName(GetJsonPath(system.ID!))!, "Properties", table, id + ".json");
+        items.Add(item);
+        try
+        {
+            UpdateCore(projectId, system, (connection, transaction) =>
+            {
+                using var command = connection.CreateCommand();
+                command.Transaction = transaction;
+                command.CommandText = $"INSERT INTO \"{table}\" (PropertyId,ProjectId,SystemId,JsonPath) VALUES($id,$project,$system,$path)";
+                command.Parameters.AddWithValue("$id", id);
+                command.Parameters.AddWithValue("$project", projectId);
+                command.Parameters.AddWithValue("$system", system.ID!);
+                command.Parameters.AddWithValue("$path", path);
+                command.ExecuteNonQuery();
+                ObjectPropertyColumns.Save(connection, transaction, table, "PropertyId", id, item, "PropertyId", "ProjectId", "SystemId", "JsonPath");
+            }, new Dictionary<string, string> { [path] = ObjectPropertyColumns.SerializeObject(item) });
+            return id;
+        }
+        catch { items.Remove(item); throw; }
+    }
+
+    private void UpdateCore(string projectId, SE_System system,
+        Action<SqliteConnection, SqliteTransaction>? saveRelated = null,
+        IReadOnlyDictionary<string, string>? relatedFiles = null)
     {
         ArgumentNullException.ThrowIfNull(system);
         ArgumentException.ThrowIfNullOrWhiteSpace(projectId);
@@ -193,34 +302,45 @@ public sealed class SystemsLibraryStore
         command.Parameters.AddWithValue("$project", projectId);
         if (command.ExecuteNonQuery() != 1) throw new InvalidOperationException("The selected system is no longer linked to this project.");
         ObjectPropertyColumns.Save(connection, transaction, "SE_System", "ID", systemId, system, Mapped);
-        var path = GetJsonPath(systemId);
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        var backup = path + "." + Guid.NewGuid().ToString("N") + ".bak";
-        bool replaced = false, hadFile = File.Exists(path);
+        saveRelated?.Invoke(connection, transaction);
+        var files = relatedFiles is null ? new Dictionary<string, string>() : new Dictionary<string, string>(relatedFiles);
+        files[GetJsonPath(systemId)] = ObjectPropertyColumns.SerializeObject(system);
+        var writes = new List<(string Path, string Temp, string Backup, bool HadFile)>();
+        var replaced = new List<(string Path, string Temp, string Backup, bool HadFile)>();
         try
         {
-            File.WriteAllText(temp, ObjectPropertyColumns.SerializeObject(system));
-            if (hadFile) File.Replace(temp, path, backup);
-            else File.Move(temp, path);
-            replaced = true;
+            foreach (var file in files)
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(file.Key)!);
+                var write = (Path: file.Key, Temp: file.Key + "." + Guid.NewGuid().ToString("N") + ".tmp",
+                    Backup: file.Key + "." + Guid.NewGuid().ToString("N") + ".bak", HadFile: File.Exists(file.Key));
+                writes.Add(write);
+                File.WriteAllText(write.Temp, file.Value);
+            }
+            foreach (var write in writes)
+            {
+                if (write.HadFile) File.Replace(write.Temp, write.Path, write.Backup);
+                else File.Move(write.Temp, write.Path);
+                replaced.Add(write);
+            }
             transaction.Commit();
         }
         catch
         {
-            if (replaced)
+            foreach (var write in replaced.AsEnumerable().Reverse())
             {
-                if (hadFile) File.Move(backup, path, true);
-                else File.Delete(path);
+                if (write.HadFile) File.Move(write.Backup, write.Path, true);
+                else File.Delete(write.Path);
             }
             throw;
         }
         finally
         {
-            if (File.Exists(temp)) File.Delete(temp);
+            foreach (var write in writes) if (File.Exists(write.Temp)) File.Delete(write.Temp);
         }
         // A leftover backup is harmless if another process holds it open.
-        try { if (File.Exists(backup)) File.Delete(backup); } catch (IOException) { }
+        foreach (var write in writes)
+            try { if (File.Exists(write.Backup)) File.Delete(write.Backup); } catch (IOException) { }
     }
 
     public void AddToProject(string projectId, string systemId)
@@ -233,6 +353,48 @@ public sealed class SystemsLibraryStore
         command.Parameters.AddWithValue("$project", projectId);
         command.Parameters.AddWithValue("$system", systemId);
         command.ExecuteNonQuery();
+    }
+
+    public bool RemoveFromProject(string projectId, string systemId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(projectId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(systemId);
+        using var connection = Open();
+        using var transaction = connection.BeginTransaction();
+
+        static bool TableExists(SqliteConnection connection, SqliteTransaction transaction, string table)
+        {
+            using var check = connection.CreateCommand();
+            check.Transaction = transaction;
+            check.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=$table";
+            check.Parameters.AddWithValue("$table", table);
+            return Convert.ToInt32(check.ExecuteScalar()) == 1;
+        }
+
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        if (TableExists(connection, transaction, "SystemDesign"))
+        {
+            command.CommandText = "DELETE FROM SystemDesign WHERE ProjectId=$project AND SystemId=$system";
+            command.Parameters.AddWithValue("$project", projectId);
+            command.Parameters.AddWithValue("$system", systemId);
+            command.ExecuteNonQuery();
+            command.Parameters.Clear();
+        }
+        if (TableExists(connection, transaction, "WBS"))
+        {
+            command.CommandText = "UPDATE WBS SET SystemId=NULL WHERE ProjectId=$project AND SystemId=$system";
+            command.Parameters.AddWithValue("$project", projectId);
+            command.Parameters.AddWithValue("$system", systemId);
+            command.ExecuteNonQuery();
+            command.Parameters.Clear();
+        }
+        command.CommandText = "DELETE FROM ProjectSystem WHERE ProjectId=$project AND SystemId=$system";
+        command.Parameters.AddWithValue("$project", projectId);
+        command.Parameters.AddWithValue("$system", systemId);
+        var removed = command.ExecuteNonQuery() == 1;
+        transaction.Commit();
+        return removed;
     }
 
     public IReadOnlyList<SE_System> LoadSubsystems(string parentSystemId)

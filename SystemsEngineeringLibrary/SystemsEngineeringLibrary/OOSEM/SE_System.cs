@@ -35,19 +35,6 @@ namespace SE_Library
         // Backing stores (mutable privately, exposed read-only)
         // -----------------------------
         public List<Person> MyUsers { get; set; }
-        /*
-        public List<CAD_Parameter> MyParameters { get; set; }
-        public List<CAD.Dimension> MyDimensions { get; set; }
-        public List<SystemRequirement> MyRequirements { get; set; }
-        
-        public List<SensorGroup> MySensorGroups { get; set; }
-        public List<Controller> MyControllers { get; set; }
-        public List<Plant> MyPlants { get; set; }
-        public List<CAD_Model> MyCADModels { get; set; }
-        public List<SE_SystemModel> MySystemModels { get; set; }
-        public List<CAD_Assembly> MySubassemblies { get; set; }
-        */
-
         private readonly List<CAD_Parameter> _parameters = new();
         private readonly List<CAD_Dimension> _dimensions = new();
         private readonly List<SE_Test> _tests = new();
@@ -60,11 +47,6 @@ namespace SE_Library
         private readonly List<SE_SystemModel> _systemModels = new();
         private readonly List<CAD_Assembly> _mySubassemblies = new();
         private readonly List<SE_System> _subsystems = new();
-        /*
-        private readonly List<DWM_Design> _designs = new();
-        private readonly List<DWM_Analysis> _analyses = new();        
-        private readonly List<DWM_Inspection> _inspections = new();        
-        */
 
         // -----------------------------
         // Construction
@@ -114,23 +96,11 @@ namespace SE_Library
 
         public SE_Test? CurrentTest { get; set; }
         public SE_Interface? CurrentInterface { get; set; }
-        /*
-        public DWM_Design? CurrentDesign { get; set; }
-        public DWM_Analysis? CurrentAnalysis { get; set; }        
-        public DWM_Inspection? CurrentInspection { get; set; }        
-        public SimscapeElement? CurrentSimscapeElement { get; set; }
-        */
 
         // Other singletons
         public CAD_Parameter? Weight { get; set; }
         public CAD_Assembly? MyAssembly { get; set; }
         public WorkBreakdownStructure? MyWBS { get; set; }
-        /*
-        public DWM_SystemManager? MySysMgr { get; set; }
-        public DWM_Interface? MyUserInterface { get; set; }
-        public SimulinkBlock? MySimulinkBlock { get; set; }
-        public SimscapeElement? MySimscapeElement { get; set; }
-        */
 
         //  Lists (read-only exposures)
         public IReadOnlyList<CAD_Parameter> Parameters => _parameters;
@@ -144,13 +114,6 @@ namespace SE_Library
         public IReadOnlyList<SE_SystemModel> SystemModels => _systemModels;
         public IReadOnlyList<CAD_Assembly> Subassemblies => _mySubassemblies;
         public IReadOnlyList<SE_System> Subsystems => _subsystems;
-        /*
-        public IReadOnlyList<DWM_Design> Designs => _designs;
-        public IReadOnlyList<DWM_Analysis> Analyses => _analyses;
-        public IReadOnlyList<DWM_Inspection> Inspections => _inspections;        
-        public IReadOnlyList<DWM_Component> InterfacingComponents => _interfacingComponents;
-        public IReadOnlyList<SimscapeElement> SimscapeElements => _simscapeElements;
-        */
 
         // -----------------------------
         // Helper methods (idempotent adds; safe removes)
@@ -267,48 +230,9 @@ namespace SE_Library
         }
         public bool RemoveInterface(SE_Interface i) => i is not null && _interfaces.Remove(i);
 
-        /*
-        public void AddDesign(DWM_Design d)
-        {
-            if (d is null) throw new ArgumentNullException(nameof(d));
-            if (!_designs.Contains(d)) _designs.Add(d);
-        }
-        public bool RemoveDesign(DWM_Design d) => d is not null && _designs.Remove(d);
-
-        public void AddAnalysis(DWM_Analysis a)
-        {
-            if (a is null) throw new ArgumentNullException(nameof(a));
-            if (!_analyses.Contains(a)) _analyses.Add(a);
-        }
-        public bool RemoveAnalysis(DWM_Analysis a) => a is not null && _analyses.Remove(a);
-
-        
-        public void AddInspection(SE_Inspection i)
-        {
-            if (i is null) throw new ArgumentNullException(nameof(i));
-            if (!_inspections.Contains(i)) _inspections.Add(i);
-        }
-        public bool RemoveInspection(DWM_Inspection i) => i is not null && _inspections.Remove(i);      
-
-
-        public void AddInterfacingComponent(DWM_Component c)
-        {
-            if (c is null) throw new ArgumentNullException(nameof(c));
-            if (!_interfacingComponents.Contains(c)) _interfacingComponents.Add(c);
-        }
-        public bool RemoveInterfacingComponent(DWM_Component c) => c is not null && _interfacingComponents.Remove(c);
-
-        public void AddSimscapeElement(SimscapeElement e)
-        {
-            if (e is null) throw new ArgumentNullException(nameof(e));
-            if (!_simscapeElements.Contains(e)) _simscapeElements.Add(e);
-        }
-        public bool RemoveSimscapeElement(SimscapeElement e) => e is not null && _simscapeElements.Remove(e);
-        */
-
         // -----------------------------
         // Convenience actions
-        // -----------------------------        
+        // -----------------------------
 
         /// <summary>Minimal sanity check (Id or Name required).</summary>
         public bool IsValid(out string? reason)
@@ -323,7 +247,7 @@ namespace SE_Library
         }
 
         /// <summary>Clear all association lists.</summary>
-        /// 
+        ///
 
         public void ClearAllAssociations()
         {
@@ -339,11 +263,11 @@ namespace SE_Library
             _systemModels.Clear();
             _subsystems.Clear();
             /*
-            _users.Clear();       
-            _subassemblies.Clear();            
+            _users.Clear();
+            _subassemblies.Clear();
             _designs.Clear();
-            _analyses.Clear();            
-            _inspections.Clear();            
+            _analyses.Clear();
+            _inspections.Clear();
             _interfacingComponents.Clear();
             _simscapeElements.Clear();
             */

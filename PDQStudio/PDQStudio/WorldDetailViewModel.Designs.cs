@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Windows;
 using CAD;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -21,6 +22,7 @@ public sealed partial class WorldDetailViewModel
     {
         NewFusionProjectCommand.NotifyCanExecuteChanged();
         EditFusionProjectCommand.NotifyCanExecuteChanged();
+        RemoveDesignCommand.NotifyCanExecuteChanged();
     }
 
     [RelayCommand]
@@ -67,6 +69,23 @@ public sealed partial class WorldDetailViewModel
     {
         NewFusionProjectCommand.NotifyCanExecuteChanged();
         EditFusionProjectCommand.NotifyCanExecuteChanged();
+        RemoveDesignCommand.NotifyCanExecuteChanged();
+    }
+
+    [RelayCommand(CanExecute = nameof(CanUseSelectedDesign))]
+    private void RemoveDesign()
+    {
+        if (SelectedDesign is not { } design) return;
+        if (MessageBox.Show($"Remove '{design.Model.Name}' from this project and its database tables? Linked Fusion content will be retained.",
+            "Remove Design", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        try
+        {
+            if (!_designsStore.Remove(World.WorldId.ToString(), design.Id))
+                throw new InvalidOperationException("The selected design is no longer in this project.");
+            RefreshDesigns();
+            DesignsStatus = $"Removed {design.Model.Name}.";
+        }
+        catch (Exception ex) { DesignsStatus = "Could not remove design: " + ex.Message; }
     }
 
     [RelayCommand(CanExecute = nameof(CanUseSelectedDesign))]
@@ -107,8 +126,10 @@ public sealed partial class WorldDetailViewModel
         var project = _designFusionProjects.LoadForDesign(projectId, design.Id);
         if (project is null)
         {
-            project = _designFusionProjects.Load(projectId).FirstOrDefault(x =>
-                string.Equals(x.Name, design.Model.Name, StringComparison.OrdinalIgnoreCase));
+            var available = _designFusionProjects.Load(projectId);
+            project = _designFusionProjects.LoadCurrent(projectId)
+                ?? available.FirstOrDefault(x => string.Equals(x.Name, design.Model.Name, StringComparison.OrdinalIgnoreCase))
+                ?? available.FirstOrDefault();
             if (project is not null)
                 _designFusionProjects.LinkToDesign(projectId, design.Id, project.FusionId);
         }

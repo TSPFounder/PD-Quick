@@ -77,4 +77,16 @@ public sealed class AnalysesStore
                 reader.GetString(3), Enum.Parse<AnalysisModelType>(reader.GetString(4))));
         return models;
     }
+
+    public bool Remove(string projectId, string analysisId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(projectId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(analysisId);
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "DELETE FROM Analyses WHERE ProjectId=$project AND Id=$id";
+        command.Parameters.AddWithValue("$project", projectId);
+        command.Parameters.AddWithValue("$id", analysisId);
+        return command.ExecuteNonQuery() == 1;
+    }
 }

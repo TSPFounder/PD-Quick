@@ -12,6 +12,7 @@ public sealed partial class WorldDetailViewModel
     public ObservableCollection<SE_System> ProjectSystems { get; } = new();
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(EditSelectedSystemCommand))]
+    [NotifyCanExecuteChangedFor(nameof(RemoveProjectSystemCommand))]
     private SE_System? _selectedProjectSystem;
     [ObservableProperty] private string _systemsStatus = "";
 
@@ -39,6 +40,22 @@ public sealed partial class WorldDetailViewModel
     {
         if (SelectedProjectSystem is null) return;
         ShowProjectSystemPopup(false, SelectedProjectSystem.ID);
+    }
+    private bool CanRemoveProjectSystem() => SelectedProjectSystem is not null;
+    [RelayCommand(CanExecute = nameof(CanRemoveProjectSystem))]
+    private void RemoveProjectSystem()
+    {
+        if (SelectedProjectSystem is not { } system) return;
+        if (MessageBox.Show($"Remove '{system.Name}' from this project? The system will remain available in the Systems Library.",
+            "Remove System", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        try
+        {
+            if (!_projectSystemsStore.RemoveFromProject(World.WorldId.ToString(), system.ID!))
+                throw new InvalidOperationException("The selected system is no longer linked to this project.");
+            RefreshProjectSystems();
+            SystemsStatus = $"Removed {system.Name} from this project.";
+        }
+        catch (Exception ex) { SystemsStatus = "Could not remove system: " + ex.Message; }
     }
     private void ShowProjectSystemPopup(bool existing, string? editSystemId = null)
     {

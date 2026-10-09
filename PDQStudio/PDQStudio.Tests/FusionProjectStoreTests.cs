@@ -79,6 +79,23 @@ public sealed class FusionProjectStoreTests : IDisposable
         Assert.Null(store.LoadForDesign("other-parent", design.Id));
     }
 
+    [Fact]
+    public void CurrentFusionProjectIsRememberedPerParentProject()
+    {
+        var store = new FusionProjectStore(DatabasePath);
+        var first = new SavedFusionProject("parent", "first", "First", "", "Hub", "now");
+        var current = new SavedFusionProject("parent", "current", "Current", "", "Hub", "now");
+        var other = new SavedFusionProject("other", "other-current", "Other", "", "Hub", "now");
+        store.Save(first);
+        store.Save(current);
+        store.Save(other);
+        store.SetCurrent(current);
+        store.SetCurrent(other);
+        Assert.Equal(current, new FusionProjectStore(DatabasePath).LoadCurrent("parent"));
+        Assert.Equal(other, store.LoadCurrent("other"));
+        Assert.Null(store.LoadCurrent("missing"));
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_folder)) Directory.Delete(_folder, true);

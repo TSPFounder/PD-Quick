@@ -98,7 +98,11 @@ public partial class ProjectSystemWindow : Window
         {
             var setter = property.GetSetMethod(true);
             var field = new CadPropertyFields(property.Name, property.PropertyType, () => property.GetValue(system),
-                setter is null ? null : value => property.SetValue(system, value), ancestors, showFusionActions: false);
+                setter is null ? null : value => property.SetValue(system, value), ancestors, showFusionActions: false,
+                addNewItem: SystemsLibraryStore.ListItemTypes.ContainsKey(property.Name)
+                    ? type => AddNewListItem(system, property.Name, type) : null,
+                addExistingItem: SystemsLibraryStore.ListItemTypes.ContainsKey(property.Name)
+                    ? type => AddExistingListItem(system, property.Name) : null);
             _propertyFields.Add(field);
             PropertyFieldsPanel.Children.Add(field.View is Border ? field.View : new Border
             {
@@ -109,7 +113,38 @@ public partial class ProjectSystemWindow : Window
         PropertyFieldsPanel.Visibility = Visibility.Visible;
     }
 
+    private object? AddNewListItem(SE_System system, string propertyName, Type type)
+    {
+        var popup = new SystemListItemWindow(type, item =>
+        {
+            foreach (var field in _propertyFields) field.Apply();
+            system.Name = NameInput.Text;
+            system.Description = DescriptionInput.Text;
+            system.SystemType = (SE_System.SystemTypeEnum)TypeInput.SelectedItem;
+            _store.SaveNewListItem(_projectId, system, propertyName, item);
+            SavedSystemId = system.ID;
+        }) { Owner = this };
+        return popup.ShowDialog() == true ? popup.SavedItem : null;
+    }
+
     private void AddNewSubsystem_Click(object sender, RoutedEventArgs e) => ShowSubsystemPopup(false);
+
+    private object? AddExistingListItem(SE_System system, string propertyName)
+    {
+        foreach (var field in _propertyFields) field.Apply();
+        var available = _store.LoadListItems(propertyName)
+            .Where(item => !_store.ContainsListItem(system, propertyName, item.Model)).ToList();
+        var popup = new ExistingSystemPropertyWindow(propertyName, available, id =>
+        {
+            system.Name = NameInput.Text;
+            system.Description = DescriptionInput.Text;
+            system.SystemType = (SE_System.SystemTypeEnum)TypeInput.SelectedItem;
+            var item = _store.AddExistingListItem(_projectId, system, propertyName, id);
+            SavedSystemId = system.ID;
+            return item;
+        }) { Owner = this };
+        return popup.ShowDialog() == true ? popup.SavedItem : null;
+    }
     private void AddExistingSubsystem_Click(object sender, RoutedEventArgs e) => ShowSubsystemPopup(true);
 
     private void ShowSubsystemPopup(bool existing)

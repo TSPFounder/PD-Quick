@@ -15,7 +15,6 @@ public sealed partial class FusionEditProjectViewModel : ObservableObject
     private FusionCadObject? _savedObject;
     private FusionProjectFile? _fusionModel;
     private bool _changingType;
-    private string? _fusionOperationId;
 
     public string Title=>"Edit Design";
     public string DesignName=>_design?.Model.Name??_project.Name;
@@ -87,9 +86,9 @@ public sealed partial class FusionEditProjectViewModel : ObservableObject
             using var runner=new global::Fusion.Scripting.FusionPythonHttpRunner();
             var contents=await new FusionProjectContentsService(runner).ListAsync(_project.FusionId);
             _fusionModel=contents.Files.FirstOrDefault(x=>x.Type is "Part" or "Assembly" or "Hybrid");
-            Status=_fusionModel is null
-                ? "Edit the properties below. Add to CAD becomes available after a Part, Assembly, or Hybrid model is saved in the linked Fusion project."
-                : $"Fusion model available: {_fusionModel.Name}.";
+            Status=Model is CAD_Drawing && _fusionModel is null
+                ? "Save a Part, Assembly, or Hybrid model in the linked Fusion project before adding this drawing."
+                : $"Ready to add this {FusionTypeFor(Model)} to Fusion project {_project.Name}.";
         }
         catch(Exception ex){Status="Properties are available, but Fusion could not be inspected: "+ex.Message;}
         finally{IsBusy=false;OnPropertyChanged(nameof(CanAddToCad));}
@@ -124,23 +123,35 @@ public sealed partial class FusionEditProjectViewModel : ObservableObject
         Status=$"Saved {_savedObject.Name} to the {model.GetType().Name} table and updated {_savedObject.JsonPath}.";
     }
 
-    public bool CanAddToCad=>!IsBusy && _fusionModel is not null && Model is CAD_Part or CAD_Assembly;
+    public bool CanAddToCad=>!IsBusy && !_project.FusionId.StartsWith("local-design:",StringComparison.Ordinal)
+        && Model is CAD_Part or CAD_Assembly or CAD_Drawing
+        && (Model is not CAD_Drawing || _fusionModel is not null);
 
     public async Task AddToCadAsync(object model)
     {
-        if(model is not CAD_Part and not CAD_Assembly)throw new InvalidOperationException("Only CAD_Part and CAD_Assembly designs have an analogous Fusion component.");
-        if(_fusionModel is null)throw new InvalidOperationException("No saved Fusion model exists in the linked Fusion project.");
-        IsBusy=true;Status="Adding the design to Fusion...";
+        var type=FusionTypeFor(model);
+        if(_project.FusionId.StartsWith("local-design:",StringComparison.Ordinal))
+            throw new InvalidOperationException("Create and link a Fusion project before adding this design to CAD.");
+        if(type=="Drawing" && _fusionModel is null)
+            throw new InvalidOperationException("Save a Part, Assembly, or Hybrid model in this Fusion project to use as the drawing source.");
+        IsBusy=true;Status=$"Starting a new Fusion {type} in {_project.Name}...";
         try
         {
             using var runner=new global::Fusion.Scripting.FusionPythonHttpRunner();
-            var contents=new FusionProjectContentsService(runner);
-            await contents.OpenFileAsync(_project.FusionId,_fusionModel.Id);
-            _fusionOperationId??=Guid.NewGuid().ToString("N");
-            Status=await new FusionObjectCreator(runner).CreateAsync(_project.FusionId,model,_fusionOperationId);
+            await new FusionProjectContentsService(runner).NewAsync(
+                _project.FusionId,type,type=="Drawing"?_fusionModel!.Id:null);
+            Status=$"Started a new {type} in Fusion project {_project.Name}. Complete the Fusion workflow and save it to keep the design.";
         }
         finally{IsBusy=false;OnPropertyChanged(nameof(CanAddToCad));}
     }
+
+    private static string FusionTypeFor(object model)=>model switch
+    {
+        CAD_Drawing=>"Drawing",
+        CAD_Assembly=>"Assembly",
+        CAD_Part=>"Part",
+        _=>throw new InvalidOperationException("Add to CAD supports CAD_Part, CAD_Assembly, and CAD_Drawing designs.")
+    };
 
     private static string TypeFor(CAD_Model.CAD_ModelTypeEnum? type)=>type switch
     {

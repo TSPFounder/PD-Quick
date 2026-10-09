@@ -29,7 +29,7 @@
                 <Button Content="Save" Click="Save_Click" Style="{StaticResource PrimaryButtonStyle}" Margin="0 0 8 0"/>
                 <Button Content="Add to CAD" Click="AddToCad_Click" IsEnabled="{Binding CanAddToCad}"
                         Style="{StaticResource PrimaryButtonStyle}" Margin="0 0 8 0"
-                        ToolTip="Adds a component for a CAD_Part or CAD_Assembly to an existing Fusion model."/>
+                        ToolTip="Starts a Fusion Part, Assembly, or Drawing in the design's linked Fusion project."/>
                 <Button Content="Cancel" IsCancel="True" Style="{StaticResource GhostButtonStyle}"/>
             </WrapPanel>
             <TextBlock Grid.Row="4" Text="{Binding Status}" Style="{StaticResource MutedLabelStyle}"

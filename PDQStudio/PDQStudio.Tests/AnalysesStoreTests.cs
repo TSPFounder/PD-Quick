@@ -31,6 +31,17 @@ public sealed class AnalysesStoreTests : IDisposable
         Assert.Single(store.Load("b"));
     }
     [Fact]
+    public void RemoveIsProjectScoped()
+    {
+        var store=new AnalysesStore(Db);
+        var first=store.Create("a","First","",AnalysisModelType.Simulink);
+        var second=store.Create("b","Second","",AnalysisModelType.FEMAP);
+        Assert.True(store.Remove("a",first.Id));
+        Assert.False(store.Remove("a",first.Id));
+        Assert.Empty(store.Load("a"));
+        Assert.Equal(second,Assert.Single(store.Load("b")));
+    }
+    [Fact]
     public void InvalidInputDoesNotCreateRows()
     {
         var store = new AnalysesStore(Db);

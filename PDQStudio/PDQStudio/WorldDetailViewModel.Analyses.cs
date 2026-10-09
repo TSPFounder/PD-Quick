@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using PDQStudio.Services;
@@ -13,7 +14,9 @@ public sealed partial class WorldDetailViewModel
     [ObservableProperty] private string _analysisName = "";
     [ObservableProperty] private string _analysisDescription = "";
     [ObservableProperty] private string _analysesStatus = "";
-    [ObservableProperty] private AnalysisModel? _selectedAnalysis;
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(RemoveAnalysisCommand))]
+    private AnalysisModel? _selectedAnalysis;
 
     [RelayCommand]
     public void RefreshAnalyses()
@@ -47,5 +50,22 @@ public sealed partial class WorldDetailViewModel
             AnalysesStatus = $"Created {model.Name}.";
         }
         catch (Exception ex) { AnalysesStatus = "Could not create analysis model: " + ex.Message; }
+    }
+
+    private bool CanRemoveAnalysis() => SelectedAnalysis is not null;
+    [RelayCommand(CanExecute = nameof(CanRemoveAnalysis))]
+    private void RemoveAnalysis()
+    {
+        if (SelectedAnalysis is not { } analysis) return;
+        if (MessageBox.Show($"Remove '{analysis.Name}' from this project and the database?",
+            "Remove Analysis", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        try
+        {
+            if (!_analysesStore.Remove(World.WorldId.ToString(), analysis.Id))
+                throw new InvalidOperationException("The selected analysis is no longer in this project.");
+            RefreshAnalyses();
+            AnalysesStatus = $"Removed {analysis.Name}.";
+        }
+        catch (Exception ex) { AnalysesStatus = "Could not remove analysis model: " + ex.Message; }
     }
 }

@@ -37,7 +37,8 @@ internal sealed class CadPropertyFields
         button.Click+=(_,_)=>action();return button;
     }
     public CadPropertyFields(string name,Type type,Func<object?> get,Action<object?>? set,HashSet<object>? ancestors=null,
-        Func<object,Task<string>>? createInFusion=null,Func<Type,object?>? selectExisting=null,bool showFusionActions=true)
+        Func<object,Task<string>>? createInFusion=null,Func<Type,object?>? selectExisting=null,bool showFusionActions=true,
+        Func<Type,object?>? addNewItem=null,Func<Type,object?>? addExistingItem=null)
     {
         ancestors??=new HashSet<object>(ReferenceEqualityComparer.Instance);
         var panel=new StackPanel();
@@ -159,9 +160,18 @@ internal sealed class CadPropertyFields
                     Build();
                 }));
                 var canResize=(!items.IsReadOnly&&!items.IsFixedSize)||(items is Array && set is not null);
-                var add=Button("Add item",()=>Safe(()=>
+                var add=Button(addNewItem is null?"Add item":"Add New",()=>Safe(()=>
                 {
-                    Apply();var item=CadPropertyEditing.Create(itemType);
+                    Apply();
+                    if(addNewItem is not null)
+                    {
+                        // The popup persists and adds the object only after Save succeeds.
+                        var saved=addNewItem(itemType);
+                        if(saved is null)return;
+                        Fill(items.Count-1);Select(items.Count-1);edit.IsEnabled=true;remove.IsEnabled=canResize;
+                        return;
+                    }
+                    var item=CadPropertyEditing.Create(itemType);
                     if(items is Array && set is not null)
                     {
                         var replacement=Array.CreateInstance(itemType,items.Count+1);items.CopyTo(replacement,0);replacement.SetValue(item,items.Count);set(replacement);Build();
@@ -169,6 +179,16 @@ internal sealed class CadPropertyFields
                     else { items.Add(item);Fill(items.Count-1);Select(items.Count-1);edit.IsEnabled=true;remove.IsEnabled=canResize; }
                 }));
                 add.IsEnabled=canResize;buttons.Children.Add(add);buttons.Children.Add(edit);buttons.Children.Add(remove);
+                if(addExistingItem is not null)
+                {
+                    var existing=Button("Add Existing Item",()=>Safe(()=>
+                    {
+                        Apply();
+                        if(addExistingItem(itemType) is null)return;
+                        Fill(items.Count-1);Select(items.Count-1);edit.IsEnabled=true;remove.IsEnabled=canResize;
+                    }));
+                    existing.IsEnabled=canResize;buttons.Children.Insert(1,existing);
+                }
                 if(showFusionActions)buttons.Children.Add(FusionButton("Create Selected in Fusion",()=>selected<0?null:items[selected],itemType));
                 listbox.SelectionChanged+=(_,_)=>
                 {

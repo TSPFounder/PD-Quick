@@ -338,6 +338,7 @@
                             <Button Content="New System" Command="{Binding NewProjectSystemCommand}" Style="{StaticResource PrimaryButtonStyle}" Margin="0 0 10 0"/>
                             <Button Content="Add from DB" Command="{Binding AddProjectSystemFromDbCommand}" Style="{StaticResource GhostButtonStyle}" Margin="0 0 10 0"/>
                             <Button Content="Edit Selected System" Command="{Binding EditSelectedSystemCommand}" Style="{StaticResource PrimaryButtonStyle}" Margin="0 0 10 0"/>
+                            <Button Content="Remove" Command="{Binding RemoveProjectSystemCommand}" Style="{StaticResource GhostButtonStyle}" Margin="0 0 10 0"/>
                             <Button Content="Refresh" Command="{Binding RefreshProjectSystemsCommand}" Style="{StaticResource GhostButtonStyle}"/>
                         </StackPanel>
                         <ListBox ItemsSource="{Binding ProjectSystems}" SelectedItem="{Binding SelectedProjectSystem, Mode=TwoWay}"
@@ -368,6 +369,7 @@
                             <Button Content="Create" Command="{Binding CreateDesignCommand}" Style="{StaticResource PrimaryButtonStyle}" Margin="0 0 10 0"/>
                             <Button Content="New Fusion Project" Command="{Binding NewFusionProjectCommand}" Style="{StaticResource PrimaryButtonStyle}" Margin="0 0 10 0"/>
                             <Button Content="Edit" Command="{Binding EditFusionProjectCommand}" Style="{StaticResource PrimaryButtonStyle}" Margin="0 0 10 0"/>
+                            <Button Content="Remove" Command="{Binding RemoveDesignCommand}" Style="{StaticResource GhostButtonStyle}" Margin="0 0 10 0"/>
                             <Button Content="Refresh" Command="{Binding RefreshDesignsCommand}" Style="{StaticResource GhostButtonStyle}"/>
                         </WrapPanel>
                         <ListBox ItemsSource="{Binding Designs}" SelectedItem="{Binding SelectedDesign, Mode=TwoWay}"
@@ -396,6 +398,7 @@
                             <ComboBox ItemsSource="{Binding AnalysisTypes}" SelectedItem="{Binding SelectedAnalysisType}" Width="180"
                                       AutomationProperties.Name="Analysis model type" Margin="0 0 12 0"/>
                             <Button Content="Create" Command="{Binding CreateAnalysisCommand}" Style="{StaticResource PrimaryButtonStyle}" Margin="0 0 10 0"/>
+                            <Button Content="Remove" Command="{Binding RemoveAnalysisCommand}" Style="{StaticResource GhostButtonStyle}" Margin="0 0 10 0"/>
                             <Button Content="Refresh" Command="{Binding RefreshAnalysesCommand}" Style="{StaticResource GhostButtonStyle}"/>
                         </WrapPanel>
                         <ListBox ItemsSource="{Binding Analyses}" SelectedItem="{Binding SelectedAnalysis, Mode=TwoWay}"
@@ -427,6 +430,7 @@
                             </DockPanel>
                             <WrapPanel Margin="0 14 0 12">
                                 <Button Content="Create" Command="{Binding CreateSimulationCommand}" Style="{StaticResource PrimaryButtonStyle}" Margin="0 0 10 0"/>
+                                <Button Content="Remove" Command="{Binding RemoveSimulationCommand}" Style="{StaticResource GhostButtonStyle}" Margin="0 0 10 0"/>
                                 <Button Content="Refresh" Command="{Binding RefreshSimulationsCommand}" Style="{StaticResource GhostButtonStyle}"/>
                             </WrapPanel>
                             <ListBox ItemsSource="{Binding Simulations}" SelectedItem="{Binding SelectedSimulation, Mode=TwoWay}"
@@ -456,6 +460,7 @@
                                 <Button Content="Create" Command="{Binding CreateSysMlProjectCommand}" Style="{StaticResource PrimaryButtonStyle}" Margin="0 0 10 0"/>
                                 <Button Content="Open" Command="{Binding OpenSysMlProjectCommand}" ToolTip="Open the selected project in Altova UModel." Style="{StaticResource PrimaryButtonStyle}" Margin="0 0 10 0"/>
                                 <Button Content="Create OOSEM Diagram" Click="CreateOosemDiagram_Click" Style="{StaticResource PrimaryButtonStyle}" Margin="0 0 10 0"/>
+                                <Button Content="Remove" Command="{Binding RemoveSysMlProjectCommand}" Style="{StaticResource GhostButtonStyle}" Margin="0 0 10 0"/>
                                 <Button Content="Refresh" Command="{Binding RefreshSysMlProjectsCommand}" Style="{StaticResource GhostButtonStyle}"/>
                             </WrapPanel>
                             <ListBox ItemsSource="{Binding SysMlProjects}" SelectedItem="{Binding SelectedSysMlProject, Mode=TwoWay}"

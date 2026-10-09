@@ -83,4 +83,16 @@ public sealed class SimulationsStore
                 reader.GetString(3), reader.GetString(4)));
         return records;
     }
+
+    public bool Remove(string projectId, string simulationId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(projectId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(simulationId);
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "DELETE FROM Simulations WHERE ProjectId=$project AND Id=$id";
+        command.Parameters.AddWithValue("$project", projectId);
+        command.Parameters.AddWithValue("$id", simulationId);
+        return command.ExecuteNonQuery() == 1;
+    }
 }

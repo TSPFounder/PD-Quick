@@ -44,6 +44,10 @@ public sealed class FusionProjectStore
                 );
                 CREATE INDEX IF NOT EXISTS IX_DesignFusionProject_FusionId
                     ON DesignFusionProject(ProjectId, FusionId);
+                CREATE TABLE IF NOT EXISTS CurrentFusionProject (
+                    ProjectId TEXT NOT NULL PRIMARY KEY,
+                    FusionId TEXT NOT NULL
+                );
                 """;
             command.ExecuteNonQuery();
             return connection;
@@ -129,6 +133,42 @@ public sealed class FusionProjectStore
             """;
         command.Parameters.AddWithValue("$project", projectId);
         command.Parameters.AddWithValue("$design", designId);
+        using var reader = command.ExecuteReader();
+        return reader.Read()
+            ? new(reader.GetString(0), reader.GetString(1), reader.GetString(2),
+                reader.GetString(3), reader.GetString(4), reader.GetString(5))
+            : null;
+    }
+
+    public void SetCurrent(SavedFusionProject project)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            INSERT INTO CurrentFusionProject(ProjectId,FusionId)
+            SELECT $project,$fusion
+            WHERE EXISTS(SELECT 1 FROM FusionProject WHERE ProjectId=$project AND FusionId=$fusion)
+            ON CONFLICT(ProjectId) DO UPDATE SET FusionId=excluded.FusionId;
+            """;
+        command.Parameters.AddWithValue("$project", project.ProjectId);
+        command.Parameters.AddWithValue("$fusion", project.FusionId);
+        if (command.ExecuteNonQuery() != 1)
+            throw new InvalidOperationException("The selected Fusion project is no longer available in this project.");
+    }
+
+    public SavedFusionProject? LoadCurrent(string projectId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(projectId);
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT f.ProjectId,f.FusionId,f.Name,f.Description,f.Hub,f.CreatedUtc
+            FROM CurrentFusionProject c
+            JOIN FusionProject f ON f.ProjectId=c.ProjectId AND f.FusionId=c.FusionId
+            WHERE c.ProjectId=$project;
+            """;
+        command.Parameters.AddWithValue("$project", projectId);
         using var reader = command.ExecuteReader();
         return reader.Read()
             ? new(reader.GetString(0), reader.GetString(1), reader.GetString(2),

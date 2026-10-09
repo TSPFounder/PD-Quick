@@ -168,4 +168,55 @@ public sealed class DesignsStore
         while(reader.Read())rows.Add(new(reader.GetString(0),reader.GetString(1),reader.GetString(2),reader.GetString(3),reader.GetString(4)));
         return rows;
     }
+
+    public bool Remove(string projectId, string designId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(projectId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(designId);
+        using var connection = Open();
+        using var transaction = connection.BeginTransaction();
+
+        static bool TableExists(SqliteConnection connection, SqliteTransaction transaction, string table)
+        {
+            using var check = connection.CreateCommand();
+            check.Transaction = transaction;
+            check.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=$table";
+            check.Parameters.AddWithValue("$table", table);
+            return Convert.ToInt32(check.ExecuteScalar()) == 1;
+        }
+
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        foreach (var table in FusionCadObjectStore.ObjectTypes.Values.Select(type => type.Name).Distinct())
+        {
+            if (!TableExists(connection, transaction, table)) continue;
+            command.CommandText = $"UPDATE [{table.Replace("]", "]]", StringComparison.Ordinal)}] SET DesignId=NULL WHERE ProjectId=$project AND DesignId=$design";
+            command.Parameters.AddWithValue("$project", projectId);
+            command.Parameters.AddWithValue("$design", designId);
+            command.ExecuteNonQuery();
+            command.Parameters.Clear();
+        }
+        if (TableExists(connection, transaction, "DesignFusionProject"))
+        {
+            command.CommandText = "DELETE FROM DesignFusionProject WHERE ProjectId=$project AND DesignId=$design";
+            command.Parameters.AddWithValue("$project", projectId);
+            command.Parameters.AddWithValue("$design", designId);
+            command.ExecuteNonQuery();
+            command.Parameters.Clear();
+        }
+        if (TableExists(connection, transaction, "SE_System"))
+        {
+            command.CommandText = "DELETE FROM SystemDesign WHERE ProjectId=$project AND DesignId=$design";
+            command.Parameters.AddWithValue("$project", projectId);
+            command.Parameters.AddWithValue("$design", designId);
+            command.ExecuteNonQuery();
+            command.Parameters.Clear();
+        }
+        command.CommandText = "DELETE FROM Designs WHERE ProjectId=$project AND Id=$design";
+        command.Parameters.AddWithValue("$project", projectId);
+        command.Parameters.AddWithValue("$design", designId);
+        var removed = command.ExecuteNonQuery() == 1;
+        transaction.Commit();
+        return removed;
+    }
 }

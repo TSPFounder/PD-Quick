@@ -42,6 +42,17 @@ public sealed class DesignsStoreTests : IDisposable
         Assert.Null(store.Load("a")[0].Model.Description);
     }
     [Fact]
+    public void RemoveDeletesOnlyTheSelectedProjectsDesign()
+    {
+        var store=new DesignsStore(Db);
+        var first=store.Create("a",new CAD_Model{Name="First"});
+        var second=store.Create("b",new CAD_Model{Name="Second"});
+        Assert.True(store.Remove("a",first.Id));
+        Assert.False(store.Remove("a",first.Id));
+        Assert.Empty(store.Load("a"));
+        Assert.Equal(second.Id,Assert.Single(store.Load("b")).Id);
+    }
+    [Fact]
     public void InvalidInputIsNotPersisted()
     {
         var store = new DesignsStore(Db);

@@ -87,6 +87,18 @@ public sealed class SysMlStoreTests : IDisposable
         Assert.Single(store.Load("a"));
     }
     [Fact]
+    public void RemoveIsProjectScopedAndRetainsTheUModelFile()
+    {
+        var store=new SysMlStore(Db);
+        var first=store.Create("a","First","",SaveTestProject);
+        var second=store.Create("b","Second","",SaveTestProject);
+        Assert.True(store.Remove("a",first.Id));
+        Assert.False(store.Remove("a",first.Id));
+        Assert.True(File.Exists(first.UModelProjectPath));
+        Assert.Empty(store.Load("a"));
+        Assert.Equal(second,Assert.Single(store.Load("b")));
+    }
+    [Fact]
     public void MissingAndNonUModelFilesCannotBeAdded()
     {
         var store = new SysMlStore(Db);
