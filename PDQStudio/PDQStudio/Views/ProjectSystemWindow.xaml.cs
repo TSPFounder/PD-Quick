@@ -94,7 +94,7 @@ public partial class ProjectSystemWindow : Window
         _propertyFields.Clear();
         var omitted = new HashSet<string>(StringComparer.Ordinal) { nameof(SE_System.Name), nameof(SE_System.Description), nameof(SE_System.SystemType), nameof(SE_System.Subsystems) };
         var ancestors = new HashSet<object>(ReferenceEqualityComparer.Instance) { system };
-        foreach (var property in CadPropertyEditing.Properties(typeof(SE_System)).Where(property => !omitted.Contains(property.Name)))
+        foreach (var property in CadPropertyEditing.Properties(typeof(SE_System)).Where(property => !omitted.Contains(property.Name) && !property.Name.StartsWith("Current", StringComparison.OrdinalIgnoreCase)))
         {
             var setter = property.GetSetMethod(true);
             var field = new CadPropertyFields(property.Name, property.PropertyType, () => property.GetValue(system),
