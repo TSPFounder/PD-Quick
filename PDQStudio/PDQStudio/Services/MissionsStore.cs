@@ -15,7 +15,7 @@ public sealed record MissionElementChoice(
 /// <summary>Persists the editable identification and narrative fields of project Mission objects.</summary>
 public sealed class MissionsStore
 {
-    private static readonly string[] Mapped = { "MissionID", "MissionName", "Description", "Narrative", "Theme", "Elements", "MissionRequirements" };
+    private static readonly string[] Mapped = { "MissionID", "MissionName", "Description", "Narrative", "Theme", "Elements", "MissionRequirements", "FlightPlan" };
     public string DatabasePath { get; }
     public MissionsStore(string? databasePath = null) =>
         DatabasePath = Path.GetFullPath(databasePath ?? SystemsLibraryStore.DefaultPath);
@@ -228,6 +228,13 @@ public sealed class MissionsStore
     }
 
     public IReadOnlyList<Mission> Load(string projectId)
+    {
+        var rows = LoadCore(projectId);
+        var plans = new FlightPlanStore(DatabasePath);
+        foreach (var mission in rows) mission.FlightPlan = plans.Load(mission.MissionID);
+        return rows;
+    }
+    private IReadOnlyList<Mission> LoadCore(string projectId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(projectId);
         using var connection = Open();

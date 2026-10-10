@@ -17,6 +17,7 @@ public sealed class RequirementsStore
     public RequirementsStore(string? databasePath = null) =>
         DatabasePath = Path.GetFullPath(databasePath ?? SystemsLibraryStore.DefaultPath);
 
+    internal void EnsureSchema() { using var connection = Open(); }
     private SqliteConnection Open()
     {
         new MissionsStore(DatabasePath).EnsureSchema();

@@ -27,6 +27,9 @@ namespace DWM.Shared.Tooling
     {
         public string Name { get; init; } = string.Empty;
 
+        /// <summary>Applicable release, where known. A descriptor is not a runtime license probe.</summary>
+        public string Release { get; init; } = string.Empty;
+
         /// <summary>As the tool reports it -- MATLAB's `ver` output, not a marketing name.</summary>
         public string Version { get; init; } = string.Empty;
 
@@ -121,9 +124,10 @@ namespace DWM.Shared.Tooling
         public IReadOnlyList<ToolComponent> Components { get; init; } = Array.Empty<ToolComponent>();
 
         /// <summary>True if a component with this name is licensed. Case-insensitive.</summary>
-        public bool HasComponent(string name) =>
+        public bool HasComponent(string name, string? release = null) =>
             name is not null &&
-            Components.Any(c => string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase));
+            Components.Any(c => string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase) &&
+                (release is null || string.Equals(c.Release, release, StringComparison.OrdinalIgnoreCase)));
 
         /// <summary>
         /// The tool's own limitation plus every component limitation, one per line.

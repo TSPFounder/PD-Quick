@@ -305,7 +305,7 @@ namespace PDQStudio.ViewModels
                 {
                     using var session = new MatlabComSession(allowLaunch: true, progId: selected.ProgId);
                     selected.VerifySession(session);
-                    session.Execute("pdq_toolbox_check = ''; pdq_toolbox_check = sprintf('Simulink installed=%d, license test=%d; Simscape installed=%d, license test=%d', ~isempty(ver('simulink')), license('test','SIMULINK'), ~isempty(ver('simscape')), license('test','Simscape'));");
+                    session.Execute("pdq_toolbox_check = ''; pdq_toolbox_check = sprintf('Simulink installed=%d, license test=%d; Simscape installed=%d, license test=%d; UAV Toolbox installed=%d, license test=%d; Mapping Toolbox installed=%d, license test=%d', ~isempty(ver('simulink')), license('test','SIMULINK'), ~isempty(ver('simscape')), license('test','Simscape'), ~isempty(ver('uav')), license('test','UAV_Toolbox'), ~isempty(ver('map')), license('test','MAP_Toolbox'));");
                     var report = session.GetCharArray("pdq_toolbox_check");
                     if (string.IsNullOrWhiteSpace(report)) throw new MatlabStageException("MATLAB did not return a toolbox report.");
                     return $"Connected to {selected.Release}. " + report

@@ -29,6 +29,8 @@ namespace DWM.Shared.Tooling
         public const string Femap = "femap";
         public const string Mystran = "mystran";
         public const string Datcom = "datcom";
+        public const string ArduPilotSitl = "ardupilot-sitl";
+        public const string MissionPlanner = "missionplanner";
 
         private readonly Dictionary<string, ToolDescriptor> _tools;
 
@@ -76,6 +78,20 @@ namespace DWM.Shared.Tooling
         {
             new()
             {
+                Id = ArduPilotSitl, DisplayName = "ArduPilot SITL", Kind = ToolKind.BatchExecutable,
+                ExecutableCandidates = new[] { @"C:\Program Files (x86)\Mission Planner\sitl\ArduCopter.exe", @"C:\Program Files (x86)\Mission Planner\sitl\arducopter.exe", "arducopter.exe" },
+                ArtifactExtensions = new[] { ".waypoints", ".parm" }, ResultExtensions = new[] { ".bin" },
+                KnownLimitation = "Simulator only. Configure its executable and vehicle parameters in the mission flight-plan window. Local owned process, TCP 5760, single-instance lease."
+            },
+            new()
+            {
+                Id = MissionPlanner, DisplayName = "Mission Planner", Kind = ToolKind.BatchExecutable,
+                ExecutableCandidates = new[] { @"C:\Program Files (x86)\Mission Planner\MissionPlanner.exe", @"C:\Program Files\Mission Planner\MissionPlanner.exe", "MissionPlanner.exe" },
+                ArtifactExtensions = new[] { ".waypoints" }, ResultExtensions = new[] { ".bin", ".tlog" },
+                KnownLimitation = "Real flight is manual. Load exported waypoints, then import the downloaded Dataflash log into PD Quick."
+            },
+            new()
+            {
                 Id = Matlab,
                 DisplayName = "MATLAB / Simulink",
                 Kind = ToolKind.InteractiveCom,
@@ -109,17 +125,18 @@ namespace DWM.Shared.Tooling
                 // recalling.
                 Components = new[]
                 {
-                    new ToolComponent { Name = "Simulink",               Version = "7.7" },
-                    new ToolComponent { Name = "Aerospace Blockset",     Version = "3.7" },
+                    new ToolComponent { Release = "R2011a", Name = "Simulink",               Version = "7.7" },
+                    new ToolComponent { Release = "R2011a", Name = "Aerospace Blockset",     Version = "3.7" },
                     // A distinct product from the Blockset, and one of the four the earlier
                     // inventory missed by treating "Aerospace" as a single item.
-                    new ToolComponent { Name = "Aerospace Toolbox",      Version = "2.7" },
-                    new ToolComponent { Name = "Control System Toolbox", Version = "9.1" },
-                    new ToolComponent { Name = "Fixed-Point Toolbox",    Version = "3.3" },
-                    new ToolComponent { Name = "Optimization Toolbox",   Version = "6.0" },
+                    new ToolComponent { Release = "R2011a", Name = "Aerospace Toolbox",      Version = "2.7" },
+                    new ToolComponent { Release = "R2011a", Name = "Control System Toolbox", Version = "9.1" },
+                    new ToolComponent { Release = "R2011a", Name = "Fixed-Point Toolbox",    Version = "3.3" },
+                    new ToolComponent { Release = "R2011a", Name = "Optimization Toolbox",   Version = "6.0" },
                     new ToolComponent
                     {
                         Name = "Partial Differential Equation Toolbox",
+                        Release = "R2011a",
                         Version = "1.0.18",
                         // CONFIRMED 2026-08-05, and the reason ToolComponent carries a limit of
                         // its own. The R2011a pdetool line is 2-D only; 3-D geometry arrived in
@@ -131,10 +148,13 @@ namespace DWM.Shared.Tooling
                             "3-D problem returns plausible numbers rather than an error. " +
                             "Structural work goes to MYSTRAN/FEMAP, which are 3-D."
                     },
-                    new ToolComponent { Name = "Simulink Control Design",      Version = "3.3" },
-                    new ToolComponent { Name = "Simulink Design Optimization", Version = "1.2.1" },
-                    new ToolComponent { Name = "Simulink Verification and Validation", Version = "3.1" },
-                    new ToolComponent { Name = "Symbolic Math Toolbox",        Version = "5.6" }
+                    new ToolComponent { Release = "R2011a", Name = "Simulink Control Design",      Version = "3.3" },
+                    new ToolComponent { Release = "R2011a", Name = "Simulink Design Optimization", Version = "1.2.1" },
+                    new ToolComponent { Release = "R2011a", Name = "Simulink Verification and Validation", Version = "3.1" },
+                    new ToolComponent { Release = "R2011a", Name = "Symbolic Math Toolbox",        Version = "5.6" },
+                    // R2025b capability inventory. Run ver/license checks for actual session availability.
+                    new ToolComponent { Release = "R2025b", Name = "UAV Toolbox", Version = "R2025b", KnownLimitation = "Requires R2025b; unavailable in R2011a." },
+                    new ToolComponent { Release = "R2025b", Name = "Mapping Toolbox", Version = "R2025b", KnownLimitation = "Availability is checked in the selected MATLAB session." }
                 }
             },
             new()

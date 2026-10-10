@@ -76,7 +76,10 @@ namespace PDQStudio.Tests
             Assert.True(matlab.HasComponent("Aerospace Blockset"));
             Assert.True(matlab.HasComponent("Aerospace Toolbox"));
 
-            Assert.Equal(11, matlab.Components.Count);
+            Assert.Equal(11, matlab.Components.Count(c => c.Release == "R2011a"));
+            Assert.True(matlab.HasComponent("UAV Toolbox", "R2025b"));
+            Assert.False(matlab.HasComponent("UAV Toolbox", "R2011a"));
+            Assert.True(matlab.HasComponent("Mapping Toolbox", "R2025b"));
 
             // Every component version-stamped. A version-less toolbox name is what produced the
             // wrong claim, and pinning tool versions per project is a standing principle.

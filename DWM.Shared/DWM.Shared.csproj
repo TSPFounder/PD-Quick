@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
@@ -15,6 +15,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="MavLinkSharp" Version="1.14.0" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.9" />
   </ItemGroup>
 
@@ -38,6 +39,7 @@
     naming the path it wanted, which is the right way for this to break.
   -->
   <ItemGroup>
+    <ProjectReference Include="..\SystemsEngineeringLibrary\SystemsEngineeringLibrary\SystemsEngineeringLibrary.csproj" />
     <ProjectReference Include="..\CAD_Library\CAD_Library\CAD_Library.csproj" />
     <ProjectReference Include="..\FusionLibrary\FusionLibrary\FusionLibrary.csproj" />
   </ItemGroup>

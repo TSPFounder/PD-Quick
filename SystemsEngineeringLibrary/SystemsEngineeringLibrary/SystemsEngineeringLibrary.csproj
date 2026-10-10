@@ -5,16 +5,7 @@
     <Nullable>enable</Nullable>
     <GenerateDependencyFile>false</GenerateDependencyFile>
   </PropertyGroup>
-  <!-- Exclude legacy root-level files that use Microsoft.Office.Interop.Word,
-       ApplicationLibrary, CAD_Library and MathematicsLibrary — none of which
-       exist in the DWM dotnet build. The DWM pipeline only needs the OOSEM\
-       subfolder (DWM_Project, Actor, UseCase, SystemRequirement, Architecture,
-       OOSEMBuilder). The wildcard without ** removes root-level files only;
-       OOSEM\*.cs are still included automatically by the SDK glob. -->
-  <ItemGroup>
-    <Compile Remove="*.cs" />
-  </ItemGroup>
-  <ItemGroup>
+<ItemGroup>
     <Reference Include="ApplicationLibrary">
       <HintPath>..\..\CAD_Library\CAD_Library\lib\ApplicationLibrary.dll</HintPath>
     </Reference>

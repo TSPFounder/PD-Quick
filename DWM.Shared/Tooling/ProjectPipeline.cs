@@ -49,6 +49,7 @@ namespace DWM.Shared.Tooling
         /// than leaving a slot permanently unticked.
         /// </summary>
         public bool IsOptional { get; init; }
+        public bool IsAutomatic { get; init; } = true;
 
         public override string ToString() => $"{Label} [{Id}]" + (ToolId is null ? "" : $" -> {ToolId}");
     }
@@ -71,6 +72,17 @@ namespace DWM.Shared.Tooling
         /// this model changes nothing visible on day one -- a migration nobody notices is the
         /// only kind worth attempting on a UI that cannot be built on the test agent.
         /// </summary>
+        /// <summary>Mission-owned UAV workflow. A skipped optional stage continues; an attempted failed check blocks.</summary>
+        public static ProjectPipeline WithUavMission() => new(new[]
+        {
+            new PipelineStageDefinition { Id = "flight-plan-export", Label = "Export flight plan", ArtifactPath = "mission.waypoints" },
+            new PipelineStageDefinition { Id = "route", Label = "Terrain check", ToolId = ToolRegistry.Matlab, IsOptional = true },
+            new PipelineStageDefinition { Id = "trajectory", Label = "Trajectory preview", ToolId = ToolRegistry.Matlab },
+            new PipelineStageDefinition { Id = "sitl-flight", Label = "SITL flight", ToolId = ToolRegistry.ArduPilotSitl },
+            new PipelineStageDefinition { Id = "flight-comparison-simulated", Label = "Compare simulated log", ToolId = ToolRegistry.Matlab },
+            new PipelineStageDefinition { Id = "real-flight", Label = "Real flight (manual)", ToolId = ToolRegistry.MissionPlanner, IsAutomatic = false },
+            new PipelineStageDefinition { Id = "flight-comparison-flown", Label = "Compare imported flight log", ToolId = ToolRegistry.Matlab }
+        });
         public static ProjectPipeline Default() => new(new[]
         {
             new PipelineStageDefinition { Id = "sysml",   Label = "SysML",   ToolId = ToolRegistry.UModel },

@@ -256,6 +256,7 @@
                                 <Button Content="Create" Command="{Binding CreateMissionCommand}" Style="{StaticResource PrimaryButtonStyle}" Margin="0 0 10 0"/>
                                 <Button Content="Edit" Command="{Binding EditMissionCommand}" Style="{StaticResource GhostButtonStyle}" Margin="0 0 10 0"/>
                                 <Button Content="Add Mission Element" Command="{Binding AddMissionElementCommand}" Style="{StaticResource GhostButtonStyle}" Margin="0 0 10 0"/>
+                                <Button Content="Flight plan" Command="{Binding FlightPlanCommand}" Style="{StaticResource GhostButtonStyle}" Margin="0 0 10 0"/>
                                 <Button Content="Remove" Command="{Binding RemoveMissionCommand}" Style="{StaticResource GhostButtonStyle}" Margin="0 0 10 0"/>
                                 <Button Content="Refresh" Command="{Binding RefreshMissionsCommand}" Style="{StaticResource GhostButtonStyle}"/>
                             </WrapPanel>

@@ -13,6 +13,7 @@ public sealed partial class WorldDetailViewModel
     public ObservableCollection<Mission> ProjectMissions { get; } = new();
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(EditMissionCommand))]
+    [NotifyCanExecuteChangedFor(nameof(FlightPlanCommand))]
     [NotifyCanExecuteChangedFor(nameof(AddMissionElementCommand))]
     [NotifyCanExecuteChangedFor(nameof(RemoveMissionCommand))]
     private Mission? _selectedMission;
@@ -36,6 +37,13 @@ public sealed partial class WorldDetailViewModel
 
     [RelayCommand]
     private void CreateMission() => ShowMissionPopup(null);
+
+    [RelayCommand(CanExecute = nameof(HasSelectedMission))]
+    private void FlightPlan()
+    {
+        if (SelectedMission is { } mission)
+            new FlightPlanWindow(World.WorldId, mission) { Owner = Application.Current?.MainWindow }.ShowDialog();
+    }
 
     private bool HasSelectedMission() => SelectedMission is not null;
 

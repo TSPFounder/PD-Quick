@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 
 using System;
 using System.Collections.Generic;
@@ -60,6 +60,7 @@ namespace SE_Library
         /// Overall mission theme.
         /// </summary>
         public string Theme { get; set; } = string.Empty;
+        public FlightPlan? FlightPlan { get; set; }
 
         // --------------------------------------------------------------------
         // People
