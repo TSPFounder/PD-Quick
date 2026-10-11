@@ -1,14 +1,16 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text.Json;
 using DWM.Shared.Tooling;
 using SE_Library;
+using DWM.Shared.Tooling.Uav;
 
 namespace DWM.Shared.Matlab;
 
 public enum UavStage { Terrain, Trajectory, Comparison }
 public sealed record UavMissionStageRequest(FlightPlan Plan, MatlabInstallation Installation,
-    string CodeDirectory, string PlanFile, string OutputDirectory, UavStage Stage, string? FlightLog = null);
-public sealed record UavMissionStageResult(ToolRun Run, string? SummaryJson, bool Skipped);
+    string CodeDirectory, string PlanFile, string OutputDirectory, UavStage Stage, string? FlightLog = null, bool RequireParameterParity = false);
+public sealed record UavMissionStageResult(ToolRun Run, string? SummaryJson, bool Skipped)
+{ public FlightEvidenceOutcome Outcome { get; init; } = FlightEvidenceOutcome.Inconclusive; }
 
 public sealed class UavMissionStageService
 {
@@ -20,6 +22,7 @@ public sealed class UavMissionStageService
     private UavMissionStageResult RunCore(UavMissionStageRequest r, IMatlabSession session)
     {
         var started = DateTime.UtcNow; var warnings = new List<string>();
+        var outcome = FlightEvidenceOutcome.ExecutionError;
         string? failure = null, summary = null; bool skipped = false;
         var prefix = r.Stage switch { UavStage.Terrain => "route", UavStage.Trajectory => "trajectory", _ => "flight_comparison" };
         var outputs = new List<string>();
@@ -50,12 +53,33 @@ public sealed class UavMissionStageService
             {
                 Directory.CreateDirectory(r.OutputDirectory);
                 var requestFile = Path.Combine(r.OutputDirectory, "plan.json");
-                File.WriteAllText(requestFile, JsonSerializer.Serialize(r.Plan));
+                var planRequest = JsonSerializer.SerializeToNode(r.Plan)!;
+                planRequest["RequireParameterParity"] = r.RequireParameterParity;
+                planRequest["ExpectedParameters"] = JsonSerializer.SerializeToNode(WaypointsFile.RequiredParameters(r.Plan));
+                File.WriteAllText(requestFile, planRequest.ToJsonString());
                 Guard($"addpath({L(r.CodeDirectory)});");
                 if (r.Stage != UavStage.Terrain)
                     Guard("assert(~isempty(ver('uav')) && license('test','UAV_Toolbox'),'UAV Toolbox is not installed or licensed.');");
                 var function = r.Stage switch { UavStage.Terrain => "pdqCheckRoute", UavStage.Trajectory => "pdqSimulateMission", _ => "pdqCompareFlight" };
-                Guard($"{function}({L(r.PlanFile)},{L(requestFile)},{L(r.OutputDirectory)},{L(r.FlightLog ?? "")});");
+                var stagePlanFile = r.PlanFile;
+                if (r.Stage == UavStage.Trajectory)
+                {
+                    // The multirotor parser cannot model fixed-wing turns or transition dynamics.
+                    // Translate only a temporary geometry preview; exported and uploaded missions stay VTOL.
+                    var preview = JsonSerializer.Deserialize<FlightPlan>(JsonSerializer.Serialize(r.Plan))!;
+                    preview.VehicleProfile = FlightVehicleProfile.ArduCopter;
+                    preview.Items.RemoveAll(i => i.Command == 3000);
+                    for (var i = 0; i < preview.Items.Count; i++)
+                    {
+                        preview.Items[i].Seq = i + 1;
+                        if (preview.Items[i].Command == 84) preview.Items[i].Command = 22;
+                        if (preview.Items[i].Command == 85) preview.Items[i].Command = 21;
+                    }
+                    stagePlanFile = Path.Combine(r.OutputDirectory, "reference-preview.waypoints");
+                    WaypointsFile.Write(preview, stagePlanFile, includeSpeed: false);
+                    if (r.Plan.IsQuadPlane) warnings.Add("QuadPlane/tailsitter preview shows route geometry only, with VTOL endpoints translated for MATLAB. It excludes airspeed, turn-radius, aerodynamic and transition dynamics; the original VTOL mission is used by SITL.");
+                }
+                Guard($"{function}({L(stagePlanFile)},{L(requestFile)},{L(r.OutputDirectory)},{L(r.FlightLog ?? "")});");
                 outputs.AddRange((r.Stage switch
                 {
                     UavStage.Terrain => new[] { "route_clearance.csv", "route_summary.json", "route_map.png" },
@@ -74,16 +98,34 @@ public sealed class UavMissionStageService
                     if (!double.IsFinite(n) || n < 0 && name != "MinClearanceM") throw new InvalidDataException("Invalid metric: " + name);
                     return n;
                 }
+                if (r.Stage == UavStage.Terrain)
+                {
+                    if (doc.RootElement.TryGetProperty("HomeElevationMismatchM", out var mismatch) && mismatch.GetDouble() > r.Plan.HomeElevationToleranceM)
+                        warnings.Add($"Typed home elevation differs from DEM by {mismatch.GetDouble():G} m; verify the home elevation and vertical datum.");
+                    if (r.Plan.RequireLineOfSight && doc.RootElement.GetProperty("LineOfSight").EnumerateArray().Any(v => !v.GetBoolean()))
+                    { outcome = FlightEvidenceOutcome.FailedRequirements; throw new InvalidDataException("Required home-to-waypoint line of sight is obstructed."); }
+                }
                 if (r.Stage == UavStage.Terrain && Metric("MinClearanceM") < r.Plan.MinClearanceM)
-                    throw new InvalidDataException($"Minimum terrain clearance is below {r.Plan.MinClearanceM.ToString(CultureInfo.InvariantCulture)} m.");
+                { outcome = FlightEvidenceOutcome.FailedRequirements; throw new InvalidDataException($"Minimum terrain clearance is below {r.Plan.MinClearanceM.ToString(CultureInfo.InvariantCulture)} m."); }
                 if (r.Stage == UavStage.Trajectory) _ = Metric("FlightTimeSeconds");
-                if (r.Stage == UavStage.Comparison && (Metric("MaxCrossTrackErrorM") > r.Plan.MaxCrossTrackErrorM || Metric("MaxAltitudeErrorM") > r.Plan.MaxAltitudeErrorM))
-                    throw new InvalidDataException("Flight log exceeds the plan's cross-track or altitude-error threshold.");
+                if (r.Stage == UavStage.Comparison)
+                {
+                    if (!doc.RootElement.TryGetProperty("EvidenceStatus", out var status) || status.GetString() != "Evaluated")
+                    { outcome = status.ValueKind == JsonValueKind.String && status.GetString() == "ExecutionError" ? FlightEvidenceOutcome.ExecutionError : FlightEvidenceOutcome.Inconclusive; throw new InvalidDataException(doc.RootElement.TryGetProperty("Reason", out var reason) ? reason.GetString() : "Log lacks ordered completion and relative-home altitude evidence."); }
+                    outcome = FlightEvidenceOutcome.ExecutionError;
+                    var cross = Metric("MaxCrossTrackErrorM"); var altitude = Metric("MaxAltitudeErrorM");
+                    var completed = doc.RootElement.GetProperty("RouteCompleted").GetBoolean();
+                    outcome = FlightEvidenceOutcome.FailedRequirements;
+                    if (!completed) throw new InvalidDataException("Flight did not reach every mission endpoint in order and land; see MissingSeq in the summary.");
+                    if (cross > r.Plan.MaxCrossTrackErrorM || altitude > r.Plan.MaxAltitudeErrorM)
+                        throw new InvalidDataException("Flight log exceeds the plan's cross-track or altitude-error threshold.");
+                }
+                outcome = FlightEvidenceOutcome.Passed;
             }
         }
         catch (Exception ex) { failure = ex.Message; }
         return new(new ToolRun { StageId = prefix, ToolId = ToolRegistry.Matlab, StartedUtc = started, Duration = DateTime.UtcNow - started,
             ResolvedVia = r.Installation.ProgId, Status = failure is not null ? ToolRunStatus.Failed : warnings.Count > 0 ? ToolRunStatus.SucceededWithWarnings : ToolRunStatus.Succeeded,
-            Inputs = new[] { r.PlanFile, r.FlightLog ?? "" }, Outputs = outputs, Warnings = warnings, FailureMessage = failure }, summary, skipped);
+            Inputs = new[] { r.PlanFile, r.FlightLog ?? "" }, Outputs = outputs, Warnings = warnings, FailureMessage = failure }, summary, skipped) { Outcome = skipped ? FlightEvidenceOutcome.Inconclusive : outcome };
     }
 }

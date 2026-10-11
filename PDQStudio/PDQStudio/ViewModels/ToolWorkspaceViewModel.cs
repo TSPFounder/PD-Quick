@@ -1,4 +1,4 @@
-// ToolWorkspaceViewModel.cs
+﻿// ToolWorkspaceViewModel.cs
 // Backs the one workspace window, for whichever tool it was opened on.
 //
 // ONE WINDOW, NOT SIX. The verbs are the same everywhere -- Create, Edit, Run, plus the run
@@ -783,6 +783,32 @@ namespace PDQStudio.ViewModels
         /// Run wtGui in an ALREADY-RUNNING MATLAB. Returns false when there is none, which is
         /// not a failure -- it is the signal to launch one instead.
         /// </summary>
+        [RelayCommand]
+        private async Task OpenStlPdeExampleAsync()
+        {
+            try
+            {
+                var directory = Path.Combine(AppContext.BaseDirectory, "tools", "pde");
+                var example = Path.Combine(directory, "exampleStlSection.m");
+                if (!File.Exists(example)) throw new FileNotFoundException("The STL/PDE example is missing. Rebuild the app.", example);
+                var selected = SaveMatlabSelection();
+                var command = $"edit({MatlabStageService.MatlabLiteral(example)});";
+                var attached = await Task.Run(() => TryOpenInRunningMatlab(directory, selected, command));
+                if (!attached) LaunchMatlabWithGui(directory, selected, command);
+                StatusMessage = "Opening the STL/PDE example in MATLAB. Edit the STL path, plane point and normal, then run the script. PDE Toolbox is required.";
+            }
+            catch (Exception ex) { StatusMessage = "Could not open STL/PDE example: " + ex.Message; }
+        }
+
+        private static string MatlabModelPathsCommand(string codeDirectory)
+        {
+            var helpers = Path.Combine(AppContext.BaseDirectory, "tools", "pde");
+            var command = $"addpath({MatlabStageService.MatlabLiteral(codeDirectory)},'-begin');";
+            if (Directory.Exists(helpers))
+                command += $"addpath({MatlabStageService.MatlabLiteral(helpers)},'-end');";
+            return command;
+        }
+
         private static bool TryOpenInRunningMatlab(string codeDirectory, MatlabInstallation selected, string openCommand)
         {
             MatlabComSession session;
@@ -803,7 +829,7 @@ namespace PDQStudio.ViewModels
                 selected.VerifySession(session);
 
                 session.Execute(MatlabStageService.BuildGuardedCommand(
-                    $"addpath({MatlabStageService.MatlabLiteral(codeDirectory)},'-begin');"));
+                    MatlabModelPathsCommand(codeDirectory)));
 
                 var pathError = session.GetCharArray(MatlabStageService.ErrorSentinel);
                 if (!string.IsNullOrWhiteSpace(pathError))
@@ -829,7 +855,7 @@ namespace PDQStudio.ViewModels
         private void LaunchMatlabWithGui(string codeDirectory, MatlabInstallation selected, string openCommand)
         {
             selected.Validate();
-            var command = $"assert(strcmp(version('-release'),'{selected.Release[1..]}'),'Wrong MATLAB release'); addpath({MatlabStageService.MatlabLiteral(codeDirectory)},'-begin'); {openCommand}";
+            var command = $"assert(strcmp(version('-release'),'{selected.Release[1..]}'),'Wrong MATLAB release'); {MatlabModelPathsCommand(codeDirectory)} {openCommand}";
             var start = new ProcessStartInfo(selected.ExecutablePath)
             {
                 WorkingDirectory = codeDirectory,

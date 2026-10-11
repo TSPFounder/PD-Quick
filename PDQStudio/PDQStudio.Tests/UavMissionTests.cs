@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using DWM.Shared.Matlab;
 using DWM.Shared.Tooling;
 using DWM.Shared.Tooling.Uav;
@@ -12,6 +12,37 @@ public sealed class UavMissionTests : IDisposable
     public UavMissionTests() => Directory.CreateDirectory(_dir);
     internal static FlightPlan Plan(string id = "mission") => new() { MissionID = id, HomeLat = 47, HomeLon = 8, HomeElevationM = 500,
         Items = [new() { Seq = 1, Command = 22, Lat = 47, Lon = 8, AltM = 30 }, new() { Seq = 2, Lat = 47.001, Lon = 8.001, AltM = 30 }, new() { Seq = 3, Command = 21, Lat = 47.001, Lon = 8.001, AltM = 0 }] };
+    internal static FlightPlan QuadPlan(FlightVehicleProfile profile = FlightVehicleProfile.ArduPlaneQuadPlane, string id="mission")
+    {
+        var p=Plan(id);p.VehicleProfile=profile;p.Items[0].Command=84;p.Items[0].AcceptanceRadiusM=0;p.Items[^1].Command=85;p.Items[^1].AcceptanceRadiusM=0;
+        p.Items.Insert(1,new(){Command=3000,TransitionState=4,AltM=0,AcceptanceRadiusM=0});
+        for(var i=0;i<p.Items.Count;i++)p.Items[i].Seq=i+1;
+        return p;
+    }
+    [Fact] public void VtolWaypointsPreserveTransitionAndValidateProfile()
+    {
+        var p=QuadPlan();var file=Path.Combine(_dir,"vtol.waypoints");WaypointsFile.Write(p,file);var loaded=WaypointsFile.Read(file,p.MissionID);
+        Assert.Equal(FlightVehicleProfile.ArduPlaneQuadPlane,loaded.VehicleProfile);Assert.Equal(4,loaded.Items[1].TransitionState);
+        Assert.Contains("3\t0\t2\t3000\t4\t0.000",File.ReadAllText(file));
+        var again=Path.Combine(_dir,"vtol-again.waypoints");WaypointsFile.Write(loaded,again);Assert.Equal(File.ReadAllText(file),File.ReadAllText(again));
+        p.VehicleProfile=FlightVehicleProfile.ArduCopter;Assert.Throws<ArgumentException>(p.Validate);
+        p=QuadPlan();p.Items[1].TransitionState=1;Assert.Throws<ArgumentException>(p.Validate);
+        p=QuadPlan();p.Items[^1].Command=20;Assert.Throws<ArgumentException>(p.Validate);
+        p=QuadPlan();p.Items[0].AcceptanceRadiusM=3;Assert.Throws<ArgumentException>(p.Validate);
+    }
+    [Fact] public void ExistingDatabaseMigratesAndVtolPlanPersistsToTablesAndJson()
+    {
+        var db=Path.Combine(_dir,"old.db");var missions=new MissionsStore(db);var mission=new Mission{MissionName="VTOL"};missions.Create("p",mission);
+        using(var c=new Microsoft.Data.Sqlite.SqliteConnection("Pooling=False;Data Source="+db))
+        {
+            c.Open();using var cmd=c.CreateCommand();cmd.CommandText="CREATE TABLE FlightPlan (MissionID TEXT PRIMARY KEY, HomeLat REAL, HomeLon REAL, HomeElevationM REAL, CruiseAltM REAL, SpeedMps REAL, TerrainCheckEnabled INTEGER, DemPath TEXT, MinClearanceM REAL, MaxCrossTrackErrorM REAL, MaxAltitudeErrorM REAL); CREATE TABLE FlightPlanItem (MissionID TEXT, Seq INTEGER, Command INTEGER, Lat REAL, Lon REAL, AltM REAL, AcceptanceRadiusM REAL, PRIMARY KEY(MissionID,Seq));";cmd.ExecuteNonQuery();
+        }
+        var store=new FlightPlanStore(db);store.Save(Plan(mission.MissionID));Assert.Equal(FlightVehicleProfile.ArduCopter,store.Load(mission.MissionID)!.VehicleProfile);
+        var plan=QuadPlan(FlightVehicleProfile.ArduPlaneTailsitter,mission.MissionID);plan.ObserverHeightM=4;plan.RequireLineOfSight=true;plan.HomeElevationToleranceM=7;store.Save(plan);
+        var loaded=store.Load(mission.MissionID)!;Assert.Equal(4,loaded.ObserverHeightM);Assert.True(loaded.RequireLineOfSight);Assert.Equal(7,loaded.HomeElevationToleranceM);Assert.Equal(plan.VehicleProfile,loaded.VehicleProfile);Assert.Equal(4,loaded.Items[1].TransitionState);
+        var json=System.Text.Json.JsonSerializer.Deserialize<FlightPlan>(File.ReadAllText(Path.Combine(store.MissionDirectory(mission.MissionID),"flight-plan.json")))!;
+        Assert.Equal(plan.VehicleProfile,json.VehicleProfile);json.Validate();
+    }
     [Fact] public void WaypointsRoundTripAndGoldenRowAreInvariant()
     {
         var culture = CultureInfo.CurrentCulture;
@@ -20,7 +51,7 @@ public sealed class UavMissionTests : IDisposable
             CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("de-DE");
             var path = Path.Combine(_dir, "route.waypoints"); WaypointsFile.Write(Plan(), path);
             Assert.Equal("QGC WPL 110", File.ReadLines(path).First());
-            Assert.Contains("2\t0\t3\t16\t0\t3.000\t0\t0\t47.0010000\t8.0010000\t30.000\t1", File.ReadAllText(path));
+            Assert.Contains("3\t0\t3\t16\t0\t3.000\t0\t0\t47.0010000\t8.0010000\t30.000\t1", File.ReadAllText(path));
             var loaded = WaypointsFile.Read(path, "mission"); Assert.Equal(500, loaded.HomeElevationM); Assert.Equal(3, loaded.Items.Count); Assert.Equal(47.001, loaded.Items[1].Lat);
             var again = Path.Combine(_dir, "again.waypoints"); WaypointsFile.Write(loaded, again); Assert.Equal(File.ReadAllText(path), File.ReadAllText(again));
         }
@@ -32,7 +63,7 @@ public sealed class UavMissionTests : IDisposable
         p = Plan(); p.Items[1].Lat = 91; Assert.Throws<ArgumentException>(p.Validate);
         p = Plan(); p.Items[1].AltM = double.NaN; Assert.Throws<ArgumentException>(p.Validate);
         var path = Path.Combine(_dir, "unsupported.waypoints"); WaypointsFile.Write(Plan(), path);
-        File.WriteAllText(path, File.ReadAllText(path).Replace("2\t0\t3", "2\t0\t0"));
+        File.WriteAllText(path, File.ReadAllText(path).Replace("3\t0\t3", "3\t0\t0"));
         Assert.Throws<InvalidDataException>(() => WaypointsFile.Read(path));
     }
     [Fact] public void StoreReplacesOnePlanAndMissionDeletionCascades()
@@ -53,7 +84,7 @@ public sealed class UavMissionTests : IDisposable
         missions.Create("p",mission);missions.Create("p",other);
         var requirements=new RequirementsStore(db);var id=requirements.Save("p",mission.MissionID,RequirementKind.MissionRequirement,"Cross-track <= 5 m");
         var wrong=requirements.Save("p",other.MissionID,RequirementKind.MissionRequirement,"Other requirement");
-        var store=new FlightPlanStore(db);var evidence=new FlightVerification{VerificationID=Guid.NewGuid().ToString(),MissionID=mission.MissionID,PlanSnapshot=Plan(mission.MissionID),EvidenceKind="Simulated",PassedNumericChecks=true};
+        var store=new FlightPlanStore(db);var evidence=new FlightVerification{VerificationID=Guid.NewGuid().ToString(),MissionID=mission.MissionID,PlanSnapshot=Plan(mission.MissionID),EvidenceKind="Simulated",Outcome=FlightEvidenceOutcome.Passed,PassedNumericChecks=true};
         Assert.Throws<InvalidOperationException>(()=>store.SaveEvidence(evidence,[wrong]));
         store.SaveEvidence(evidence,[id]);
         Assert.True(File.Exists(Path.Combine(store.MissionDirectory(mission.MissionID),"Evidence",evidence.VerificationID+".json")));
@@ -83,6 +114,17 @@ public sealed class UavMissionTests : IDisposable
         });
         Assert.False(result.Skipped); Assert.Equal(ToolRunStatus.Failed, result.Run.Status); Assert.Contains("clearance", result.Run.FailureMessage);
     }
+    [Fact] public void QuadPlanePreviewUsesTemporaryGeometryWithoutChangingVtolMission()
+    {
+        var plan=QuadPlan();var exported=Path.Combine(_dir,"mission.waypoints");WaypointsFile.Write(plan,exported);var original=File.ReadAllText(exported);
+        var result=new UavMissionStageService().Run(new(plan,MatlabInstallation.ForRelease("R2025b"),_dir,exported,_dir,UavStage.Trajectory),new FakeMatlab
+        {
+            ExecuteFunction=()=> { File.WriteAllText(Path.Combine(_dir,"trajectory.csv"),"data");File.WriteAllText(Path.Combine(_dir,"trajectory.png"),"image");File.WriteAllText(Path.Combine(_dir,"trajectory_summary.json"),"{\"FlightTimeSeconds\":60}"); }
+        });
+        Assert.True(result.Run.ProducedUsableOutput,result.Run.FailureMessage);Assert.Contains(result.Run.Warnings,w=>w.Contains("geometry only"));
+        Assert.Equal(original,File.ReadAllText(exported));Assert.Equal(84,plan.Items[0].Command);
+        var preview=WaypointsFile.Read(Path.Combine(_dir,"reference-preview.waypoints"));Assert.Equal(3,preview.Items.Count);Assert.Equal(22,preview.Items[0].Command);
+    }
     [Fact] public void PipelineHasManualFlightAndRegisteredTools()
     {
         var pipeline = ProjectPipeline.WithUavMission(); Assert.Equal(7, pipeline.Stages.Count);
@@ -98,7 +140,7 @@ public sealed class UavMissionTests : IDisposable
     {
         var result=new UavMissionStageService().Run(new(Plan(),MatlabInstallation.ForRelease("R2025b"),_dir,"route",_dir,UavStage.Comparison,"flight.bin"),new FakeMatlab
         {
-            ExecuteFunction=()=> {File.WriteAllText(Path.Combine(_dir,"flight_comparison.csv"),"sample");File.WriteAllText(Path.Combine(_dir,"flight_comparison_summary.json"),System.Text.Json.JsonSerializer.Serialize(new {MaxCrossTrackErrorM=crossTrack,MaxAltitudeErrorM=altitude}));}
+            ExecuteFunction=()=> {File.WriteAllText(Path.Combine(_dir,"flight_comparison.csv"),"sample");File.WriteAllText(Path.Combine(_dir,"flight_comparison_summary.json"),System.Text.Json.JsonSerializer.Serialize(new {EvidenceStatus="Evaluated",RouteCompleted=true,MaxCrossTrackErrorM=crossTrack,MaxAltitudeErrorM=altitude}));}
         });
         Assert.Equal(passed,result.Run.ProducedUsableOutput);Assert.False(result.Skipped);
     }
@@ -107,7 +149,7 @@ public sealed class UavMissionTests : IDisposable
         public bool Mapping = true; public Action? ExecuteFunction;
         public bool IsAttachedToExistingInstance => false;
         public void Dispose() { }
-        public string Execute(string command) { if (command.Contains("pdqCheckRoute(") || command.Contains("pdqCompareFlight(")) ExecuteFunction?.Invoke(); return ""; }
+        public string Execute(string command) { if (command.Contains("pdqSimulateMission(") || command.Contains("pdqCheckRoute(") || command.Contains("pdqCompareFlight(")) ExecuteFunction?.Invoke(); return ""; }
         public string GetCharArray(string variableName) => variableName switch { "pdq_release_check" => "2025b", "pdq_mapping_available" => Mapping ? "1" : "0", _ => "" };
     }
     public void Dispose() => Directory.Delete(_dir, true);

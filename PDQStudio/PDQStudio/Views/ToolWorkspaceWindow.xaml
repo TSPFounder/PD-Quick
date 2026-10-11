@@ -1,4 +1,4 @@
-<Window x:Class="PDQStudio.Views.ToolWorkspaceWindow"
+﻿<Window x:Class="PDQStudio.Views.ToolWorkspaceWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="{Binding Title}"
@@ -127,6 +127,8 @@
                 <StackPanel Orientation="Horizontal" Margin="0 8 0 0">
                     <Button Content="Save MATLAB choice" Command="{Binding SaveMatlabSettingsCommand}"
                             Style="{StaticResource WorkspaceButtonStyle}" Margin="0 0 8 0" />
+                    <Button Content="Open STL/PDE example" Command="{Binding OpenStlPdeExampleCommand}"
+                            Style="{StaticResource GhostButtonStyle}" Margin="0 0 8 0"/>
                     <Button Content="Check connection / toolboxes" Command="{Binding CheckMatlabCommand}"
                             Style="{StaticResource WorkspaceButtonStyle}" />
                 </StackPanel>

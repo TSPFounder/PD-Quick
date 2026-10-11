@@ -1,13 +1,13 @@
 function [cross,altitudeError] = pdqRouteErrors(p,lat,lon,alt)
 % Compare samples with the nearest 3-D route segment, including vertical flight phases.
-w=p.Items; a=p.HomeLat; b=p.HomeLon; z=0;
+w=p.Items; w=w([w.Command]~=3000); a=p.HomeLat; b=p.HomeLon; z=0;
 for k=1:numel(w)
     if w(k).Command==20
         % Copter RTL climbs to at least its configured cruise/RTL height, returns, then lands.
         zReturn=max(p.CruiseAltM,z(end));
         a(end+1,1)=a(end);b(end+1,1)=b(end);z(end+1,1)=zReturn;
     end
-    if w(k).Command==21 || w(k).Command==20
+    if ismember(w(k).Command,[21 85]) || w(k).Command==20
         % Transit to the landing/home position at the preceding route altitude, then descend.
         a(end+1,1)=w(k).Lat; b(end+1,1)=w(k).Lon; z(end+1,1)=z(end);
     end

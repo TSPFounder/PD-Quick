@@ -1,9 +1,27 @@
-using DWM.Shared.Tooling.Uav;
+﻿using DWM.Shared.Tooling.Uav;
 using DWM.Shared.Matlab;
 using Xunit.Abstractions;
+using SE_Library;
 namespace PDQStudio.Tests;
 public class SitlLiveTests(ITestOutputHelper output)
 {
+    [EnvironmentTheory("PDQ_PLANE_SITL_EXECUTABLE")]
+    [InlineData(FlightVehicleProfile.ArduPlaneQuadPlane, "PDQ_QUADPLANE_PARAMETERS")]
+    [InlineData(FlightVehicleProfile.ArduPlaneTailsitter, "PDQ_TAILSITTER_PARAMETERS")]
+    [Trait("Category", "LiveSitl")]
+    public async Task OwnedQuadPlaneVtolMission(FlightVehicleProfile profile, string parameterVariable)
+    {
+        var plan=new FlightPlan { MissionID="vtol-smoke", VehicleProfile=profile,HomeLat=47.397742,HomeLon=8.545594,HomeElevationM=500,CruiseAltM=60,SpeedMps=22 };
+        plan.Items = [new(){Seq=1,Command=84,Lat=plan.HomeLat,Lon=plan.HomeLon,AltM=60,AcceptanceRadiusM=0},
+            new(){Seq=2,Command=16,Lat=plan.HomeLat+.003,Lon=plan.HomeLon,AltM=60,AcceptanceRadiusM=30},
+            new(){Seq=3,Command=16,Lat=plan.HomeLat+.003,Lon=plan.HomeLon+.003,AltM=60,AcceptanceRadiusM=30},
+            new(){Seq=4,Command=85,Lat=plan.HomeLat,Lon=plan.HomeLon,AltM=0,AcceptanceRadiusM=0}];
+        var directory=Path.Combine(Path.GetTempPath(),"pdq-plane-smoke-"+profile+"-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(directory);
+        output.WriteLine(directory);
+        var run=await new SitlStageService(progress:text => { output.WriteLine(text);File.AppendAllText(Path.Combine(directory,"progress.log"),text+Environment.NewLine); }).RunAsync(new(plan,Environment.GetEnvironmentVariable("PDQ_PLANE_SITL_EXECUTABLE")!,Environment.GetEnvironmentVariable(parameterVariable)!,directory){FlightTimeout=TimeSpan.FromMinutes(3)});
+        output.WriteLine(run.FailureMessage??"Success");Assert.True(run.ProducedUsableOutput,run.FailureMessage);
+        var evidence=File.ReadAllText(Path.Combine(directory,"mission-completion.json"));Assert.Contains("VtolStates",evidence);
+    }
     [EnvironmentTheory("PDQ_SITL_EXECUTABLE")]
     [InlineData(false)]
     [InlineData(true)]
@@ -30,7 +48,7 @@ public class SitlLiveTests(ITestOutputHelper output)
         {
             var selected=MatlabInstallation.ForRelease("R2025b");
             using var session=new MatlabComSession(allowLaunch:true,progId:selected.ProgId);
-            var comparison=new UavMissionStageService().Run(new(plan,selected,matlabCode,waypoints,directory,UavStage.Comparison,run.Outputs.Single()),session);
+            var comparison=new UavMissionStageService().Run(new(plan,selected,matlabCode,waypoints,directory,UavStage.Comparison,run.Outputs.Single(),RequireParameterParity:true),session);
             output.WriteLine(comparison.SummaryJson ?? comparison.Run.FailureMessage ?? "No comparison summary");
             Assert.True(comparison.Run.ProducedUsableOutput,comparison.Run.FailureMessage);
         }

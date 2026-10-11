@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Globalization;
 using System.Net.NetworkInformation;
 using SE_Library;
@@ -53,7 +53,8 @@ public sealed class SitlStageService
     public async Task<ToolRun> RunAsync(SitlRequest request, CancellationToken ct = default)
     {
         request.Plan.Validate();
-        if (!File.Exists(request.ExecutablePath)) throw new FileNotFoundException("Configure the ArduCopter SITL executable.", request.ExecutablePath);
+        var profile = SitlVehicleProfile.For(request.Plan.VehicleProfile);
+        if (!File.Exists(request.ExecutablePath)) throw new FileNotFoundException("Configure the selected vehicle profile's SITL executable.", request.ExecutablePath);
         if (!File.Exists(request.ParameterPath)) throw new FileNotFoundException("Choose the vehicle's SITL parameter file.", request.ParameterPath);
         await Lease.WaitAsync(ct);
         var started = DateTime.UtcNow; var step = "Start simulator"; ISitlProcess? process = null; FileStream? fileLease = null;
@@ -67,10 +68,11 @@ public sealed class SitlStageService
             fileLease = new FileStream(Path.Combine(Path.GetTempPath(), "pdq-ardupilot-sitl.lease"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
             string N(double number) => number.ToString("R", CultureInfo.InvariantCulture);
             process = _processes.Start(Path.GetFullPath(request.ExecutablePath),
-                ["-w", "--model", "+", "--home", $"{N(request.Plan.HomeLat)},{N(request.Plan.HomeLon)},{N(request.Plan.HomeElevationM)},0",
+                ["-w", "--model", profile.Model, "--home", $"{N(request.Plan.HomeLat)},{N(request.Plan.HomeLon)},{N(request.Plan.HomeElevationM)},0",
                  "--speedup", "5", "--defaults", Path.GetFullPath(request.ParameterPath), "--serial0", "tcp:5760"], request.OutputDirectory);
             await using var session = await _connect(process, ct);
             byte sys = 0, comp = 0; string? lastStep = null;
+            var observedReached = new HashSet<int>(); bool trackMission = false;
             async Task<MavMessage> Wait(Func<MavMessage, bool> predicate, TimeSpan? timeout = null)
             {
                 var end = DateTime.UtcNow + (timeout ?? request.StepTimeout);
@@ -79,7 +81,7 @@ public sealed class SitlStageService
                 {
                     ct.ThrowIfCancellationRequested();
                     var m = await session.ReceiveAsync(end - DateTime.UtcNow, ct);
-                    if (m.Id == 46) _progress?.Invoke("Reached mission item " + m.Number("seq"));
+                    if (m.Id == 46) { _progress?.Invoke("Reached mission item " + m.Number("seq")); if(trackMission) observedReached.Add((int)m.Number("seq")); }
                     if (m.Id == 253 && m.Fields.TryGetValue("text", out var status))
                         _progress?.Invoke(status is char[] chars ? new string(chars).TrimEnd('\0') : status.ToString() ?? "");
                     if ((sys == 0 || m.SystemId == sys) && predicate(m)) return m;
@@ -106,8 +108,11 @@ public sealed class SitlStageService
             step = "Heartbeat";
             var heartbeat = await Wait(m => m.Id == 0 && m.Number("autopilot") == 3);
             sys = heartbeat.SystemId; comp = heartbeat.ComponentId;
+            var vehicleType = (int)heartbeat.Number("type");
+            if (profile.IsQuadPlane ? vehicleType != 1 && vehicleType is not (19 or 20 or 21 or 22 or 23 or 24 or 25) : vehicleType is not (2 or 3 or 4 or 13 or 14 or 15 or 29))
+                throw new InvalidOperationException("Simulator heartbeat does not match " + profile.Name + ". Select the correct executable and parameters.");
             step = "Enable telemetry";
-            foreach (var id in new[] { 24, 193, 42, 245 }) await Command(511, id, 500000);
+            foreach (var id in new[] { 1, 24, 33, 193, 42, 245 }) await Command(511, id, 500000);
             step = "GPS and position readiness";
             bool gps = false, estimate = false; var readyEnd = DateTime.UtcNow + TimeSpan.FromSeconds(90);
             while (!gps || !estimate)
@@ -120,7 +125,7 @@ public sealed class SitlStageService
 
             step = "Mission upload";
             var home = new FlightPlanItem { Seq = 0, Command = 16, Lat = request.Plan.HomeLat, Lon = request.Plan.HomeLon, AltM = request.Plan.HomeElevationM };
-            var items = new[] { home }.Concat(request.Plan.Items).ToArray();
+            var items = new[] { home }.Concat(WaypointsFile.MissionItems(request.Plan)).ToArray();
             var count = Target(); count["count"] = items.Length; await session.SendAsync(44, count, ct);
             var sent = new HashSet<int>(); var uploadEnd = DateTime.UtcNow + request.StepTimeout;
             while (true)
@@ -135,8 +140,8 @@ public sealed class SitlStageService
                 var seq = (int)m.Number("seq");
                 if (seq < 0 || seq >= items.Length) throw new InvalidDataException("SITL requested an invalid waypoint.");
                 var item = items[seq]; var fields = Target(); fields["seq"] = seq; fields["command"] = item.Command;
-                fields["frame"] = seq == 0 ? 0 : 3; fields["current"] = seq == 0 ? 1 : 0; fields["autocontinue"] = 1;
-                fields["param1"] = 0f; fields["param2"] = (float)item.AcceptanceRadiusM; fields["param3"] = 0f; fields["param4"] = 0f;
+                fields["frame"] = item.Command is 178 or 3000 ? 2 : seq == 0 ? 0 : 3; fields["current"] = seq == 0 ? 1 : 0; fields["autocontinue"] = 1;
+                fields["param1"] = item.Command == 178 ? request.Plan.IsQuadPlane ? 0f : 1f : (float)item.TransitionState; fields["param2"] = item.Command == 178 ? (float)request.Plan.SpeedMps : item.Command == 16 ? (float)item.AcceptanceRadiusM : 0f; fields["param3"] = item.Command == 178 ? -1f : 0f; fields["param4"] = 0f;
                 fields["x"] = (int)Math.Round(item.Lat * 1e7); fields["y"] = (int)Math.Round(item.Lon * 1e7); fields["z"] = (float)item.AltM;
                 await session.SendAsync(73, fields, ct); sent.Add(seq);
             }
@@ -149,7 +154,7 @@ public sealed class SitlStageService
                 var m = await Wait(m => m.Id == 73 && m.Number("seq") == item.Seq);
                 // RTL has no coordinates in ArduCopter's canonical mission storage; home was
                 // separately set with COMMAND_INT and verified by the sequence-0 readback.
-                if (m.Number("command") != item.Command || (item.Command != 20 && (m.Number("frame") != (item.Seq == 0 ? 0 : 3) ||
+                if (m.Number("command") != item.Command || (item.Command == 3000 && m.Number("param1") != item.TransitionState) || (item.Command == 178 && (m.Number("param1") != (request.Plan.IsQuadPlane ? 0 : 1) || Math.Abs(m.Number("param2") - request.Plan.SpeedMps) > .001 || m.Number("param3") != -1)) || (item.Command is not (20 or 178 or 3000) && (m.Number("frame") != (item.Seq == 0 ? 0 : 3) ||
                     Math.Abs(m.Number("x") / 1e7 - item.Lat) > 1e-7 || Math.Abs(m.Number("y") / 1e7 - item.Lon) > 1e-7 ||
                     Math.Abs(m.Number("z") - item.AltM) > 0.01)))
                     throw new InvalidDataException($"Readback differs at waypoint {item.Seq}: " + System.Text.Json.JsonSerializer.Serialize(m.Fields));
@@ -177,6 +182,32 @@ public sealed class SitlStageService
             var radiusReply = await Wait(m => m.Id == 22 && ParamName(m) == radiusName);
             if (Math.Abs(radiusReply.Number("param_value") - value * radiusScale) > .001 * radiusScale) throw new InvalidDataException("SITL did not accept " + radiusName);
             }
+            if (profile.IsQuadPlane)
+            {
+                // Parameters must come from a matching, tuned ArduPlane model; do not enable VTOL on a Copter by accident.
+                async Task<double> ReadParameter(string name)
+                {
+                    var fields = Target(); fields.Remove("mission_type"); fields["param_id"] = name.PadRight(16, '\0').ToCharArray(); fields["param_index"] = -1;
+                    await session.SendAsync(21, fields, ct);
+                    return (await Wait(m => m.Id == 22 && ParamName(m) == name)).Number("param_value");
+                }
+                step = "Verify QuadPlane parameters";
+                if (await ReadParameter("Q_ENABLE") != 1) throw new InvalidOperationException("The selected ArduPlane parameter file must enable Q_ENABLE=1.");
+                var tailsitter = await ReadParameter("Q_TAILSIT_ENABLE");
+                var expectedTailsitter = request.Plan.VehicleProfile == FlightVehicleProfile.ArduPlaneTailsitter ? 2 : 0;
+                if (tailsitter != expectedTailsitter)
+                    throw new InvalidOperationException($"The selected simulator model requires Q_TAILSIT_ENABLE={expectedTailsitter}. Choose a matching parameter file.");
+                await SetParameter(Math.Max(.05, radius), "WP_RADIUS", "WP_RADIUS");
+                await SetParameter(0, "Q_GUIDED_MODE", "Q_GUIDED_MODE");
+                var minimumSpeed = await ReadParameter("AIRSPEED_MIN");
+                var maximumSpeed = await ReadParameter("AIRSPEED_MAX");
+                if (request.Plan.SpeedMps < minimumSpeed || request.Plan.SpeedMps > maximumSpeed)
+                    throw new InvalidOperationException($"Cruise airspeed must be within the selected model's {minimumSpeed:G}..{maximumSpeed:G} m/s range.");
+                await SetParameter(request.Plan.SpeedMps, "AIRSPEED_CRUISE", "TRIM_ARSPD_CM", 100);
+                warnings.Add("ArduPlane uses a global waypoint radius. Normal waypoints use fixed-wing flight; VTOL takeoff/landing and optional transition items control the VTOL phases.");
+            }
+            else
+            {
             await SetParameter(Math.Max(.05, radius), "WP_RADIUS_M", "WPNAV_RADIUS", 100);
             warnings.Add($"ArduCopter uses a global waypoint radius: {Math.Max(.05, radius):G} m (the smallest planned waypoint radius), rather than independent radii per item.");
             if (request.Plan.Items[^1].Command == 20)
@@ -188,34 +219,62 @@ public sealed class SitlStageService
                 await SetParameter(0, "RTL_ALT_TYPE", "RTL_ALT_TYPE");
                 warnings.Add("SITL return home uses the greater of cruise altitude and its current altitude, then lands. RTL height, final height, minimum climb and home-relative datum were set and read back.");
             }
-            step = "Guided mode"; await Command(176, 1, 4);
+            }
+            step = profile.IsQuadPlane ? "QLOITER mode" : "Guided mode"; await Command(176, 1, profile.ArmMode);
+            if (profile.IsQuadPlane)
+            {
+                step = "Pre-arm checks";
+                // GPS/EKF availability precedes completion of ArduPlane's sensor and RC checks.
+                const int preArm = 1 << 28;
+                await Wait(m => m.Id == 1 && ((int)m.Number("onboard_control_sensors_health") & preArm) != 0, TimeSpan.FromSeconds(90));
+            }
             step = "Arm"; await Command(400, 1);
             await Wait(m => m.Id == 0 && ((int)m.Number("base_mode") & 128) != 0);
+            if (!profile.IsQuadPlane)
+            {
             step = "Configure speed"; await Command(178, 1, (float)request.Plan.SpeedMps, -1);
             step = "Takeoff"; await Command(22, 0, 0, 0, 0, 0, 0, (float)request.Plan.Items[0].AltM);
             step = "Airborne"; await Wait(m => m.Id == 245 && m.Number("landed_state") == 2, TimeSpan.FromSeconds(90));
-            step = "AUTO mode"; await Command(176, 1, 3);
+            }
+            // ArduPlane performs NAV_VTOL_TAKEOFF as the first AUTO mission item; Copter takes off in GUIDED.
+            trackMission = true; step = "AUTO mode"; await Command(176, 1, profile.AutoMode);
             step = "Mission completion";
-            var reached = new HashSet<int>(); var flightEnd = DateTime.UtcNow + request.FlightTimeout;
+            var reached = observedReached; var flightEnd = DateTime.UtcNow + request.FlightTimeout;
             bool landed = false, disarmed = false, terminalActive = false; double activeSeq = -1, landedState = -1;
-            while (reached.Count != request.Plan.Items.Count || !landed || !disarmed)
+            var navigation = items.Where(i => i.Seq > 0 && i.Command is not (178 or 3000)).Select(i => i.Seq).ToHashSet();
+            var vtolStates = new HashSet<int>(); bool airborne = !profile.IsQuadPlane; bool takeoffPositionObserved = false;
+            while (!navigation.IsSubsetOf(reached) || !landed || !disarmed)
             {
-                var m = await Wait(m => m.Id is 46 or 0 or 245 or 42, flightEnd - DateTime.UtcNow);
+                var m = await Wait(m => m.Id is 46 or 0 or 245 or 42 or 33, flightEnd - DateTime.UtcNow);
                 if (m.Id == 46 && m.Number("seq") >= 1 && m.Number("seq") < items.Length) reached.Add((int)m.Number("seq"));
-                if (m.Id == 245) { landed = m.Number("landed_state") == 1; if (landedState != m.Number("landed_state")) { landedState = m.Number("landed_state"); _progress?.Invoke("Landed state " + landedState); } }
+                if (m.Id == 33 && !reached.Contains(1))
+                {
+                    // ArduPilot may coalesce NAV takeoff and adjacent DO notifications into one reached message.
+                    // Require actual position/height evidence; mission-current progression alone is insufficient.
+                    var takeoff=request.Plan.Items[0];const double metresPerDegree=111195.08;
+                    var horizontal=Math.Sqrt(Math.Pow((m.Number("lat")/1e7-takeoff.Lat)*metresPerDegree,2)+Math.Pow((m.Number("lon")/1e7-takeoff.Lon)*metresPerDegree*Math.Cos(request.Plan.HomeLat*Math.PI/180),2));
+                    var altitude=m.Number("relative_alt")/1000;
+                    if(horizontal<=3 && altitude>2 && Math.Abs(altitude-takeoff.AltM)<=Math.Min(3,request.Plan.MaxAltitudeErrorM))
+                    {reached.Add(1);takeoffPositionObserved=true;warnings.Add("Takeoff endpoint verified by position and height telemetry; rapid mission action notifications may coalesce the takeoff reached message.");}
+                }
+                if (m.Id == 245) { if (profile.IsQuadPlane) vtolStates.Add((int)m.Number("vtol_state")); airborne |= m.Number("landed_state") == 2; landed = airborne && m.Number("landed_state") == 1; if (landedState != m.Number("landed_state")) { landedState = m.Number("landed_state"); _progress?.Invoke("Landed state " + landedState); } }
                 if (m.Id == 0) disarmed = ((int)m.Number("base_mode") & 128) == 0;
                 if (m.Id == 42) { if (m.Number("seq") == items.Length - 1) terminalActive = true; if (activeSeq != m.Number("seq")) { activeSeq = m.Number("seq"); _progress?.Invoke("Active mission item " + activeSeq); } }
                 // Copter may not emit MISSION_ITEM_REACHED for its terminal LAND/RTL command.
                 // Require that command to have been active, every preceding item reached, then landing and disarm.
-                if (terminalActive && landed && disarmed && reached.Count == request.Plan.Items.Count - 1 && !reached.Contains(items.Length - 1))
+                if (terminalActive && landed && disarmed && navigation.Where(seq => seq != items.Length - 1).All(reached.Contains) && !reached.Contains(items.Length - 1))
                 {
                     reached.Add(items.Length - 1);
-                    warnings.Add("Terminal LAND/RTL completion verified by active final mission item, landed state and disarm; ArduCopter did not emit a terminal MISSION_ITEM_REACHED message.");
+                    warnings.Add("Terminal LAND/RTL completion verified by active final mission item, landed state and disarm; ArduPilot did not emit a terminal MISSION_ITEM_REACHED message.");
                 }
             }
-            File.WriteAllText(Path.Combine(request.OutputDirectory, "mission-completion.json"), System.Text.Json.JsonSerializer.Serialize(new { Reached = reached.Order().ToArray(), terminalActive, landed, disarmed }));
+            if (profile.IsQuadPlane && request.Plan.Items.Any(i => i.Command == 16 || i.TransitionState == 4) && !vtolStates.Contains(4))
+                throw new InvalidDataException("QuadPlane completed navigation without fixed-wing transition telemetry.");
+            if (profile.IsQuadPlane && !vtolStates.Contains(3)) throw new InvalidDataException("No multirotor VTOL state was observed.");
+            File.WriteAllText(Path.Combine(request.OutputDirectory, "mission-completion.json"), System.Text.Json.JsonSerializer.Serialize(new { VehicleProfile = request.Plan.VehicleProfile.ToString(), Model = profile.Model, Reached = reached.Order().ToArray(), VtolStates = vtolStates.Order().ToArray(), terminalActive, airborne, landed, disarmed, takeoffPositionObserved }));
             step = "Fresh flight log";
-            // Dataflash closes when disarmed. Copy before terminating SITL to preserve its flushed evidence.
+            // Keep the owned simulator alive until its Dataflash output stabilizes, then archive it.
+            warnings.Add("Simulator parameter settings are not written to real aircraft. Review the exported parameter manifest in Mission Planner before flight.");
             var log = Directory.GetFiles(request.OutputDirectory, "*.bin", SearchOption.AllDirectories)
                 .Where(p => Path.GetDirectoryName(p) == Path.Combine(request.OutputDirectory,"logs"))
                 // NTFS timestamps can lag wall time slightly. An unchanged pre-run file is
@@ -224,7 +283,9 @@ public sealed class SitlStageService
                     (!previousLogs.TryGetValue(p, out var old) || old != (File.GetLastWriteTimeUtc(p), new FileInfo(p).Length)))
                 .OrderByDescending(File.GetLastWriteTimeUtc).FirstOrDefault();
             if (log is null) throw new IOException("No fresh nonempty Dataflash .bin log was produced.");
-            outputs.Add(log);
+            await FlightLogFinalizer.WaitForStableAsync(log, process, TimeSpan.FromSeconds(Math.Max(3,request.StepTimeout.TotalSeconds)), ct);
+            var archive = Path.Combine(request.OutputDirectory, "flight.bin");
+            File.Copy(log, archive, true); outputs.Add(archive);
         }
         catch (Exception ex) { failure = step + ": " + ex.Message; }
         finally
