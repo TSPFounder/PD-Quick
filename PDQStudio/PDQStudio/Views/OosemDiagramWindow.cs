@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -73,9 +73,9 @@ public sealed class OosemDiagramWindow : Window
         if(diagrams.SelectedItem is not OosemTemplate t)return;
         var kind=SysmlDiagramCreator.Kinds.FirstOrDefault(k=>k.Label==t.DiagramType);
         native.SelectedItem=kind;
-        bool excel=OosemDiagramStore.UsesExcel(t);target.IsEnabled=!excel;native.IsEnabled=!excel;
+        bool excel=OosemDiagramStore.UsesExcel(t);target.IsEnabled=!excel;native.IsEnabled=!excel && kind is null;
         outputHint.Text=excel ? (t.DiagramType=="Fishbone"?"Creates a copy of the Fishbone Diagram workbook and opens it in Excel.":"Creates a new table workbook and opens it in Excel.")+" A UModel project is not required."
-            : "Creates a native diagram with the resolved title. Model elements and connections can then be added in UModel.";
+            : "Creates a native diagram with typical editable OOSEM elements, relationships and standard SysML stereotypes. Replace illustrative content with project data in UModel.";
         details.Text=$"Step: {t.Step}\nName: {t.Name}\n{t.Notes}"+
             (kind is null && !excel?$"\n{t.DiagramType} has no mapping in the current UModel integration. Select a native diagram type to represent it.":"");
         foreach(var token in t.Tokens)
@@ -120,7 +120,8 @@ public sealed class OosemDiagramWindow : Window
                 return;
             }
             using var creator=new SysmlDiagramCreator(visible:true,leaveOpen:true);
-            var record=store.Create(projectId,p!,t,kind!.Label,requestedTitle,values,name=>creator.Create(p!.UModelProjectPath,kind,name));
+            var representation=OosemDiagramTemplate.Build(kind!.Label,OosemDiagramStore.Resolve(t.Step,values),OosemDiagramStore.Resolve(t.Name,values),t.OOSEMCategory,values);
+            var record=store.Create(projectId,p!,t,kind.Label,requestedTitle,values,name=>creator.Create(p!.UModelProjectPath,kind,name,representation),representation);
             status.Text=$"Created {record.Title} in {p!.Name}. Saved to the database and OOSEM/Created/{record.Id}.json.";
             foreach(var e in editors)e.Value.ItemsSource=store.Values(projectId,e.Key,t);
         }

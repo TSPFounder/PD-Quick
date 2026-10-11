@@ -1,3 +1,4 @@
+﻿using UModelLib;
 using System.Runtime.InteropServices;
 
 namespace SysML;
@@ -30,7 +31,7 @@ public sealed class SysmlDiagramCreator : IDisposable
         this.leaveOpen = leaveOpen;
     }
 
-    public string Create(string projectPath, SysmlDiagramKind kind, string? title = null)
+    public string Create(string projectPath, SysmlDiagramKind kind, string? title = null, OosemDiagramTemplate? template = null)
     {
         if (!Kinds.Contains(kind)) throw new ArgumentException("Unknown SysML diagram type.", nameof(kind));
         if (Thread.CurrentThread.GetApartmentState() != ApartmentState.STA)
@@ -49,13 +50,101 @@ public sealed class SysmlDiagramCreator : IDisposable
         var baseTitle = string.IsNullOrWhiteSpace(title) ? kind.Label : title.Trim();
         var uniqueTitle = baseTitle;
         for (int suffix = 2; names.Contains(uniqueTitle); suffix++) uniqueTitle = $"{baseTitle} {suffix}";
-        dynamic diagram = doc.GuiRoot.InsertOwnedDiagramAt(0, doc.RootPackage, kind.ApiKind);
+        dynamic owner = doc.RootPackage; dynamic templatePackage = null!;
+        if (template is not null)
+        {
+            dynamic package = doc.RootPackage.InsertPackagedElementAt(-1, "Package");
+            package.SetName(NativeName(uniqueTitle)); templatePackage = package;
+            dynamic profile = doc.RootPackage.FindPredefinedOwnedElement((int)ENUMUMLPredefinedElement.ePredefined_SysML_Profile, true);
+            if (profile is null) throw new InvalidOperationException("The selected UModel project needs the SysML profile.");
+            package.InsertProfileApplicationAt(-1, profile);
+            var ownerKind = kind.Label switch
+            {
+                "Internal Block" or "Parametric" => "Class",
+                "Activity" => "Activity", "Sequence" => "Interaction", "State Machine" => "StateMachine",
+                _ => null
+            };
+            owner = package;
+            if (ownerKind is not null)
+            {
+                owner = package.InsertPackagedElementAt(-1, ownerKind);
+                owner.SetName(NativeName(uniqueTitle + " Context"));
+                if (ownerKind == "Class") owner.ApplyPredefinedStereotype((int)ENUMUMLPredefinedElement.ePredefined_SysML_BlockStereotypeOfClass);
+            }
+        }
+        dynamic diagram = doc.GuiRoot.InsertOwnedDiagramAt(0, owner, kind.ApiKind);
         if ((string)diagram.KindName != kind.StoredKind)
             throw new InvalidOperationException("UModel returned an unexpected diagram type; the project was not saved.");
         diagram.Name = uniqueTitle;
+        if (template is not null) PopulateTemplate(doc, diagram, templatePackage, template);
         if (visible) doc.OpenDiagram(diagram);
         doc.Save(); // A save error must reach the user, rather than reporting success.
         return uniqueTitle;
+    }
+
+    private static string NativeName(string name) => "T_" + System.Text.RegularExpressions.Regex.Replace(name, @"[^\p{L}\p{N}_]", "_");
+    private static void PopulateTemplate(dynamic doc, dynamic diagram, dynamic package, OosemDiagramTemplate template)
+    {
+        // Open the diagram before adding native symbols; all failures propagate to tracking.
+        doc.OpenDiagram(diagram);
+        var nodes = new Dictionary<string, dynamic>();
+        dynamic note = diagram.AddUMLGuiNote(40, 20);
+        note.NoteText = template.Step + " — " + template.SourceName + "\n" + template.Guidance;
+        note.SetRect(40, 20, 1040, 95);
+        foreach (var item in template.Nodes)
+        {
+            dynamic node;
+            try
+            {
+                if (item.Kind == "ConstraintParameter")
+                {
+                    dynamic parent = nodes[item.ParentId];
+                    dynamic port = parent.Element.Type.InsertOwnedPortAt(-1);
+                    port.ApplyPredefinedStereotype((int)ENUMUMLPredefinedElement.ePredefined_SysML_ShowAsConstraintParameterStereotypeOfPort);
+                    node = diagram.AddUMLGuiNodeLink(port, item.X, item.Y);
+                    parent.AddOwnedGuiNodeLink(node);
+                }
+                else node = diagram.AddUMLElement(item.Kind == "Requirement" ? "Class" : item.Kind, item.X, item.Y);
+            }
+            catch (Exception ex) { throw new InvalidOperationException($"OOSEM template {template.Step}: cannot add {item.Kind} '{item.Name}'. " + ex.Message, ex); }
+            dynamic element = node.Element;
+            element.SetName(NativeName(item.Name));
+            element.OwnedDocCommentBody = item.Name + "\n" + item.Description;
+            if (item.Kind is not ("InitialNode" or "ActivityFinalNode" or "Initial" or "FinalState" or "Lifeline" or "ConstraintParameter"))
+                node.SetRect(item.X, item.Y, item.X + 220, item.Y + 130);
+            if (item.Kind == "Requirement")
+            {
+                dynamic stereotype = element.ApplyPredefinedStereotype((int)ENUMUMLPredefinedElement.ePredefined_SysML_RequirementStereotypeOfClass);
+                stereotype.SetPredefinedTaggedValueAt(-1, (int)ENUMUMLPredefinedElement.ePredefined_SysML_RequirementStereotypeOfClass_idProperty, "TEMPLATE-" + item.Id);
+                stereotype.SetPredefinedTaggedValueAt(-1, (int)ENUMUMLPredefinedElement.ePredefined_SysML_RequirementStereotypeOfClass_textProperty, item.Description);
+            }
+            if (item.Kind == "TestCase") element.ApplyPredefinedStereotype((int)ENUMUMLPredefinedElement.ePredefined_SysML_TestCaseStereotypeOfBehavior);
+            if (item.Kind is "Part" or "ConstraintProperty")
+            {
+                dynamic definition = package.InsertPackagedElementAt(-1, "Class");
+                definition.SetName(NativeName(item.Name.Contains(':') ? item.Name.Split(':').Last().Trim() : item.Name + " Type"));
+                definition.ApplyPredefinedStereotype(item.Kind == "Part" ? (int)ENUMUMLPredefinedElement.ePredefined_SysML_BlockStereotypeOfClass : (int)ENUMUMLPredefinedElement.ePredefined_SysML_ConstraintBlockStereotypeOfClass);
+                definition.OwnedDocCommentBody = item.Description;
+                element.Type = definition;
+                if (item.Kind == "ConstraintProperty")
+                {
+                    dynamic constraint = definition.InsertOwnedRuleAt(-1);
+                    constraint.SetName("TemplateEquation");
+                    constraint.SetNewSpecificationLiteralString("output = input");
+                }
+            }
+            nodes.Add(item.Id, node);
+        }
+        foreach (var item in template.Links)
+        {
+            string apiKind = item.Kind is "Composition" ? "Association" : item.Kind is "Binding" ? "Connector" : item.Kind is "DeriveReqt" or "Satisfy" or "Verify" ? "Abstraction" : item.Kind;
+            dynamic line = diagram.AddUMLLineElement(apiKind, nodes[item.Source], nodes[item.Target]);
+            if (!string.IsNullOrWhiteSpace(item.Name)) line.Element.SetName(NativeName(item.Name));
+            if (item.Kind == "Composition") line.Element.MemberEnds.Item(2).Aggregation = 2;
+            if (item.Kind == "Binding") line.Element.ApplyPredefinedStereotype((int)ENUMUMLPredefinedElement.ePredefined_SysML_BindingConnectorStereotypeOfConnector);
+            if (item.Kind is "DeriveReqt" or "Satisfy" or "Verify") line.Element.ApplyPredefinedStereotype(item.Kind == "DeriveReqt" ? (int)ENUMUMLPredefinedElement.ePredefined_SysML_DeriveReqtStereotypeOfAbstraction : item.Kind == "Satisfy" ? (int)ENUMUMLPredefinedElement.ePredefined_SysML_SatisfyStereotypeOfAbstraction : (int)ENUMUMLPredefinedElement.ePredefined_SysML_VerifyStereotypeOfAbstraction);
+        }
+        diagram.Comment = "OOSEM template: " + template.Category + " / " + template.Step;
     }
 
     /// <summary>Creates a new native UModel project with the SysML profile included.</summary>

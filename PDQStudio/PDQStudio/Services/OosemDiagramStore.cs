@@ -1,3 +1,4 @@
+﻿using SysML;
 using System.IO;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -16,7 +17,7 @@ public sealed record OosemTemplate(string Step, string Name, string SourceSheet,
 public sealed record OosemCreatedDiagram(string Id, string ProjectId, string UModelProjectId,
     string UModelProjectPath, OosemTemplate Template, string NativeType, string Title,
     Dictionary<string,string> Values, string Status, string Message, string CreatedUtc,
-    string TargetApplication = "UModel", string ArtifactPath = "");
+    string TargetApplication = "UModel", string ArtifactPath = "", OosemDiagramTemplate? Representation = null);
 
 public sealed class OosemDiagramStore
 {
@@ -111,7 +112,7 @@ public sealed class OosemDiagramStore
             && !Regex.IsMatch(value,@"[<>]") ? value.Trim() : throw new ArgumentException($"Enter a value for <{m.Groups[1].Value}> without angle brackets."));
 
     public OosemCreatedDiagram Create(string projectId,SysMlProject target,OosemTemplate template,string nativeType,
-        string title,Dictionary<string,string> values,Func<string,string> createNative)
+        string title,Dictionary<string,string> values,Func<string,string> createNative, OosemDiagramTemplate? representation = null)
     {
         if(target.ProjectId!=projectId) throw new ArgumentException("Choose a UModel project owned by the current project.");
         if(!File.Exists(target.UModelProjectPath)) throw new FileNotFoundException("The selected UModel project file is missing.");
@@ -119,7 +120,7 @@ public sealed class OosemDiagramStore
         ArgumentException.ThrowIfNullOrWhiteSpace(title);
         if(Regex.IsMatch(title,@"[<>]")) throw new ArgumentException("Resolve the placeholders in the diagram title.");
         var record=new OosemCreatedDiagram(Guid.NewGuid().ToString(),projectId,target.Id,target.UModelProjectPath,
-            template,nativeType,title.Trim(),new(values),"Pending","",DateTime.UtcNow.ToString("O"),"UModel",target.UModelProjectPath);
+            template,nativeType,title.Trim(),new(values),"Pending","",DateTime.UtcNow.ToString("O"),"UModel",target.UModelProjectPath,representation);
         Save(record); // Persist intent before calling the external application.
         try { record=record with { Title=createNative(record.Title),Status="Created" }; }
         catch(Exception ex)
