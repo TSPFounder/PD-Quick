@@ -19,13 +19,7 @@ public static class RmiRequirementCatalog
     {
         if (!string.Equals(Path.GetExtension(path), Extension, StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException("Choose a file with the " + Extension + " extension.");
-        // The ID written here is the Requirements.RequirementID key, the same one RequirementsStore saves under,
-        // so a link stays valid when the requirement title changes.
-        var rows = requirements.MissionRequirements.Select(r => (Id: r.ID ?? "", Kind: nameof(RequirementKind.MissionRequirement), Title: r.Title ?? ""))
-            .Concat(requirements.SystemRequirements.Select(r => (Id: RequirementsStore.GetRecordId(r), Kind: nameof(RequirementKind.SystemRequirement), Title: r.Title ?? "")))
-            .ToArray();
-        var blank = rows.FirstOrDefault(r => string.IsNullOrWhiteSpace(r.Id));
-        if (blank != default) throw new InvalidOperationException("Requirement '" + blank.Title + "' has no ID and cannot be linked.");
+        var rows = Rows(requirements);
         var text = new StringBuilder();
         text.Append("#pdq-requirements\t1\n");
         text.Append("#project\t").Append(Escape(projectId)).Append('\t').Append(Escape(projectName)).Append('\n');
@@ -38,6 +32,26 @@ public static class RmiRequirementCatalog
         try { File.WriteAllText(temporary, text.ToString(), new UTF8Encoding(false)); File.Move(temporary, target, overwrite: true); }
         finally { if (File.Exists(temporary)) File.Delete(temporary); }
         return rows.Length;
+    }
+
+    /// <summary>
+    /// Rows for RequirementsDocumentExporter. Using the same IDs as the catalog matters for the Excel route:
+    /// an Excel link finds its row by searching for the ID, so the workbook and the catalog must agree on it.
+    /// </summary>
+    public static IReadOnlyList<RequirementDocumentRow> DocumentRows(ProjectRequirements requirements) =>
+        Rows(requirements).Select(r => new RequirementDocumentRow(
+            r.Kind == nameof(RequirementKind.MissionRequirement) ? "Mission Requirements" : "System Requirements", r.Id, r.Title)).ToArray();
+
+    // The ID is the Requirements.RequirementID key RequirementsStore saves under, not the editable RequirementNumber,
+    // so a link stays valid when the requirement's title or number changes.
+    private static (string Id, string Kind, string Title)[] Rows(ProjectRequirements requirements)
+    {
+        var rows = requirements.MissionRequirements.Select(r => (Id: r.ID ?? "", Kind: nameof(RequirementKind.MissionRequirement), Title: r.Title ?? ""))
+            .Concat(requirements.SystemRequirements.Select(r => (Id: RequirementsStore.GetRecordId(r), Kind: nameof(RequirementKind.SystemRequirement), Title: r.Title ?? "")))
+            .ToArray();
+        var blank = rows.FirstOrDefault(r => string.IsNullOrWhiteSpace(r.Id));
+        if (blank != default) throw new InvalidOperationException("Requirement '" + blank.Title + "' has no ID and cannot be linked.");
+        return rows;
     }
 
     internal static string Escape(string value) =>
@@ -60,13 +74,30 @@ public static class RmiRequirementCatalog
     }
 }
 
+public enum RmiRoute { Pdq, Excel }
+
 /// <summary>One RMI link read from pdq_collect_links.m output.</summary>
 public sealed record RmiLink(string Sid, string ObjectPath, string ObjectType, string LinkType, string Document,
     string Location, string Description)
 {
-    /// <summary>The PD Quick RequirementID for a pdq link; null for Word, Excel, DOORS and other link types.</summary>
-    public string? RequirementId =>
-        LinkType == RmiRequirementCatalog.LinkType && Location.StartsWith('@') && Location.Length > 1 ? Location[1..] : null;
+    public const string ExcelLinkType = "linktype_rmi_excel";
+
+    /// <summary>
+    /// Pdq for '@&lt;id&gt;' links of rmipdqlinktype; Excel for '?&lt;id&gt;' search-text links into a workbook
+    /// (pdq_link ... 'excel'). Older releases store file links as reqsys 'other', so a workbook extension also counts.
+    /// Null for anything else: Word, DOORS, or Excel links by cell range or named item.
+    /// </summary>
+    public RmiRoute? Route =>
+        LinkType == RmiRequirementCatalog.LinkType && HasId('@') ? RmiRoute.Pdq
+        : IsExcel && HasId('?') ? RmiRoute.Excel
+        : null;
+
+    /// <summary>The PD Quick RequirementID this link points at, by either route; null when Route is null.</summary>
+    public string? RequirementId => Route is null ? null : Location[1..];
+
+    private bool HasId(char delimiter) => Location.Length > 1 && Location[0] == delimiter;
+    private bool IsExcel => LinkType == ExcelLinkType || (LinkType == "other" &&
+        Path.GetExtension(Document).ToLowerInvariant() is ".xls" or ".xlsx");
 }
 
 public sealed record RmiLinkReport(string Model, string ModelFile, string Release, IReadOnlyList<RmiLink> Links)
@@ -108,7 +139,7 @@ public sealed record RmiLinkReport(string Model, string ModelFile, string Releas
         return new RmiLinkReport(model, modelFile, release, links);
     }
 
-    /// <summary>pdq links whose RequirementID is not in the catalog: the requirement was deleted or belongs to another mission.</summary>
+    /// <summary>pdq and Excel links whose RequirementID is not in the catalog: the requirement was deleted or belongs to another mission.</summary>
     public IReadOnlyList<RmiLink> Orphans(IEnumerable<string> requirementIds)
     {
         var known = new HashSet<string>(requirementIds, StringComparer.Ordinal);

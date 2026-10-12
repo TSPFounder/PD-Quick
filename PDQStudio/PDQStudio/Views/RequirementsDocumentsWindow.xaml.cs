@@ -27,10 +27,10 @@ public partial class RequirementsDocumentsWindow : Window
                 DefaultExt = extension, Filter = $"Requirements document (*{extension})|*{extension}", AddExtension = true, OverwritePrompt = true };
             if (dialog.ShowDialog(this) != true) return;
             var requirements = _store.Load(_projectId, _missionId);
-            var rows = requirements.MissionRequirements.Select(r => new RequirementDocumentRow("Mission Requirements", r.ID ?? "", r.Title ?? ""))
-                .Concat(requirements.SystemRequirements.Select(r => new RequirementDocumentRow("System Requirements", r.RequirementNumber, r.Title))).ToArray();
+            // Same IDs as the .pdqreq catalog, so Simulink Excel links ('?<id>') find their rows.
+            var rows = RmiRequirementCatalog.DocumentRows(requirements);
             RequirementsDocumentExporter.Save(dialog.FileName, format, _projectName, _missionName, rows);
-            StatusText.Text = $"Saved {rows.Length} requirements to:\n{dialog.FileName}";
+            StatusText.Text = $"Saved {rows.Count} requirements to:\n{dialog.FileName}";
         }
         catch (Exception ex) { StatusText.Text = "Could not create document: " + ex.Message; }
     }

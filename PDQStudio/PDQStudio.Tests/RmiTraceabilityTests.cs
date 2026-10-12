@@ -27,6 +27,23 @@ public sealed class RmiTraceabilityTests : IDisposable
     }
 
     [Fact]
+    public void ExcelRowsCarryTheCatalogIdsEvenAfterTheNumberIsEdited() {
+        var mission=new Mission{MissionName="Hover"};new MissionsStore(Db).Create("p",mission);
+        var store=new RequirementsStore(Db);
+        var systemId=store.Save("p",mission.MissionID,RequirementKind.SystemRequirement,"T/W >= 1.5");
+        var model=store.Load("p",mission.MissionID).SystemRequirements.Single();
+        model.RequirementNumber="SR-12";
+        store.Save("p",mission.MissionID,RequirementKind.SystemRequirement,"T/W >= 1.5",systemId,model);
+        var loaded=store.Load("p",mission.MissionID);
+        Assert.Equal("SR-12",loaded.SystemRequirements.Single().RequirementNumber);
+        var row=Assert.Single(RmiRequirementCatalog.DocumentRows(loaded));
+        Assert.Equal(("System Requirements",systemId),(row.Kind,row.Id));
+        var path=Path.Combine(folder,"m.pdqreq");
+        RmiRequirementCatalog.Write(path,"p","P",mission.MissionID,"Hover",loaded);
+        Assert.StartsWith(systemId+"\t",File.ReadAllLines(path)[4]);
+    }
+
+    [Fact]
     public void CatalogRequiresPdqreqExtension() =>
         Assert.Throws<ArgumentException>(()=>RmiRequirementCatalog.Write(Path.Combine(folder,"m.txt"),"p","P","m","M",
             new ProjectRequirements(Array.Empty<MissionRequirement>(),Array.Empty<SystemRequirement>())));
@@ -44,14 +61,23 @@ public sealed class RmiTraceabilityTests : IDisposable
             "SID\tObjectPath\tObjectType\tLinkType\tDocument\tLocation\tDescription\n"+
             "quad:12\tquad/Thrust\tConstant\trmipdqlinktype\treq\\\\m.pdqreq\t@SR-7\tT/W\\t1.5\n"+
             "quad:13\tquad/Mixer\tSubSystem\trmipdqlinktype\treq\\\\m.pdqreq\t@GONE\tOld\n"+
-            "quad:14\tquad/Battery\tSubSystem\tword\tspec.doc\t@bm1\tWord link\r\n");
+            "quad:14\tquad/Battery\tSubSystem\tword\tspec.doc\t@bm1\tWord link\r\n"+
+            "quad:12\tquad/Thrust\tConstant\tlinktype_rmi_excel\treq\\\\hover.xlsx\t?SR-7\tT/W\n"+
+            "quad:15\tquad/ESC\tSubSystem\tother\treq\\\\hover.XLSX\t?GONE2\tOld\n"+
+            "quad:16\tquad/Prop\tSubSystem\tlinktype_rmi_excel\treq\\\\hover.xlsx\t$A5\tBy cell\n");
         var report=RmiLinkReport.Read(path);
         Assert.Equal("quad",report.Model);Assert.Equal("C:\\models\\quad.mdl",report.ModelFile);Assert.Equal("2011a",report.Release);
-        Assert.Equal(3,report.Links.Count);
+        Assert.Equal(6,report.Links.Count);
         Assert.Equal("SR-7",report.Links[0].RequirementId);Assert.Equal("T/W\t1.5",report.Links[0].Description);
         Assert.Equal("req\\m.pdqreq",report.Links[0].Document);
-        Assert.Null(report.Links[2].RequirementId);
-        Assert.Equal("quad:13",Assert.Single(report.Orphans(new[]{"SR-7"})).Sid);
+        Assert.Equal(RmiRoute.Pdq,report.Links[0].Route);
+        Assert.Null(report.Links[2].RequirementId);Assert.Null(report.Links[2].Route);
+        Assert.Equal(RmiRoute.Excel,report.Links[3].Route);Assert.Equal("SR-7",report.Links[3].RequirementId);
+        Assert.Equal(RmiRoute.Excel,report.Links[4].Route);
+        Assert.Null(report.Links[5].RequirementId);
+        Assert.Equal(new[]{"quad:13","quad:15"},report.Orphans(new[]{"SR-7"}).Select(l=>l.Sid));
+        // Both routes on one block trace to the same requirement.
+        Assert.Equal(new[]{RmiRoute.Pdq,RmiRoute.Excel},report.Links.Where(l=>l.Sid=="quad:12").Select(l=>l.Route!.Value));
     }
 
     [Fact]

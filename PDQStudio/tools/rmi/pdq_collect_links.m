@@ -7,9 +7,10 @@ function count = pdq_collect_links(model, outPath)
 %       #model<TAB><name><TAB><file>
 %       #release<TAB><version('-release')>
 %       SID<TAB>ObjectPath<TAB>ObjectType<TAB>LinkType<TAB>Document<TAB>Location<TAB>Description
-%   pdq links have LinkType 'rmipdqlinktype' and Location '@<RequirementID>'.
-%   Links of other types (Word, Excel, DOORS) are reported too, so PD Quick
-%   can show what is not yet traced to its own requirements.
+%   pdq links have LinkType 'rmipdqlinktype' and Location '@<RequirementID>';
+%   Excel-route links (pdq_link ... 'excel') have 'linktype_rmi_excel' and
+%   '?<RequirementID>'. Other links (Word, DOORS, Excel by cell) are reported
+%   too, so PD Quick can show what is not yet traced to its own requirements.
 %
 %   SID is Simulink.ID.getSID, which survives block renames and moves;
 %   PD Quick keys traces on it.

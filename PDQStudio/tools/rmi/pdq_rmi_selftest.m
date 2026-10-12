@@ -4,8 +4,9 @@ function pdq_rmi_selftest
 %       cd <PD-Quick>\PDQStudio\tools\rmi
 %       pdq_rmi_selftest
 %   It registers rmipdqlinktype, writes a two-requirement catalog, builds a
-%   throwaway model, links a block, collects the links and checks the round
-%   trip. The last line is PDQ_RMI_SELFTEST_PASS release=<release>.
+%   throwaway model, links a block both ways (pdq and Excel), collects the
+%   links and checks the round trip. The last line is
+%   PDQ_RMI_SELFTEST_PASS release=<release>.
 
 fprintf('PDQ_RELEASE=%s\n', version('-release'));
 rmi('register', 'rmipdqlinktype');
@@ -49,13 +50,31 @@ catch err
     assert(strcmp(err.identifier, 'pdq:link:unknown'), err.message);
 end
 
+% Excel route: same requirement, built-in Excel link type, search-text location.
+workbook = fullfile(folder, 'selftest.xlsx');
+try
+    xlswrite(workbook, {'ID', 'Title'; 'MR-001', 'Hover for 10 min'; 'SR-007', 'Thrust/weight'}); % needs Excel
+catch %#ok<CTCH>
+    fclose(fopen(workbook, 'w')); % placeholder: linking does not open the file
+end
+assert(pdq_link(block, catalogPath, 'SR-007', 'excel', workbook), 'excel link added');
+assert(~pdq_link(block, catalogPath, 'SR-007', 'excel', workbook), 'duplicate excel link refused');
+try
+    pdq_link(block, catalogPath, 'SR-007', 'excel', fullfile(folder, 'selftest.pdqreq'));
+    error('pdq:selftest', 'a non-Excel workbook was accepted');
+catch err
+    assert(strcmp(err.identifier, 'pdq:link:workbook'), err.message);
+end
+
 outPath = fullfile(folder, 'links.tsv');
 count = pdq_collect_links(model, outPath);
-assert(count == 1, 'one link collected');
+assert(count == 2, 'pdq and excel links collected');
 text = fileread(outPath);
 assert(~isempty(strfind(text, sprintf('\trmipdqlinktype\t'))), 'link type column');
 assert(~isempty(strfind(text, sprintf('\t@SR-007\t'))), 'location column');
 assert(~isempty(strfind(text, 'Thrust/weight >= 1.5\twith tab')), 'description escaped');
+assert(~isempty(strfind(text, sprintf('\tlinktype_rmi_excel\t'))), 'excel link type column');
+assert(~isempty(strfind(text, sprintf('\t?SR-007\t'))), 'excel search-text location');
 
 clear closeModel cleanFolder;
 fprintf('PDQ_RMI_SELFTEST_PASS release=%s\n', version('-release'));
