@@ -1,5 +1,7 @@
 # PD Quick
 
+For a step-by-step development workflow, read the [illustrated OOSEM system development guide](docs/OOSEM_SYSTEM_DEVELOPMENT_GUIDE.md). It covers UModel, MATLAB/Simulink/Simscape, Fusion, FEMAP/MYSTRAN, PDE Toolbox, and Unreal Engine.
+
 Independent source copy of DWMStudio, created September 22, 2026.
 
 Open `PD Quick.sln` in Visual Studio with the .NET 10 SDK and .NET desktop development workload. Set **PD Quick** as the startup project and use Debug / Any CPU.
