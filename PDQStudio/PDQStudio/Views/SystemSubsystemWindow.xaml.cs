@@ -20,6 +20,7 @@ public partial class SystemSubsystemWindow : Window
     private readonly string _projectId;
     private readonly string _parentSystemId;
     private readonly bool _existing;
+    private short _selectedWbsLevel;
     public string? SavedSubsystemId { get; private set; }
 
     public SystemSubsystemWindow(SystemsLibraryStore store, string projectId, string parentSystemId, bool existing)
@@ -62,6 +63,7 @@ public partial class SystemSubsystemWindow : Window
     {
         var popup = new WbsElementPickerWindow(new WbsElementStore(_store.DatabasePath), _projectId) { Owner = this };
         if (popup.ShowDialog() != true || popup.SelectedElement is not { } element) return;
+        _selectedWbsLevel = checked((short)element.Level);
         NameInput.Text = element.Name;
         DescriptionInput.Text = element.Description;
         var systemType = element.ElementType switch
@@ -92,6 +94,7 @@ public partial class SystemSubsystemWindow : Window
                 {
                     Name = NameInput.Text,
                     Description = DescriptionInput.Text,
+                    WBS_Level = _selectedWbsLevel,
                     SystemType = SelectedType.Type
                 };
                 _store.SaveNewSubsystem(_projectId, _parentSystemId, subsystem);

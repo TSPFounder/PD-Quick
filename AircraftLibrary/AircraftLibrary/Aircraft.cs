@@ -1,4 +1,5 @@
-﻿using Structure;
+using Boom = Structure.Boom;
+using Structure;
 ﻿using System;
 using System.Collections.Generic;
 using CAD;

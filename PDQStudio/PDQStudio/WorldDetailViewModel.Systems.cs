@@ -15,6 +15,29 @@ public sealed partial class WorldDetailViewModel
     [NotifyCanExecuteChangedFor(nameof(RemoveProjectSystemCommand))]
     private SE_System? _selectedProjectSystem;
     [ObservableProperty] private string _systemsStatus = "";
+    private IReadOnlyList<SE_System> _allProjectSystems = [];
+    [ObservableProperty] private IReadOnlyList<string> _systemWbsLevels = new[] { "All", "None" };
+    [ObservableProperty] private string _selectedSystemWbsLevel = "All";
+
+    partial void OnSelectedSystemWbsLevelChanged(string value) => ApplySystemWbsFilter(SelectedProjectSystem?.ID);
+
+    private bool MatchesSystemWbsLevel(SE_System system) => SelectedSystemWbsLevel switch
+    {
+        null or "All" => true,
+        "None" => SystemWbsLevel.GetLevel(system) <= 0,
+        var level => SystemWbsLevel.GetLevel(system) > 0 && SystemWbsLevel.GetLevel(system).ToString(System.Globalization.CultureInfo.InvariantCulture) == level
+    };
+
+    private void ApplySystemWbsFilter(string? selectedId)
+    {
+        ProjectSystems.Clear();
+        foreach (var system in _allProjectSystems.Where(MatchesSystemWbsLevel)) ProjectSystems.Add(system);
+        SelectedProjectSystem = ProjectSystems.FirstOrDefault(system => system.ID == selectedId);
+        SystemsStatus = _allProjectSystems.Count == 0 ? "No systems have been added to this project."
+            : SelectedSystemWbsLevel is null or "All" ? $"{ProjectSystems.Count} systems in this project."
+            : $"{ProjectSystems.Count} of {_allProjectSystems.Count} systems shown (WBS Level: {SelectedSystemWbsLevel}).";
+    }
+
 
     [RelayCommand]
     public void RefreshProjectSystems()
@@ -23,10 +46,11 @@ public sealed partial class WorldDetailViewModel
         {
             var selectedId = SelectedProjectSystem?.ID;
             var rows = _projectSystemsStore.Load(World.WorldId.ToString());
-            ProjectSystems.Clear();
-            foreach (var row in rows) ProjectSystems.Add(row);
-            SelectedProjectSystem = rows.FirstOrDefault(s => s.ID == selectedId);
-            SystemsStatus = rows.Count == 0 ? "No systems have been added to this project." : $"{rows.Count} systems in this project.";
+            var selectedLevel = SelectedSystemWbsLevel ?? "All";
+            _allProjectSystems = rows;
+            SystemWbsLevels = SystemWbsLevel.Options(rows, selectedLevel);
+            SelectedSystemWbsLevel = selectedLevel;
+            ApplySystemWbsFilter(selectedId);
         }
         catch (Exception ex) { SystemsStatus = "Could not load project systems: " + ex.Message; }
     }

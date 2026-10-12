@@ -342,6 +342,11 @@
                             <Button Content="Remove" Command="{Binding RemoveProjectSystemCommand}" Style="{StaticResource GhostButtonStyle}" Margin="0 0 10 0"/>
                             <Button Content="Refresh" Command="{Binding RefreshProjectSystemsCommand}" Style="{StaticResource GhostButtonStyle}"/>
                         </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0 0 0 12">
+                            <TextBlock Text="WBS Level" Style="{StaticResource MutedLabelStyle}" VerticalAlignment="Center" Margin="0 0 10 0"/>
+                            <ComboBox ItemsSource="{Binding SystemWbsLevels}" SelectedItem="{Binding SelectedSystemWbsLevel, Mode=TwoWay}" Width="140"
+                                      AutomationProperties.Name="Systems WBS Level filter" ToolTip="All shows every system. None shows systems without a saved level or a WBS code. Levels 1–10 are always available."/>
+                        </StackPanel>
                         <ListBox ItemsSource="{Binding ProjectSystems}" SelectedItem="{Binding SelectedProjectSystem, Mode=TwoWay}"
                                  MinHeight="180" MaxHeight="500" Background="Transparent" Foreground="#E0E4EC"
                                  HorizontalContentAlignment="Stretch" AutomationProperties.Name="Project systems">

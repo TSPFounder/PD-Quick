@@ -1,4 +1,8 @@
-﻿using Structure;
+using Structure;
+using Rib = Structure.Rib;
+using Panel = Structure.Panel;
+using Boom = Structure.Boom;
+using Fastener = Structure.Fastener;
 ﻿using System;
 using System.Collections.Generic;
 using CAD;
