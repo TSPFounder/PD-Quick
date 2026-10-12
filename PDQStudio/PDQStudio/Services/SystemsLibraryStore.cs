@@ -9,7 +9,7 @@ namespace PDQStudio.Services;
 public sealed record SystemPropertyItem(string Id, string Name, string SourceSystemId, object Model);
 
 /// <summary>PD Quick's systems table and persisted SE_System property aggregate.</summary>
-public sealed class SystemsLibraryStore
+public sealed partial class SystemsLibraryStore
 {
     public static readonly IReadOnlyDictionary<string, Type> ListItemTypes = new Dictionary<string, Type>
     {
@@ -17,7 +17,7 @@ public sealed class SystemsLibraryStore
         ["Tests"] = typeof(SE_Test), ["SensorGroups"] = typeof(SensorGroup),
         ["Controllers"] = typeof(Controller), ["Plants"] = typeof(Plant), ["Interfaces"] = typeof(SE_Interface)
     };
-    private static readonly string[] Mapped = { "ID", "Name", "Description", "SystemType", "Subsystems" };
+    private static readonly string[] Mapped = { "ID", "Name", "Description", "SystemType", "Subsystems", "ParentSystem" };
     public static string DefaultPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "PD Quick", "PDQuick.db");
     public string DatabasePath { get; }
@@ -123,7 +123,10 @@ public sealed class SystemsLibraryStore
         while (relationReader.Read())
             if (byId.TryGetValue(relationReader.GetString(0), out var parent) &&
                 byId.TryGetValue(relationReader.GetString(1), out var child))
+            {
                 parent.AddSubsystem(child);
+                child.ParentSystem ??= parent;
+            }
         return systems;
     }
 
@@ -287,6 +290,7 @@ public sealed class SystemsLibraryStore
         system.Description ??= "";
         system.MyUsers ??= [];
         var systemId = system.ID;
+        system.ParentSystem = LoadParentSystems(systemId).FirstOrDefault();
         var authoritativeSubsystems = LoadSubsystems(systemId).ToList();
         foreach (var existing in system.Subsystems.ToList()) system.RemoveSubsystem(existing);
         foreach (var subsystem in authoritativeSubsystems) system.AddSubsystem(subsystem);

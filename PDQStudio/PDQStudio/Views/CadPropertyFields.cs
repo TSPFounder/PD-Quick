@@ -38,7 +38,7 @@ internal sealed class CadPropertyFields
     }
     public CadPropertyFields(string name,Type type,Func<object?> get,Action<object?>? set,HashSet<object>? ancestors=null,
         Func<object,Task<string>>? createInFusion=null,Func<Type,object?>? selectExisting=null,bool showFusionActions=true,
-        Func<Type,object?>? addNewItem=null,Func<Type,object?>? addExistingItem=null)
+        Func<Type,object?>? addNewItem=null,Func<Type,object?>? addExistingItem=null,string existingItemLabel="Add Existing Item")
     {
         ancestors??=new HashSet<object>(ReferenceEqualityComparer.Instance);
         var panel=new StackPanel();
@@ -103,12 +103,14 @@ internal sealed class CadPropertyFields
                     if(selectExisting is not null && type.FullName=="SE_Library.SE_System")
                         choices.Children.Add(Button("Add Existing",()=>Safe(()=>{var selected=selectExisting(type);if(selected is not null){set(selected);Build();}})));
                     if(selectExisting is not null && type.FullName=="CAD.CAD_Assembly")
-                        choices.Children.Add(Button("Add Existing Assembly",()=>Safe(()=>{var selected=selectExisting(type);if(selected is not null){set(selected);Build();}})));
+                        choices.Children.Add(Button(name=="MyAssembly"?"Add Existing":"Add Existing Assembly",()=>Safe(()=>{var selected=selectExisting(type);if(selected is not null){set(selected);Build();}})));
                     panel.Children.Add(choices);
                 }
                 if(showFusionActions)panel.Children.Add(FusionButton("Create in Fusion",get,type));
                 panel.Children.Add(error);return;
             }
+            if(selectExisting is not null && name=="MyAssembly" && set is not null)
+                panel.Children.Add(Button("Add Existing",()=>Safe(()=>{Apply();var chosen=selectExisting(type);if(chosen is not null){set(chosen);Build();}})));
             if(ancestors.Contains(value))
             {
                 panel.Children.Add(Label("Reference to an enclosing object. Edit its fields in the enclosing section."));return;
@@ -181,7 +183,7 @@ internal sealed class CadPropertyFields
                 add.IsEnabled=canResize;buttons.Children.Add(add);buttons.Children.Add(edit);buttons.Children.Add(remove);
                 if(addExistingItem is not null)
                 {
-                    var existing=Button("Add Existing Item",()=>Safe(()=>
+                    var existing=Button(existingItemLabel,()=>Safe(()=>
                     {
                         Apply();
                         if(addExistingItem(itemType) is null)return;

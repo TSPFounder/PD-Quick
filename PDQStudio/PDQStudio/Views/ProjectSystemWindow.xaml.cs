@@ -13,10 +13,12 @@ public partial class ProjectSystemWindow : Window
     private readonly string? _editSystemId;
     private readonly List<CadPropertyFields> _propertyFields = [];
     private SE_System? _editingSystem;
+    private readonly Action<SE_System>? _saveNew;
     public string? SavedSystemId { get; private set; }
-    public ProjectSystemWindow(SystemsLibraryStore store, string projectId, bool existing, string? editSystemId = null)
+    public ProjectSystemWindow(SystemsLibraryStore store, string projectId, bool existing, string? editSystemId = null, Action<SE_System>? saveNew = null)
     {
         InitializeComponent();
+        _saveNew = saveNew;
         _store = store; _projectId = projectId; _existing = existing; _editSystemId = editSystemId;
         Title = Heading.Text = editSystemId is not null ? "Edit System" : existing ? "Add System from DB" : "New System";
         SaveButton.Content = existing ? "Add to Project" : "Save";
@@ -37,6 +39,8 @@ public partial class ProjectSystemWindow : Window
                 BuildPropertyFields(system);
                 SubsystemSection.Visibility = Visibility.Visible;
                 RefreshSubsystems();
+                ParentSystemSection.Visibility = Visibility.Visible;
+                RefreshParentSystem();
             }
             catch (Exception ex) { ErrorText.Text = "Could not load system: " + ex.Message; SaveButton.IsEnabled = false; }
         }
@@ -80,7 +84,7 @@ public partial class ProjectSystemWindow : Window
                     Name = NameInput.Text, Description = DescriptionInput.Text,
                     SystemType = (SE_System.SystemTypeEnum)TypeInput.SelectedItem
                 };
-                _store.SaveNew(system, _projectId);
+                if (_saveNew is null) _store.SaveNew(system, _projectId); else _saveNew(system);
                 SavedSystemId = system.ID;
             }
             DialogResult = true;
@@ -92,17 +96,17 @@ public partial class ProjectSystemWindow : Window
     {
         PropertyFieldsPanel.Children.Clear();
         _propertyFields.Clear();
-        var omitted = new HashSet<string>(StringComparer.Ordinal) { nameof(SE_System.Name), nameof(SE_System.Description), nameof(SE_System.SystemType), nameof(SE_System.Subsystems) };
+        var omitted = new HashSet<string>(StringComparer.Ordinal) { nameof(SE_System.Name), nameof(SE_System.Description), nameof(SE_System.SystemType), nameof(SE_System.Subsystems), nameof(SE_System.MyWBS), nameof(SE_System.Subassemblies), nameof(SE_System.ParentSystem) };
         var ancestors = new HashSet<object>(ReferenceEqualityComparer.Instance) { system };
         foreach (var property in CadPropertyEditing.Properties(typeof(SE_System)).Where(property => !omitted.Contains(property.Name) && !property.Name.StartsWith("Current", StringComparison.OrdinalIgnoreCase)))
         {
             var setter = property.GetSetMethod(true);
             var field = new CadPropertyFields(property.Name, property.PropertyType, () => property.GetValue(system),
-                setter is null ? null : value => property.SetValue(system, value), ancestors, showFusionActions: false,
+                setter is null ? null : value => property.SetValue(system, value), ancestors, selectExisting: property.Name == "MyAssembly" ? type => AddExistingProjectItem(system, property.Name) : null, showFusionActions: false,
                 addNewItem: SystemsLibraryStore.ListItemTypes.ContainsKey(property.Name)
                     ? type => AddNewListItem(system, property.Name, type) : null,
-                addExistingItem: SystemsLibraryStore.ListItemTypes.ContainsKey(property.Name)
-                    ? type => AddExistingListItem(system, property.Name) : null);
+                addExistingItem: SystemsLibraryStore.IsProjectSelection(property.Name) ? type => AddExistingProjectItem(system, property.Name) : SystemsLibraryStore.ListItemTypes.ContainsKey(property.Name)
+                    ? type => AddExistingListItem(system, property.Name) : null, existingItemLabel: SystemsLibraryStore.IsProjectSelection(property.Name) ? "Add Existing" : "Add Existing Item");
             _propertyFields.Add(field);
             PropertyFieldsPanel.Children.Add(field.View is Border ? field.View : new Border
             {
@@ -113,6 +117,21 @@ public partial class ProjectSystemWindow : Window
         PropertyFieldsPanel.Visibility = Visibility.Visible;
     }
 
+    private object? AddExistingProjectItem(SE_System system, string propertyName)
+    {
+        foreach (var field in _propertyFields) field.Apply();
+        var available = _store.LoadProjectPropertyItems(_projectId, propertyName);
+        var popup = new ExistingSystemPropertyWindow(propertyName, available, id =>
+        {
+            system.Name = NameInput.Text;
+            system.Description = DescriptionInput.Text;
+            system.SystemType = (SE_System.SystemTypeEnum)TypeInput.SelectedItem;
+            var item = _store.AddExistingProjectProperty(_projectId, system, propertyName, id);
+            SavedSystemId = system.ID;
+            return item;
+        }) { Owner = this };
+        return popup.ShowDialog() == true ? popup.SavedItem : null;
+    }
     private object? AddNewListItem(SE_System system, string propertyName, Type type)
     {
         var popup = new SystemListItemWindow(type, item =>
@@ -156,6 +175,75 @@ public partial class ProjectSystemWindow : Window
         ErrorText.Text = "";
     }
 
+    private void RefreshParentSystem()
+    {
+        if (_editSystemId is null) return;
+        var parents = _store.LoadParentSystems(_editSystemId);
+        ParentSystemsList.ItemsSource = parents;
+        if (parents.Count > 0) ParentSystemsList.SelectedIndex = 0;
+        NoParentText.Visibility = parents.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        EditParentButton.IsEnabled = RemoveParentButton.IsEnabled = parents.Count > 0;
+        if (_editingSystem is not null) _editingSystem.ParentSystem = parents.FirstOrDefault();
+    }
+
+    private void PrepareParentChange()
+    {
+        foreach (var field in _propertyFields) field.Apply();
+        _editingSystem!.Name = NameInput.Text;
+        _editingSystem.Description = DescriptionInput.Text;
+        _editingSystem.SystemType = (SE_System.SystemTypeEnum)TypeInput.SelectedItem;
+    }
+
+    private void AddNewParent_Click(object sender, RoutedEventArgs e)
+    {
+        if (_editingSystem is null) return;
+        try
+        {
+            var popup = new ProjectSystemWindow(_store, _projectId, false, saveNew: parent =>
+            {
+                PrepareParentChange();
+                _store.SaveNewParentSystem(_projectId, _editingSystem, parent);
+            }) { Owner = this, Title = "Add New Parent System" };
+            popup.Heading.Text = "Add New Parent System";
+            if (popup.ShowDialog() == true) { SavedSystemId = _editSystemId; RefreshParentSystem(); ErrorText.Text = ""; }
+        }
+        catch (Exception ex) { ErrorText.Text = "Could not add parent: " + ex.Message; }
+    }
+
+    private void AddExistingParent_Click(object sender, RoutedEventArgs e)
+    {
+        if (_editingSystem is null) return;
+        try
+        {
+            var choices = _store.LoadAvailableParents(_projectId, _editSystemId!)
+                .Select(system => new SystemPropertyItem(system.ID!, system.Name + " (" + system.SystemType + ")", system.ID!, system)).ToList();
+            var popup = new ExistingSystemPropertyWindow("Parent Systems", choices, id =>
+            {
+                PrepareParentChange();
+                _store.SetParentSystem(_projectId, _editingSystem, id);
+                return _editingSystem.ParentSystem!;
+            }) { Owner = this };
+            if (popup.ShowDialog() == true) { SavedSystemId = _editSystemId; RefreshParentSystem(); ErrorText.Text = ""; }
+        }
+        catch (Exception ex) { ErrorText.Text = "Could not add parent: " + ex.Message; }
+    }
+
+    private void EditParent_Click(object sender, RoutedEventArgs e)
+    {
+        if (ParentSystemsList.SelectedItem is not SE_System parent) return;
+        var popup = new ProjectSystemWindow(_store, _projectId, false, parent.ID) { Owner = this };
+        if (popup.ShowDialog() == true) { SavedSystemId = _editSystemId; RefreshParentSystem(); RefreshSubsystems(); }
+    }
+
+    private void RemoveParent_Click(object sender, RoutedEventArgs e)
+    {
+        if (_editingSystem is null || ParentSystemsList.SelectedItem is not SE_System parent) return;
+        if (MessageBox.Show(this, "Remove the parent relationship to " + parent.Name + "? The system objects will be kept."
+            + (_store.LoadParentSystems(_editSystemId!).Count > 1 ? " All existing parent links will be cleared." : ""),
+            "Remove Parent System", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        try { PrepareParentChange(); _store.SetParentSystem(_projectId, _editingSystem, null); SavedSystemId = _editSystemId; RefreshParentSystem(); ErrorText.Text = ""; }
+        catch (Exception ex) { ErrorText.Text = "Could not remove parent: " + ex.Message; }
+    }
     private void RefreshSubsystems()
     {
         if (_editSystemId is null) return;

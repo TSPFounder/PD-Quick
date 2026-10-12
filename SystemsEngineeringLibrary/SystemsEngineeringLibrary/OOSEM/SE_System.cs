@@ -100,6 +100,9 @@ namespace SE_Library
         // Other singletons
         public CAD_Parameter? Weight { get; set; }
         public CAD_Assembly? MyAssembly { get; set; }
+
+        /// <summary>Parent in the persisted system hierarchy.</summary>
+        public SE_System? ParentSystem { get; set; }
         public WorkBreakdownStructure? MyWBS { get; set; }
 
         //  Lists (read-only exposures)
