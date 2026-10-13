@@ -27,6 +27,7 @@
       <ListBox x:Name="ParentSystemsList" Height="100" Margin="0 10 0 10" Background="Transparent" Foreground="#E0E4EC" HorizontalContentAlignment="Stretch">
        <ListBox.ItemTemplate><DataTemplate><StackPanel Margin="5">
         <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
+        <TextBlock Text="{Binding WBS_Level, StringFormat='WBS Level: {0}'}" Style="{StaticResource MutedLabelStyle}"/>
         <TextBlock Text="{Binding SystemType}" Style="{StaticResource MutedLabelStyle}"/>
         <TextBlock Text="{Binding Description}" TextWrapping="Wrap"/>
        </StackPanel></DataTemplate></ListBox.ItemTemplate>
@@ -45,7 +46,7 @@
     <Border x:Name="SubsystemSection" Visibility="Collapsed" BorderBrush="#526174" BorderThickness="1" CornerRadius="4" Padding="14" Margin="0 18 0 0">
      <StackPanel>
       <TextBlock Text="Subsystems" Foreground="#E0E4EC" FontSize="17" FontWeight="SemiBold"/>
-      <ListBox x:Name="SubsystemsList" Height="130" Margin="0 10 0 10" Background="Transparent" Foreground="#E0E4EC" HorizontalContentAlignment="Stretch">
+      <ListBox x:Name="SubsystemsList" SelectionChanged="SubsystemSelectionChanged" Height="130" Margin="0 10 0 10" Background="Transparent" Foreground="#E0E4EC" HorizontalContentAlignment="Stretch">
        <ListBox.ItemTemplate><DataTemplate><StackPanel Margin="5">
         <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
         <TextBlock Text="{Binding SystemType}" Style="{StaticResource MutedLabelStyle}"/>
@@ -56,9 +57,30 @@
       <StackPanel Orientation="Horizontal">
        <Button Content="Add New Subsystem" Click="AddNewSubsystem_Click" Style="{StaticResource PrimaryButtonStyle}"/>
        <Button Content="Add Existing Subsystem" Click="AddExistingSubsystem_Click" Style="{StaticResource PrimaryButtonStyle}" Margin="12 0 0 0"/>
+       <Button x:Name="RemoveSubsystemButton" Content="Remove" Click="RemoveSubsystem_Click" IsEnabled="False" Style="{StaticResource GhostButtonStyle}" Margin="12 0 0 0"/>
       </StackPanel>
      </StackPanel>
     </Border>
+    <Border x:Name="ComponentSection" Visibility="Collapsed" BorderBrush="#526174" BorderThickness="1" CornerRadius="4" Padding="14" Margin="0 18 0 0">
+     <StackPanel>
+      <TextBlock Text="Components" Foreground="#E0E4EC" FontSize="17" FontWeight="SemiBold"/>
+      <ListBox x:Name="ComponentsList" Height="150" Margin="0 10 0 10" Background="Transparent" Foreground="#E0E4EC" HorizontalContentAlignment="Stretch" SelectionChanged="ComponentSelectionChanged" AutomationProperties.Name="System components">
+       <ListBox.ItemTemplate><DataTemplate><StackPanel Margin="5">
+        <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
+        <TextBlock Text="{Binding TypeName}" Style="{StaticResource MutedLabelStyle}"/>
+        <TextBlock Text="{Binding Description}" TextWrapping="Wrap"/>
+       </StackPanel></DataTemplate></ListBox.ItemTemplate>
+      </ListBox>
+      <TextBlock x:Name="NoComponentsText" Text="This system has no components." Style="{StaticResource MutedLabelStyle}" Margin="0 0 0 10"/>
+      <WrapPanel>
+       <Button Content="Add Item" Click="AddComponent_Click" Style="{StaticResource PrimaryButtonStyle}" Margin="0 0 10 0"/>
+       <Button Content="Add Existing" Click="AddExistingComponent_Click" Style="{StaticResource GhostButtonStyle}" Margin="0 0 10 0"/>
+       <Button x:Name="EditComponentButton" Content="Edit Item" Click="EditComponent_Click" IsEnabled="False" Style="{StaticResource GhostButtonStyle}" Margin="0 0 10 0"/>
+       <Button x:Name="RemoveComponentButton" Content="Remove Item" Click="RemoveComponent_Click" IsEnabled="False" Style="{StaticResource GhostButtonStyle}"/>
+      </WrapPanel>
+     </StackPanel>
+    </Border>
+
     </StackPanel>
    </ScrollViewer>
    <DockPanel x:Name="ExistingForm" Grid.Row="1">
@@ -76,7 +98,7 @@
    <TextBlock x:Name="ErrorText" Grid.Row="2" Foreground="#FF8080" TextWrapping="Wrap" Margin="0 10 0 0"/>
    <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="0 16 0 0">
     <Button x:Name="SaveButton" Click="Save_Click" IsDefault="True" Style="{StaticResource PrimaryButtonStyle}"/>
-    <Button Content="Cancel" IsCancel="True" Style="{StaticResource GhostButtonStyle}" Margin="12 0 0 0"/>
+    <Button x:Name="CancelButton" Content="Cancel" IsCancel="True" Style="{StaticResource GhostButtonStyle}" Margin="12 0 0 0"/>
    </StackPanel>
   </Grid>
  </Border>

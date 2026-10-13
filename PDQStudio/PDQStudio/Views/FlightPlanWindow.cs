@@ -1,4 +1,4 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
@@ -83,7 +83,7 @@ public sealed class FlightPlanWindow : Window
         Field("DEM path", _plan.DemPath); var demButtons = Row(); Button(demButtons, "Browse DEM", () => PickFile("DEM path", "Geographic GeoTIFF|*.tif;*.tiff|All files|*.*"));
         Label("Waypoints (commands: 22/84 = takeoff/VTOL takeoff, 16 = waypoint, 21/85 = land/VTOL land, 20 = Copter return home, 3000 = transition). Seq is assigned when saved.");
         foreach (var item in _plan.Items) _items.Add(item);
-        _grid = new DataGrid { ItemsSource = _items, AutoGenerateColumns = false, CanUserAddRows = false, MinHeight = 200,
+        _grid = new DataGrid { ItemsSource = _items, AutoGenerateColumns = false, CanUserAddRows = false, CanUserDeleteRows = false, MinHeight = 200,
             SelectionMode = DataGridSelectionMode.Single, SelectionUnit = DataGridSelectionUnit.FullRow };
         foreach (var property in new[] { "Seq", "Command", "Lat", "Lon", "AltM", "AcceptanceRadiusM", "TransitionState" })
             _grid.Columns.Add(new DataGridTextColumn { Header = property, Binding = new System.Windows.Data.Binding(property) { UpdateSourceTrigger = System.Windows.Data.UpdateSourceTrigger.LostFocus }, IsReadOnly = property == "Seq" });
@@ -91,7 +91,12 @@ public sealed class FlightPlanWindow : Window
         var edit = Row(); Button(edit, "Add takeoff", () => Add(SelectedProfile == FlightVehicleProfile.ArduCopter ? 22 : 84)); Button(edit, "Add waypoint", () => Add(16)); Button(edit, "Add land", () => Add(SelectedProfile == FlightVehicleProfile.ArduCopter ? 21 : 85));
         Button(edit, "Add return home", () => { if (SelectedProfile != FlightVehicleProfile.ArduCopter) throw new InvalidOperationException("Use Add land at home for QuadPlane/tailsitter return and landing."); Add(20); });
         Button(edit, "Transition to fixed wing", () => Add(3000, 4)); Button(edit, "Transition to VTOL", () => Add(3000, 3)); Button(edit, "Move up", () => Move(-1)); Button(edit, "Move down", () => Move(1));
-        Button(edit, "Remove waypoint", () => { if (_grid.SelectedItem is FlightPlanItem item) _items.Remove(item); Renumber(); });
+        Button(edit, "Remove waypoint", () =>
+        {
+            if (_grid.SelectedItem is not FlightPlanItem item) return;
+            if (!RemovalConfirmation.Confirm(this,$"Remove waypoint {item.Seq} from this flight plan?")) return;
+            _items.Remove(item); Renumber();
+        });
         var files = Row(); Button(files, "Save plan", Save); Button(files, "Import .waypoints", Import); Button(files, "Export .waypoints", Export);
         Label("Tools (settings belong to this PD Quick project)");
         Field("SITL executable", _settings.ExecutableFor(_displayedProfile)); Field("Mission Planner executable", _settings.MissionPlannerExecutable); Field("Vehicle parameter file (.parm)", _settings.ParametersFor(_displayedProfile));

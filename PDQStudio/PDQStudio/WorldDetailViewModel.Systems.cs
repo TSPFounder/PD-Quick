@@ -87,6 +87,7 @@ public sealed partial class WorldDetailViewModel
         { Owner = Application.Current?.MainWindow };
         if (popup.ShowDialog() != true) return;
         RefreshProjectSystems();
+        RefreshDesigns();
         SelectedProjectSystem = ProjectSystems.FirstOrDefault(s => s.ID == popup.SavedSystemId);
     }
 }

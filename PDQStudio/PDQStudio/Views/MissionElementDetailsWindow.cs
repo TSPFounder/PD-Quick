@@ -269,7 +269,7 @@ internal sealed class MissionElementDetailsWindow : Window
 
     private bool ConfirmRemove(string name, string kind) => MessageBox.Show(this,
         $"Remove {kind} '{name}' from this Stakeholder? Its database record and JSON file will be deleted.",
-        "Confirm Remove", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
+        "Confirm Remove", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
 
     private void ShowSelection(string kind) => MessageBox.Show(this, $"Select a {kind} first.", Title);
     private static void Replace<T>(ObservableCollection<T> items, T? existing, T saved) where T : class

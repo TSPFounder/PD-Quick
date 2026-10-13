@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <AssemblyName>PD Quick</AssemblyName>
@@ -15,6 +15,7 @@
     <!-- Also as a Resource, so windows can point their Icon at it. ApplicationIcon
          alone only reaches the executable, not a Window's title bar. -->
     <Resource Include="Resources\PDQStudio.ico" />
+    <Resource Include="Resources\ComponentImages\*.png" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
@@ -31,7 +32,7 @@
     <ProjectReference Include="..\..\SysML_Library\SysML_Library\SysML_Library\SysML_Library.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\..\..\DreamWorldMaker\Repos\StructuresLibrary\StructuresLibrary\StructuresLibrary.csproj" />
+    <ProjectReference Include="..\..\External\StructuresLibrary\StructuresLibrary\StructuresLibrary.csproj" />
   </ItemGroup>
 <ItemGroup><Reference Include="Microsoft.Office.Interop.Word"><HintPath>../../CAD_Library/CAD_Library/lib/Microsoft.Office.Interop.Word.dll</HintPath><Private>true</Private><EmbedInteropTypes>false</EmbedInteropTypes></Reference></ItemGroup><ItemGroup><Reference Include="ApplicationLibrary" HintPath="../../CAD_Library/CAD_Library/lib/ApplicationLibrary.dll" /></ItemGroup><ItemGroup><Content Include="UnrealBridge\**\*" CopyToOutputDirectory="PreserveNewest" /></ItemGroup><ItemGroup><Content Include="../../tools/OOSEM/catalog.json" Link="OOSEM/catalog.json" CopyToOutputDirectory="PreserveNewest" /></ItemGroup><ItemGroup><Content Include="../../Spreadsheets/Fishbone Diagram.xlsx" Link="Spreadsheets/Fishbone Diagram.xlsx" CopyToOutputDirectory="PreserveNewest" /></ItemGroup><ItemGroup><ProjectReference Include="../../SysML_Library/SysML_Library/SysML_Library/SysML_Library.csproj" Aliases="SysMlObjects" /></ItemGroup><ItemGroup><Content Include="../tools/uav/*.m" Link="tools/uav/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" /></ItemGroup><ItemGroup><ProjectReference Include="../../DatcomLibrary/DatcomLibrary/DatcomLibrary.csproj" /></ItemGroup>  <ItemGroup>
     <Content Include="../tools/pde/*.m" Link="tools/pde/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

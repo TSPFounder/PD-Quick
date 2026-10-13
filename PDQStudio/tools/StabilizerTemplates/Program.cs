@@ -6,6 +6,7 @@ using PDQStudio.Services;
 using SE_Library;
 using Structures;
 
+if (args.Length == 2 && args[0] == "--initialize-component-lists") { if (!File.Exists(args[1])) throw new FileNotFoundException(args[1]); var componentStore = new SystemsLibraryStore(args[1]); Console.WriteLine("Initialized component lists for " + componentStore.InitializeComponentLists() + " systems."); return; }
 if (args.Length == 2 && args[0] == "--verify-components") { try { ComponentMigration.Verify(args[1]); } catch (Exception ex) { Console.Error.WriteLine(ex); Environment.ExitCode = 1; } return; }
 if (args.Length == 2 && args[0] == "--migrate-components") { try { ComponentMigration.Run(args[1]); } catch (Exception ex) { Console.Error.WriteLine(ex); Environment.ExitCode = 1; } return; }
 if (args.Length == 1 && args[0] == "--components") { ComponentChecks.Run(); return; }

@@ -116,6 +116,7 @@ namespace SE_Library
         public IReadOnlyList<CAD_Model> CAD_Models => _cadModels;
         public IReadOnlyList<SE_SystemModel> SystemModels => _systemModels;
         public IReadOnlyList<CAD_Assembly> Subassemblies => _mySubassemblies;
+        public List<SE_Component> Components { get; } = new();
         public IReadOnlyList<SE_System> Subsystems => _subsystems;
 
         // -----------------------------

@@ -16,3 +16,11 @@ TestResults/
 # Python bytecode (tools/structures)
 __pycache__/
 *.py[cod]
+
+# Local portable bundle state and generated verification outputs
+/.packages/
+/DataSnapshot/
+/artifacts/
+/BUILD-REFERENCE-AUDIT.json
+/BUILD-VERIFIED.md
+/PORTABLE-MANIFEST.json

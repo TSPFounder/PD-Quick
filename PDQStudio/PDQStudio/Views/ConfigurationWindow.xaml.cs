@@ -23,6 +23,8 @@ public partial class ConfigurationWindow : Window
     public ConfigurationWindow(WorldProject project, IEnumerable<ToolWorkspaceModel> workspaces)
     {
         InitializeComponent(); _project = project; _workspaces = workspaces.ToList();
+        RemovalConfirmation.GuardGridDeletion(ModelsGrid,"model entries");
+        RemovalConfirmation.GuardGridDeletion(ParametersGrid,"parameters");
         Heading.Text = project.Name + " — Configuration";
         Closing += (_, e) => { if (_busy) e.Cancel = true; };
         Reload();

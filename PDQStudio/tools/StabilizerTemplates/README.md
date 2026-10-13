@@ -117,3 +117,26 @@ not need the patch again. This does not replace the existing DLL references used
 to break the CAD/engineering library dependency cycle. Application databases,
 backups and personal JSON exports stay in application data; run the migration
 command above to update another installation.
+
+## Editing system components
+
+In Edit System, Components appears directly below Subsystems. The list is loaded
+from SE_Component.OwnerSystemId. Add Item opens an editor with a component type
+selector (SE_Component or a Structures-derived type). Edit Item opens the selected
+object's properties; its type, ID and owning system are managed by the store.
+Save updates the component, its structural subtype table when applicable, the
+owning system list and both JSON exports in one transaction.
+
+Remove Item asks for confirmation and detaches the object, retaining its record
+in the project's catalog. Add Existing lists unattached components in that project.
+An object must be detached from its current owner before it can be assigned to
+another system. ProjectComponent preserves project scope after detachment.
+System.Components snapshots contain engineering identity references; the complete
+subtype properties remain in the canonical component record.
+
+To initialize identity lists for already-migrated data on another installation:
+
+    dotnet run --project PDQStudio/tools/StabilizerTemplates/StabilizerTemplates.csproj -- --initialize-component-lists "path/to/application.db"
+
+This creates a SQLite backup and fills missing system component-list snapshots
+without changing component IDs or expanding the CAD graph.

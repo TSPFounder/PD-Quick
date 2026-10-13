@@ -20,7 +20,7 @@ public sealed class UnrealFacilityWindow : Window
     private readonly ObservableCollection<EquipmentPlacement> placements;
     private readonly StackPanel body = new() { Margin = new Thickness(22) };
     private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0,12,0,0) };
-    private readonly DataGrid grid = new() { AutoGenerateColumns=false, CanUserAddRows=false, MinHeight=250, Height=310, SelectionMode=DataGridSelectionMode.Extended };
+    private readonly DataGrid grid = new() { AutoGenerateColumns=false, CanUserAddRows=false, CanUserDeleteRows=false, MinHeight=250, Height=310, SelectionMode=DataGridSelectionMode.Extended };
     private readonly TextBox project = new(), level = new(), endpoint = new();
     private readonly ComboBox equipment = new() { Width=210, DisplayMemberPath="Name" };
     private readonly TextBox name = new() { Width=150 };
@@ -88,7 +88,14 @@ public sealed class UnrealFacilityWindow : Window
     }
     private void Save(){Commit();status.Text="Saved layout: "+store.Save(layout);}
     private void Arrange(){Commit();UnrealFacilityStore.ArrangeRows(grid.SelectedItems.Cast<EquipmentPlacement>().ToList(),int.Parse(columns.Text),double.Parse(spacing.Text));grid.Items.Refresh();status.Text="Local layout arranged. Select rows and use Place / Update to apply it in Unreal.";}
-    private void Remove(){foreach(var row in grid.SelectedItems.Cast<EquipmentPlacement>().ToArray())placements.Remove(row);status.Text="Local placements removed. Save the layout to persist this change. Unreal actors were not deleted.";}
+    private void Remove()
+    {
+        var selected=grid.SelectedItems.Cast<EquipmentPlacement>().ToArray();
+        if(selected.Length==0)return;
+        if(!RemovalConfirmation.Confirm(this,$"Remove {selected.Length} selected local placement(s)? Unreal actors will remain in the scene."))return;
+        foreach(var row in selected)placements.Remove(row);
+        status.Text="Local placements removed. Save the layout to persist this change. Unreal actors were not deleted.";
+    }
     private void Browse(){var picker=new Microsoft.Win32.OpenFileDialog{Filter="Unreal projects|*.uproject"};if(picker.ShowDialog(this)==true)project.Text=picker.FileName;}
     private void Install()
     {

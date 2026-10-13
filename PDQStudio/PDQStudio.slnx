@@ -1,5 +1,5 @@
 <Solution>
-  <Project Path="../../DreamWorldMaker/Repos/StructuresLibrary/StructuresLibrary/StructuresLibrary.csproj" />
+  <Project Path="..\External\StructuresLibrary/StructuresLibrary/StructuresLibrary.csproj" />
   <Project Path="../DWM.Shared/DWM.Shared.csproj" />
   <Project Path="PDQStudio/PD Quick.csproj" />
   <Project Path="PDQStudio.EconomyCli/PDQStudio.EconomyCli.csproj" />

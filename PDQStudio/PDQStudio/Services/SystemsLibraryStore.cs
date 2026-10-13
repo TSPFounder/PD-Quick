@@ -57,6 +57,7 @@ public sealed partial class SystemsLibraryStore
                 """;
             command.ExecuteNonQuery();
             MigrateSystemTypes(connection);
+            EnsureComponentSchema(connection);
             ObjectPropertyColumns.Ensure(connection, "SE_System", typeof(SE_System), Mapped);
             return connection;
         }
@@ -113,7 +114,8 @@ public sealed partial class SystemsLibraryStore
         reader.Close();
         foreach (var system in systems)
         {
-            ObjectPropertyColumns.Restore(connection, "SE_System", "ID", system.ID!, system, Mapped);
+            // Components are refreshed from their authoritative rows below; do not hydrate stale aggregate copies.
+            ObjectPropertyColumns.Restore(connection, "SE_System", "ID", system.ID!, system, Mapped.Concat(new[] { nameof(SE_System.Components) }).ToArray());
             system.MyUsers ??= [];
         }
         var byId = systems.ToDictionary(system => system.ID!, StringComparer.Ordinal);
@@ -127,6 +129,8 @@ public sealed partial class SystemsLibraryStore
                 parent.AddSubsystem(child);
                 child.ParentSystem ??= parent;
             }
+        relationReader.Close();
+        foreach (var system in systems) RefreshComponentReferences(connection, null, system);
         return systems;
     }
 
@@ -203,7 +207,7 @@ public sealed partial class SystemsLibraryStore
             var label = new[] { "Name", "Title", "Description", "DimensionID", "Id", "ID" }
                 .Select(name => type.GetProperty(name)?.GetValue(model)?.ToString())
                 .FirstOrDefault(value => !string.IsNullOrWhiteSpace(value));
-            results.Add(new(key.Id, label ?? type.Name + " — " + key.Id, key.System, model));
+            results.Add(new(key.Id, label ?? type.Name + " â€” " + key.Id, key.System, model));
         }
         return results.OrderBy(item => item.Name, StringComparer.OrdinalIgnoreCase).ToList();
     }
@@ -295,6 +299,7 @@ public sealed partial class SystemsLibraryStore
         foreach (var existing in system.Subsystems.ToList()) system.RemoveSubsystem(existing);
         foreach (var subsystem in authoritativeSubsystems) system.AddSubsystem(subsystem);
         using var connection = Open();
+        if(system.MyAssembly is not null)EnsureAssemblyDesignSchema(connection);
         using var transaction = connection.BeginTransaction();
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
@@ -305,9 +310,11 @@ public sealed partial class SystemsLibraryStore
         command.Parameters.AddWithValue("$id", systemId);
         command.Parameters.AddWithValue("$project", projectId);
         if (command.ExecuteNonQuery() != 1) throw new InvalidOperationException("The selected system is no longer linked to this project.");
-        ObjectPropertyColumns.Save(connection, transaction, "SE_System", "ID", systemId, system, Mapped);
         saveRelated?.Invoke(connection, transaction);
         var files = relatedFiles is null ? new Dictionary<string, string>() : new Dictionary<string, string>(relatedFiles);
+        SaveAssemblyDesign(connection,transaction,projectId,system,files);
+        RefreshComponentReferences(connection, transaction, system);
+        ObjectPropertyColumns.Save(connection, transaction, "SE_System", "ID", systemId, system, Mapped);
         files[GetJsonPath(systemId)] = ObjectPropertyColumns.SerializeObject(system);
         var writes = new List<(string Path, string Temp, string Backup, bool HadFile)>();
         var replaced = new List<(string Path, string Temp, string Backup, bool HadFile)>();
@@ -403,10 +410,7 @@ public sealed partial class SystemsLibraryStore
 
     public IReadOnlyList<SE_System> LoadSubsystems(string parentSystemId)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(parentSystemId);
-        var parent = Load().SingleOrDefault(system => system.ID == parentSystemId)
-            ?? throw new InvalidOperationException("The selected parent system no longer exists.");
-        return parent.Subsystems.ToList();
+        return LoadSystemReferences(parentSystemId, parents: false);
     }
 
     public IReadOnlyList<SE_System> LoadAvailableSubsystems(string parentSystemId, SE_System.SystemTypeEnum systemType)

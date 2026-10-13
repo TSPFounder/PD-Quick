@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="ApplicationLibrary">
+      <HintPath>..\..\BuildReferences\9dff995777\ApplicationLibrary.dll</HintPath>
+    </Reference>
+    <Reference Include="CAD_Library">
+      <HintPath>..\..\BuildReferences\e3be4ab6ed\CAD_Library.dll</HintPath>
+    </Reference>
+    <Reference Include="MathematicsLibrary">
+      <HintPath>..\..\BuildReferences\ec9c3f7994\MathematicsLibrary.dll</HintPath>
+    </Reference>
+    <Reference Include="SystemsEngineeringLibrary">
+      <HintPath>..\..\BuildReferences\63803dbe4f\SystemsEngineeringLibrary.dll</HintPath>
+    </Reference>
+    <!--
+      FEMAP COM API.  Generated from C:\FEMAPv102\femap.tlb (FEMAP v10.2 type library 10.20) with
+        TlbImp femap.tlb /out:lib\Interop.femap.dll /namespace:femap
+      and checked in, because `dotnet build` cannot resolve a COMReference.  The types are
+      embedded, so consumers do not need to ship the interop assembly.
+    -->
+    <Reference Include="Interop.femap">
+      <HintPath>..\lib\Interop.femap.dll</HintPath>
+      <EmbedInteropTypes>True</EmbedInteropTypes>
+    </Reference>
+  </ItemGroup>
+
+</Project>

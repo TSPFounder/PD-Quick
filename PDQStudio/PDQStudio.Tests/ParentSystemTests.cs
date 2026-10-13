@@ -12,7 +12,7 @@ public sealed class ParentSystemTests : IDisposable
     public void Dispose() { SqliteConnection.ClearAllPools(); Directory.Delete(folder, true); }
     private SE_System New(string name, string project = "p")
     {
-        var system = new SE_System { Name = name, SystemType = SE_System.SystemTypeEnum.SoI };
+        var system = new SE_System { Name = name, SystemType = SE_System.SystemTypeEnum.SoI, WBS_Level=2 };
         store.SaveNew(system, project); return system;
     }
 
@@ -67,8 +67,9 @@ public sealed class ParentSystemTests : IDisposable
         var original = File.ReadAllText(store.GetJsonPath(child.ID!));
         var newParent = new SE_System { Name = "Fleet" };
         // A directory at a JSON destination prevents publication after the SQL changes.
-        var blocker = New("Blocked"); Directory.CreateDirectory(store.GetJsonPath(blocker.ID!));
+        var blockedPath=store.GetJsonPath(parent.ID!);File.Move(blockedPath,blockedPath+".saved");Directory.CreateDirectory(blockedPath);
         Assert.ThrowsAny<IOException>(() => store.SaveNewParentSystem("p", child, newParent));
+        Directory.Delete(blockedPath);File.Move(blockedPath+".saved",blockedPath);
         Assert.DoesNotContain(store.Load(), s => s.Name == "Fleet");
         Assert.Equal(parent.ID, Assert.Single(store.LoadParentSystems(child.ID!)).ID);
         Assert.Equal(parent.ID, child.ParentSystem!.ID);
@@ -86,4 +87,60 @@ public sealed class ParentSystemTests : IDisposable
         Assert.Contains("Renamed Aircraft", File.ReadAllText(store.GetJsonPath(child.ID!)));
         Assert.Single(store.LoadSubsystems(parent.ID!));
     }
+    [Fact] public void ExistingParentGetsLevelAboveChildInTablesReferencesAndJson()
+    {
+        var child=New("UAV");child.WBS_Level=3;store.Update("p",child);var parent=New("UAV System");
+        parent.WBS_Level=9;store.Update("p",parent);
+        store.SetParentSystem("p",child,parent.ID);
+        Assert.Equal(2,Assert.Single(store.LoadParentSystems(child.ID!)).WBS_Level);
+        Assert.Equal(3,Assert.Single(store.LoadSubsystems(parent.ID!)).WBS_Level);
+        var saved=store.Load("p");Assert.Equal(2,saved.Single(s=>s.ID==parent.ID).WBS_Level);
+        Assert.Equal(3,saved.Single(s=>s.ID==child.ID).WBS_Level);
+        Assert.Equal(2,(int)Newtonsoft.Json.Linq.JObject.Parse(File.ReadAllText(store.GetJsonPath(parent.ID!)))["WBS_Level"]!);
+        Assert.Equal(3,(int)Newtonsoft.Json.Linq.JObject.Parse(File.ReadAllText(store.GetJsonPath(child.ID!)))["WBS_Level"]!);
+    }
+    [Fact] public void NewParentUsesChildCatalogLevelAndPersistsIt()
+    {
+        var child=New("Catalog system");child.WBS_Level=0;child.Description="WBS 1.1.1; imported item";store.Update("p",child);
+        var parent=new SE_System { Name="New parent" };store.SaveNewParentSystem("p",child,parent);
+        Assert.Equal(3,child.WBS_Level);Assert.Equal(2,parent.WBS_Level);
+        Assert.Equal(2,Assert.Single(store.LoadParentSystems(child.ID!)).WBS_Level);
+    }
+    [Theory] [InlineData(0)] [InlineData(1)]
+    public void UnassignedOrRootChildRequiresExplicitLevelBeforeAddingParent(short level)
+    {
+        var child=New("Child");child.WBS_Level=level;store.Update("p",child);var parent=New("Parent");
+        Assert.Throws<InvalidOperationException>(()=>store.SetParentSystem("p",child,parent.ID));
+        Assert.Empty(store.LoadParentSystems(child.ID!));Assert.Equal(level,store.Load("p").Single(s=>s.ID==child.ID).WBS_Level);
+        Assert.Equal(2,store.Load("p").Single(s=>s.ID==parent.ID).WBS_Level);
+    }
+    [Fact] public void FailedJsonPublicationRollsBackBothLevels()
+    {
+        var child=New("Child");var parent=New("Parent");
+        Directory.CreateDirectory(store.GetJsonPath(parent.ID!));child.WBS_Level=4;
+        Assert.ThrowsAny<IOException>(()=>store.SetParentSystem("p",child,parent.ID));
+        var saved=store.Load("p");Assert.Equal(2,saved.Single(s=>s.ID==child.ID).WBS_Level);Assert.Equal(2,saved.Single(s=>s.ID==parent.ID).WBS_Level);
+        Assert.Empty(store.LoadParentSystems(child.ID!));
+    }
+
+    [Fact] public void AddingUserAndRepairingParentDoesNotLoadOrRewriteUnrelatedSystems()
+    {
+        var child=New("UAV");var parent=New("UAV System");var unrelated=New("Unrelated","other");
+        store.AddSubsystem("p",parent.ID!,child.ID!);
+        using(var db=new SqliteConnection("Data Source="+store.DatabasePath))
+        {
+            db.Open();using var cmd=db.CreateCommand();cmd.CommandText="UPDATE SE_System SET WBS_Level=NULL WHERE ID=$parent; UPDATE SE_System SET MyAssemblyJson='invalid unrelated payload' WHERE ID=$other";
+            cmd.Parameters.AddWithValue("$parent",parent.ID);cmd.Parameters.AddWithValue("$other",unrelated.ID);cmd.ExecuteNonQuery();
+        }
+        var sentinel=store.GetJsonPath(unrelated.ID!);File.WriteAllText(sentinel,"UNTOUCHED");
+        child.MyUsers.Add(new Person { FirstName="Bob",LastName="Johnson" });
+        store.SetParentSystem("p",child,parent.ID);
+        Assert.Equal("UNTOUCHED",File.ReadAllText(sentinel));
+        var saved=store.Load("p").Single(s=>s.ID==child.ID);
+        Assert.Equal("Bob Johnson",Assert.Single(saved.MyUsers).FullName);
+        Assert.Equal(1,Assert.Single(store.LoadParentSystems(child.ID!)).WBS_Level);
+        Assert.True(new FileInfo(store.GetJsonPath(parent.ID!)).Length<100_000);
+        Assert.Contains("Bob",File.ReadAllText(store.GetJsonPath(child.ID!)));
+    }
+
 }

@@ -56,6 +56,8 @@ public sealed class DesignsStore
         catch { connection.Dispose(); throw; }
     }
 
+    internal void Initialize() { using var db=Open(); }
+
     public ProjectDesign Create(string projectId, CAD_Model model)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(projectId);

@@ -21,6 +21,8 @@ public sealed class FusionCadObjectStore
             using var db = Open(type);
         }
     }
+    internal void InitializeAssembly() { using var db=Open(typeof(CAD_Assembly)); }
+
     private SqliteConnection Open(Type type)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(_database)!);

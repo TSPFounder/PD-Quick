@@ -21,7 +21,7 @@
     <AssemblyName>FEMAP_Library</AssemblyName>
     <RootNamespace>FEMAP_Library</RootNamespace>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
-    <FemapLibrarySource Condition="'$(FemapLibrarySource)' == ''">$(MSBuildThisFileDirectory)..\..\..\DreamWorldMaker\Repos\FEMAP_Library</FemapLibrarySource>
+    <FemapLibrarySource Condition="'$(FemapLibrarySource)' == ''">$(MSBuildThisFileDirectory)..\..\External\FEMAP_Library</FemapLibrarySource>
   </PropertyGroup>
 
   <ItemGroup>

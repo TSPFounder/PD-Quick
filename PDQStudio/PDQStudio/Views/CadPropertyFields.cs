@@ -22,7 +22,7 @@ internal sealed class CadPropertyFields
     {
         if(item is null)return $"{index+1}. (not set)";
         if(CadPropertyEditing.IsScalar(item.GetType()))return $"{index+1}. {item}";
-        foreach(var key in new[]{"Name","Title","PartNumber","ID","Id"})
+        foreach(var key in new[]{"Name","FullName","Title","PartNumber","ID","Id"})
         {
             var property=item.GetType().GetProperty(key);
             if(property?.GetIndexParameters().Length==0 && property.GetValue(item) is { } label && !string.IsNullOrWhiteSpace(label.ToString()))
@@ -150,6 +150,7 @@ internal sealed class CadPropertyFields
                 var remove=Button("Remove item",()=>Safe(()=>
                 {
                     if(selected<0)return;
+                    if(!RemovalConfirmation.Confirm(View,$"Remove {ItemLabel(items[selected],selected)} from {name}?"))return;
                     // Validate other pending fields before changing collection membership.
                     Apply();
                     if(items is Array oldArray && set is not null)
@@ -225,7 +226,7 @@ internal sealed class CadPropertyFields
                 if(array.Rank==1&&set is not null)
                 {
                     panel.Children.Add(Button("Add item",()=>Safe(()=>{Apply();var result=Array.CreateInstance(itemType,array.Length+1);Array.Copy(array,result,array.Length);result.SetValue(CadPropertyEditing.Create(itemType),array.Length);set(result);Build();})));
-                    if(array.Length>0)panel.Children.Add(Button("Remove last item",()=>Safe(()=>{Apply();var result=Array.CreateInstance(itemType,array.Length-1);Array.Copy(array,result,result.Length);set(result);Build();})));
+                    if(array.Length>0)panel.Children.Add(Button("Remove last item",()=>Safe(()=>{if(!RemovalConfirmation.Confirm(View,$"Remove the last item from {name}?"))return;Apply();var result=Array.CreateInstance(itemType,array.Length-1);Array.Copy(array,result,result.Length);set(result);Build();})));
                 }
             }
             else
@@ -238,7 +239,7 @@ internal sealed class CadPropertyFields
                 }
             }
             if(showFusionActions && value is not IEnumerable)panel.Children.Add(FusionButton("Create in Fusion",get,value.GetType()));
-            if(set is not null&&!type.IsValueType)panel.Children.Add(Button("Clear "+name,()=>Safe(()=>{set(null);Build();})));
+            if(set is not null&&!type.IsValueType)panel.Children.Add(Button("Clear "+name,()=>Safe(()=>{if(!RemovalConfirmation.Confirm(View,$"Clear {name} and remove its assigned value or items?"))return;set(null);Build();})));
             panel.Children.Add(error);
         }
         // Collection properties show their item list immediately, including empty lists.

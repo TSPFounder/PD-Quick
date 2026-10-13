@@ -74,6 +74,7 @@ namespace PDQStudio.ViewModels
         {
             var world = message.World;
             if (!Dashboard.Worlds.Contains(world)) return;
+            if (!RemovalConfirmation.Confirm(null, $"Remove '{world.Name}' from the project library? Model files will remain on disk.", "Remove Project")) return;
             try
             {
                 // Persist first so a failed write leaves the visible library unchanged.
