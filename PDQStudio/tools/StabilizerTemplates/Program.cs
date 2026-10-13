@@ -6,6 +6,9 @@ using PDQStudio.Services;
 using SE_Library;
 using Structures;
 
+if (args.Length == 2 && args[0] == "--verify-components") { try { ComponentMigration.Verify(args[1]); } catch (Exception ex) { Console.Error.WriteLine(ex); Environment.ExitCode = 1; } return; }
+if (args.Length == 2 && args[0] == "--migrate-components") { try { ComponentMigration.Run(args[1]); } catch (Exception ex) { Console.Error.WriteLine(ex); Environment.ExitCode = 1; } return; }
+if (args.Length == 1 && args[0] == "--components") { ComponentChecks.Run(); return; }
 if (args.Length == 2 && args[0] == "--subsystems") { SubsystemHierarchy.Run(args[1]); return; }
 
 static string Key(string text) => new Guid(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)).Take(16).ToArray()).ToString();

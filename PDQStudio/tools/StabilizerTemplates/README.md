@@ -56,3 +56,64 @@ transaction failure, rejects partial migrations, and preserves edits on
 repeat runs. Test on a database copy before applying to an existing library.
 Refresh the Systems tab and open either stabilizer's Subsystems group;
 open a child subsystem to inspect its component configuration items.
+
+## Engineering component inheritance
+
+`Structures.StructuralElement` now inherits `SE_Library.SE_Component`. The base
+class provides ID, Name, Version, Description, an owning MySystem reference,
+MyCAD_Model, and Requirements, Interfaces, Parameters and Tests lists. It does
+not inherit from SE_System or CAD classes. StructuralElement retains material,
+weight, holes and loads. Fastener uses the inherited Name and Version instead
+of declaring separate properties. Existing MyCAD_Model JSON keeps its name.
+Existing files need no bulk rewrite; the additional properties are available
+when objects are next edited and saved. This change does not convert existing
+configuration-item system rows into component rows or add a component picker.
+
+Run the inheritance and legacy JSON checks:
+
+    dotnet run --project PDQStudio/tools/StabilizerTemplates/StabilizerTemplates.csproj -- --components
+
+### Updating existing component records
+
+Back up and migrate an existing PD Quick or RocketSim database with:
+
+    dotnet run --project PDQStudio/tools/StabilizerTemplates/StabilizerTemplates.csproj -- --migrate-components "path/to/application.db"
+
+This creates SE_Component and adds inherited property columns to the existing
+Structures-derived tables. Existing template keys become component IDs. Names
+and descriptions fall back to the CAD model only when unset. Ownership uses
+existing system relationships: a configuration item's owning subsystem is its
+component owner. OwnerSystemId is a foreign key; MySystem JSON stores an identity
+reference rather than expanding the entire system hierarchy. Existing system,
+CAD and configuration-item records are retained.
+
+Typed exports and nested structural objects in stabilizer, system and CAD JSON
+snapshots receive the inherited fields. Unknown JSON fields and reference IDs
+are retained. SQLite backups precede the migration, and replaced JSON is restored
+if record publication fails. Completed migrations preserve edits on repeat runs.
+A database with no structural records receives the base schema but no invented
+objects or JSON files.
+
+Check reloading after migration:
+
+    dotnet run --project PDQStudio/tools/StabilizerTemplates/StabilizerTemplates.csproj -- --verify-components "path/to/application.db"
+    python PDQStudio/tools/StabilizerTemplates/verify-components.py "path/to/application.db"
+
+### Shared StructuresLibrary dependency
+
+PD Quick references the external shared StructuresLibrary checkout rather than
+vendoring it. The corresponding StructuralElement/Fastener inheritance changes
+are included here as `StructuresLibrary-SE_Component.patch`.
+
+For another checkout, add this commit's OOSEM/SE_Component.cs to the shared
+SystemsEngineeringLibrary OOSEM folder and rebuild that library first, then apply
+this patch from the StructuresLibrary repository root (check before applying):
+
+    git apply --check "path/to/PD-Quick/PDQStudio/tools/StabilizerTemplates/StructuresLibrary-SE_Component.patch"
+    git apply "path/to/PD-Quick/PDQStudio/tools/StabilizerTemplates/StructuresLibrary-SE_Component.patch"
+
+Rebuild StructuresLibrary and PD Quick afterward. Already-updated checkouts do
+not need the patch again. This does not replace the existing DLL references used
+to break the CAD/engineering library dependency cycle. Application databases,
+backups and personal JSON exports stay in application data; run the migration
+command above to update another installation.
