@@ -5,6 +5,9 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Remove="Class1.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <Reference Include="ApplicationLibrary">
       <HintPath>../../../../CAD_Library/CAD_Library/lib/ApplicationLibrary.dll</HintPath>
     </Reference>

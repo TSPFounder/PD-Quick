@@ -17,6 +17,8 @@ namespace SE_Library
     /// </summary>
     public class SE_System
     {
+        public List<SystemLibraryObject> LibraryObjects { get; } = new();
+
         // -----------------------------
         // Enums
         // -----------------------------

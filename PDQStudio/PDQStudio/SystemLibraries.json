@@ -1,0 +1,26 @@
+[
+  {
+    "Name": "CommonObjectsLibrary",
+    "Assembly": "CommonObjectsLibrary"
+  },
+  {
+    "Name": "ElectricalLibrary",
+    "Assembly": "ElectricalLibrary"
+  },
+  {
+    "Name": "FluidicsLibrary",
+    "Assembly": "FluidicsLibrary"
+  },
+  {
+    "Name": "PowerTransmissionLibrary",
+    "Assembly": "PowerTransmissionLibrary"
+  },
+  {
+    "Name": "StructuresLibrary",
+    "Assembly": "StructuresLibrary"
+  },
+  {
+    "Name": "AircraftLibrary",
+    "Assembly": "AircraftLibrary"
+  }
+]

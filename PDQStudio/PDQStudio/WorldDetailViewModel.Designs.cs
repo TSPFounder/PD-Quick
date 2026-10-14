@@ -119,48 +119,45 @@ public sealed partial class WorldDetailViewModel
     }
 
     [RelayCommand(CanExecute = nameof(CanUseSelectedDesign))]
-    private async Task EditFusionProjectAsync()
+    private void EditFusionProject()
     {
-        var design = SelectedDesign!;
-        var projectId = World.WorldId.ToString();
-        var project = _designFusionProjects.LoadForDesign(projectId, design.Id);
-        if (project is null)
-        {
-            var available = _designFusionProjects.Load(projectId);
-            project = _designFusionProjects.LoadCurrent(projectId)
-                ?? available.FirstOrDefault(x => string.Equals(x.Name, design.Model.Name, StringComparison.OrdinalIgnoreCase))
-                ?? available.FirstOrDefault();
-            if (project is not null)
-                _designFusionProjects.LinkToDesign(projectId, design.Id, project.FusionId);
-        }
-        if (project is null)
-        {
-            project=new SavedFusionProject(projectId,"local-design:"+design.Id,design.Model.Name??"Untitled Design",
-                design.Model.Description??string.Empty,"",DateTimeOffset.UtcNow.ToString("O"));
-        }
-
+        if (SelectedDesign is not { } design) return;
         IsBusy = true;
         NotifyDesignFusionCommands();
-        var hasFusionProject=!project.FusionId.StartsWith("local-design:",StringComparison.Ordinal);
-        DesignsStatus = hasFusionProject?$"Opening {project.Name} in Fusion...":$"Opening {design.Model.Name} design properties...";
+        DesignsStatus = $"Opening {design.Model.Name} design properties...";
         try
         {
-            if(hasFusionProject)
+            var projectId = World.WorldId.ToString();
+            var project = _designFusionProjects.LoadForDesign(projectId, design.Id);
+            if (project is null)
             {
-                using var runner = new global::Fusion.Scripting.FusionPythonHttpRunner();
-                await new DWM.Shared.Tooling.Cad.FusionProjectService(runner).OpenAsync(project.FusionId);
+                var available = _designFusionProjects.Load(projectId);
+                project = _designFusionProjects.LoadCurrent(projectId)
+                    ?? available.FirstOrDefault(x => string.Equals(x.Name, design.Model.Name, StringComparison.OrdinalIgnoreCase))
+                    ?? available.FirstOrDefault();
+                if (project is not null)
+                    _designFusionProjects.LinkToDesign(projectId, design.Id, project.FusionId);
             }
-            var popup = new PDQStudio.Views.FusionEditProjectWindow(new FusionEditProjectViewModel(project,design))
-            { Owner = System.Windows.Application.Current.MainWindow };
-            if(popup.ShowDialog()==true)
+            project ??= new SavedFusionProject(projectId, "local-design:" + design.Id, design.Model.Name ?? "Untitled Design",
+                design.Model.Description ?? string.Empty, "", DateTimeOffset.UtcNow.ToString("O"));
+
+            // Editing local design properties must not depend on a running Fusion bridge.
+            // The popup inspects Fusion after it opens; Add to CAD performs the CAD operation.
+            var popup = new PDQStudio.Views.FusionEditProjectWindow(new FusionEditProjectViewModel(project, design))
+            { Owner = Application.Current?.MainWindow };
+            if (popup.ShowDialog() == true)
             {
                 RefreshDesigns();
-                SelectedDesign=Designs.FirstOrDefault(x=>x.Id==design.Id);
-                DesignsStatus=$"Saved {design.Model.Name} design properties.";
+                SelectedDesign = Designs.FirstOrDefault(x => x.Id == design.Id);
+                DesignsStatus = $"Saved {design.Model.Name} design properties.";
             }
-            else DesignsStatus = hasFusionProject?$"Opened {project.Name} in Fusion's Data Panel.":"Design editing canceled.";
+            else DesignsStatus = "Design editing canceled.";
         }
-        catch (Exception ex) { DesignsStatus = "Could not open the Fusion project: " + ex.Message; }
+        catch (Exception ex)
+        {
+            DesignsStatus = "Could not open the design editor: " + ex.Message;
+            MessageBox.Show(DesignsStatus, "Edit Design", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
         finally { IsBusy = false; NotifyDesignFusionCommands(); }
     }
 }

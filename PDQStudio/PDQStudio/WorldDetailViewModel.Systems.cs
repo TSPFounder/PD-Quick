@@ -58,6 +58,21 @@ public sealed partial class WorldDetailViewModel
     private void NewProjectSystem() => ShowProjectSystemPopup(false);
     [RelayCommand]
     private void AddProjectSystemFromDb() => ShowProjectSystemPopup(true);
+    [RelayCommand]
+    private void SystemLibraries()
+    {
+        try
+        {
+            var popup = new SystemLibrariesWindow(_projectSystemsStore, World.WorldId.ToString(), id =>
+            {
+                SelectedSystemWbsLevel = "All";
+                RefreshProjectSystems();
+                SelectedProjectSystem = ProjectSystems.FirstOrDefault(s => s.ID == id);
+            }) { Owner = Application.Current?.MainWindow };
+            popup.ShowDialog();
+        }
+        catch (Exception ex) { SystemsStatus = "Could not open System Libraries: " + ex.Message; }
+    }
     private bool CanEditSelectedSystem() => SelectedProjectSystem is not null;
     [RelayCommand(CanExecute = nameof(CanEditSelectedSystem))]
     private void EditSelectedSystem()

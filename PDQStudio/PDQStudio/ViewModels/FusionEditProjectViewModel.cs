@@ -10,8 +10,8 @@ public sealed partial class FusionEditProjectViewModel : ObservableObject
 {
     private readonly SavedFusionProject _project;
     private readonly ProjectDesign? _design;
-    private readonly FusionCadObjectStore _objectStore=new();
-    private readonly DesignsStore _designsStore=new();
+    private readonly FusionCadObjectStore _objectStore;
+    private readonly DesignsStore _designsStore;
     private FusionCadObject? _savedObject;
     private FusionProjectFile? _fusionModel;
     private bool _changingType;
@@ -28,9 +28,10 @@ public sealed partial class FusionEditProjectViewModel : ObservableObject
 
     public event EventHandler? ModelChanged;
 
-    public FusionEditProjectViewModel(SavedFusionProject project,ProjectDesign? design=null)
+    public FusionEditProjectViewModel(SavedFusionProject project,ProjectDesign? design=null,string? databasePath=null)
     {
         _project=project;_design=design;
+        _objectStore=new(databasePath);_designsStore=new(databasePath);
         _savedObject=design is null
             ? _objectStore.Load(project).FirstOrDefault()
             : _objectStore.LoadForDesign(project,design.Id);
