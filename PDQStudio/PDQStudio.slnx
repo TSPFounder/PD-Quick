@@ -1,5 +1,13 @@
 <Solution>
+  <Project Path="../External/ElectricalLibrary/ElectricalLibrary/ElectricalLibrary/ElectricalLibrary.csproj" />
+  <Project Path="../External/FluidicsLibrary/FluidicsLibrary/FluidicsLibrary/FluidicsLibrary.csproj" />
+  <Project Path="../External/PowerTransmissionLibrary/PowerTransmissionLibrary/PowerTransmissionLibrary/PowerTransmissionLibrary.csproj" />
+  <Project Path="../External/SimscapeLibrary/SimscapeLibrary/SimscapeLibrary/SimscapeLibrary.csproj" />
+  <Project Path="../MathematicsLibrary/MathematicsLibrary/MathematicsLibrary.csproj" />
+  <Project Path="../SystemsEngineeringLibrary/SystemsEngineeringLibrary/SystemsEngineeringLibrary.csproj" />
   <Project Path="..\External\StructuresLibrary/StructuresLibrary/StructuresLibrary.csproj" />
+  <Project Path="../CAD_Library/CAD_Library/CAD_Library.csproj" />
+  <Project Path="../CommonObjectsLibrary/CommonObjectsLibrary/CommonObjectsLibrary/CommonObjectsLibrary.csproj" />
   <Project Path="../DWM.Shared/DWM.Shared.csproj" />
   <Project Path="PDQStudio/PD Quick.csproj" />
   <Project Path="PDQStudio.EconomyCli/PDQStudio.EconomyCli.csproj" />

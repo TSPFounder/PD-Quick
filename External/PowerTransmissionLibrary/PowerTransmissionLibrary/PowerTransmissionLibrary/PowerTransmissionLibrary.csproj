@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="ApplicationLibrary">
+      <HintPath>../../../../CAD_Library/CAD_Library/lib/ApplicationLibrary.dll</HintPath>
+    </Reference>
+    <ProjectReference Include="../../../../CAD_Library/CAD_Library/CAD_Library.csproj" />
+    <ProjectReference Include="../../../../CommonObjectsLibrary/CommonObjectsLibrary/CommonObjectsLibrary/CommonObjectsLibrary.csproj" />
+    <ProjectReference Include="../../../ElectricalLibrary/ElectricalLibrary/ElectricalLibrary/ElectricalLibrary.csproj" />
+    <ProjectReference Include="../../../FluidicsLibrary/FluidicsLibrary/FluidicsLibrary/FluidicsLibrary.csproj" />
+    <ProjectReference Include="../../../../MathematicsLibrary/MathematicsLibrary/MathematicsLibrary.csproj" />
+    <ProjectReference Include="../../../StructuresLibrary/StructuresLibrary/StructuresLibrary.csproj" />
+    <ProjectReference Include="../../../../SystemsEngineeringLibrary/SystemsEngineeringLibrary/SystemsEngineeringLibrary.csproj" />
+  </ItemGroup>
+</Project>
