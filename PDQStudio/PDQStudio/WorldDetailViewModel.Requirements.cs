@@ -26,6 +26,7 @@ public sealed partial class WorldDetailViewModel
     partial void OnSelectedMissionChanged(Mission? value)
     {
         CreateDocumentsCommand.NotifyCanExecuteChanged();
+        OpenTraceabilityCommand.NotifyCanExecuteChanged();
         CreateMissionRequirementCommand.NotifyCanExecuteChanged();
         CreateSystemRequirementCommand.NotifyCanExecuteChanged();
         RefreshRequirements();
@@ -74,6 +75,45 @@ public sealed partial class WorldDetailViewModel
         new RequirementsDocumentsWindow(_requirementsStore, World.WorldId, World.Name, mission)
             { Owner = Application.Current?.MainWindow }.ShowDialog();
     }
+    /// <summary>Modeless, so double-clicking a requirement in it can select that requirement here.</summary>
+    [RelayCommand(CanExecute = nameof(HasSelectedMission))]
+    private void OpenTraceability()
+    {
+        if (SelectedMission is not { } mission) return;
+        var missionId = mission.MissionID;
+        new TraceabilityWindow(_requirementsStore, World.WorldId, World.Name, mission,
+            (kind, id) => ShowRequirement(missionId, kind, id)) { Owner = Application.Current?.MainWindow }.Show();
+    }
+
+    /// <summary>The Requirements tab's position in WorldDetailView.xaml's TabControl.</summary>
+    public const int RequirementsTabIndex = 2;
+    [ObservableProperty] private int _selectedTabIndex;
+
+    /// <summary>
+    /// Bring a requirement on screen: the Requirements tab, its mission, and the requirement selected.
+    /// Used by pdq: links from Simulink and by the traceability window. Returns false when the
+    /// mission or requirement is no longer in this project.
+    /// </summary>
+    public bool ShowRequirement(string missionId, RequirementKind kind, string requirementId)
+    {
+        SelectedTabIndex = RequirementsTabIndex;
+        if (ProjectMissions.All(m => m.MissionID != missionId)) RefreshMissions();
+        var mission = ProjectMissions.FirstOrDefault(m => m.MissionID == missionId);
+        if (mission is null)
+        {
+            RequirementsStatus = $"Requirement {requirementId} belongs to a mission that is no longer in {World.Name}.";
+            return false;
+        }
+        if (SelectedMission == mission) RefreshRequirements();
+        else SelectedMission = mission; // OnSelectedMissionChanged refreshes the lists
+        if (kind == RequirementKind.MissionRequirement)
+            SelectedMissionRequirement = MissionRequirements.FirstOrDefault(r => r.ID == requirementId);
+        else SelectedSystemRequirement = SystemRequirements.FirstOrDefault(r => RequirementsStore.GetRecordId(r) == requirementId);
+        var found = kind == RequirementKind.MissionRequirement ? SelectedMissionRequirement is not null : SelectedSystemRequirement is not null;
+        RequirementsStatus = found ? $"Selected requirement {requirementId} in {mission.MissionName}." : $"Requirement {requirementId} is no longer in {mission.MissionName}.";
+        return found;
+    }
+
     private bool HasMissionRequirement() => SelectedMission is not null && SelectedMissionRequirement is not null;
     private bool HasSystemRequirement() => SelectedMission is not null && SelectedSystemRequirement is not null;
 

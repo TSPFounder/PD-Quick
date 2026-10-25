@@ -138,6 +138,33 @@ namespace PDQStudio.ViewModels
             }
         }
 
+        /// <summary>
+        /// Open a requirement named by a pdq: link from Simulink: find its project and mission,
+        /// switch to that project, and select the requirement on its Requirements tab. Returns a
+        /// message for the user when it cannot, rather than throwing into the link handler.
+        /// </summary>
+        public string? OpenRequirement(string requirementId)
+        {
+            RequirementLocation? location;
+            try { location = new RequirementsStore().Locate(requirementId); }
+            catch (Exception ex) { return $"Could not look up requirement {requirementId}: {ex.Message}"; }
+            if (location is null)
+                return $"Requirement {requirementId} is not in this PD Quick database. It may have been removed, " +
+                       "or the Simulink link may come from another computer's catalog.";
+            var world = Dashboard.Worlds.FirstOrDefault(w => w.WorldId == location.ProjectId);
+            if (world is null)
+                return $"Requirement '{location.Title}' belongs to a project that is not in the project library.";
+            if (CurrentView is not WorldDetailViewModel detail || detail.World != world)
+            {
+                detail = new WorldDetailViewModel(world);
+                CurrentView = detail;
+            }
+            ActiveNavItem = "World";
+            IsWizardOpen = false;
+            detail.ShowRequirement(location.MissionId, location.Kind, requirementId);
+            return null;
+        }
+
         // ------------------------------------------------------------------
         // Navigation commands
         // ------------------------------------------------------------------

@@ -22,7 +22,10 @@ It targets **R2011a** with Simulink Verification and Validation 3.1, and it also
 | `pdq_link.m` | MATLAB | `pdq_link(obj, catalog, id)` adds a pdq link. `pdq_link(obj, catalog, id, 'excel', workbook)` adds an Excel link. Both refuse duplicates and IDs not in the catalog. |
 | `pdq_collect_links.m` | MATLAB | Writes every RMI link in a model to a TSV file that PD Quick reads. |
 | `pdq_rmi_selftest.m` | MATLAB | End-to-end check. Run it once in each release. |
-| `PDQStudio/Services/RmiTraceability.cs` | C# | `RmiRequirementCatalog.Write` / `.DocumentRows`, `RmiLinkReport.Read` / `.Orphans`, `RmiLink.Route` / `.RequirementId`, `PdqUri` |
+| `PDQStudio/Services/RmiTraceability.cs` | C# | `RmiRequirementCatalog.Write` / `.DocumentRows` / `.ExportForSimulink`, `RmiLinkReport.Read` / `.Orphans`, `RmiLink.Route` / `.RequirementId`, `PdqUri` |
+| `PDQStudio/Services/RmiTraceabilityMatrix.cs` | C# | `RmiTraceabilityMatrix.Build` / `.SaveCsv` (requirements against links), `RmiLinkCollector` (runs `pdq_collect_links` in a MATLAB session) |
+| `PDQStudio/Services/PdqUriHandler.cs` | C# | `PdqUriRegistration` (HKCU registry entry), `PdqUriForwarder` (hands a link to the running PD Quick) |
+| `PDQStudio/Views/TraceabilityWindow.cs` | C# | The *Simulink Traceability* window |
 
 ## How a link is stored
 
@@ -77,9 +80,17 @@ pdq_rmi_selftest        % expect: PDQ_RMI_SELFTEST_PASS release=2011a
 
 Repeat these steps in R2025b. The `rmi register` setting is stored per release.
 
+PD Quick also ships a copy of these files next to its exe, in `tools\rmi`. The traceability window uses that copy, so it works even if you haven't run `addpath` yourself.
+
+PD Quick registers the `pdq:` URI scheme for your Windows user every time it starts. No setup is needed, and following a pdq link then opens PD Quick instead of a dialog.
+
 ## Daily use
 
-1. **In PD Quick:** export the mission's catalog next to the model with `RmiRequirementCatalog.Write(path, projectId, projectName, missionId, missionName, store.Load(projectId, missionId))`. For the Excel route, also export the workbook (Requirements Documents → Excel) into the same folder. Re-export both whenever requirements change. IDs stay the same, so existing links keep working.
+1. **In PD Quick:** on the Requirements tab, choose the mission, then *Create Documents*. Pick one of two formats:
+   - **Simulink link catalog (.pdqreq)** for the pdq route.
+   - **Simulink catalog and Excel workbook (.pdqreq + .xlsx)** for both routes. This writes `<name>.pdqreq` and `<name>.xlsx` side by side from a single read of the database, so their IDs always match.
+
+   Save next to the model, and re-export whenever requirements change. IDs stay the same, so existing links keep working.
 2. **In Simulink:**
    - **pdq route:** right-click a block → *Requirements* → *Edit/Add Links* → *New*. Set *Document type* to **PD Quick requirement** and browse to the `.pdqreq` file. The *Document index* tab lists every requirement (this is `ContentsFcn`).
    - **Excel route:** link from code so the location is always `?<RequirementID>`:
@@ -89,13 +100,23 @@ Repeat these steps in R2025b. The `rmi register` setting is stored per release.
      The link editor's Excel type works too, but you must type the location as search text yourself.
    - **Both:** call `pdq_link` twice, once without and once with `'excel'`.
 3. **Follow a link:** right-click → *Requirements* → the link.
-   - A pdq link opens PD Quick on the requirement if the `pdq:` URI scheme is registered. Otherwise it shows a dialog with the title, kind and ID.
+   - A pdq link brings PD Quick to the front, switches to the requirement's project, and selects it on the Requirements tab.
+     - If PD Quick isn't running, the link starts it.
+     - If PD Quick is already running, the new process passes the link to the running one over a per-user named pipe and exits, so you never get a second copy.
+     - If the requirement has since been deleted, PD Quick says so.
+     - If PD Quick has never been started on this computer, the scheme isn't registered yet, and the link shows MATLAB's dialog with the title, kind and ID instead.
    - An Excel link opens the workbook and selects the cell that holds the ID.
-4. **Trace back:** PD Quick drives MATLAB over COM (`Matlab.Application.7.12` for R2011a, `Matlab.Application.25.2` for R2025b). It runs:
-   ```
-   cd('<this folder>'); pdq_collect_links('<model>', '<out.tsv>')
-   ```
-   It then reads the result with `RmiLinkReport.Read`. It does not parse `Execute`'s returned text, because COM `Execute` returns MATLAB errors as ordinary strings. Instead, it checks that `out.tsv` exists and that the text contains `PDQ_RMI_LINKS=`.
+4. **Trace back:** on the Requirements tab, choose *Simulink Traceability*. Browse to the `.slx` or `.mdl` file and choose *Collect from MATLAB*.
+   - PD Quick uses the project's selected release (Apps → MATLAB) over COM: `Matlab.Application.7.12` for R2011a, `Matlab.Application.25.2` for R2025b.
+   - It runs `pdq_collect_links('<model>', '<temp>.tsv')` inside MATLAB's error guard.
+   - Success is judged by the error sentinel and a freshly written file, never by `Execute`'s text, because COM `Execute` returns MATLAB errors as ordinary strings. A stale file from an earlier run is deleted first, so it can't pass for this run's output.
+   - If the model wasn't already open, `pdq_collect_links` closes it again afterwards.
+
+   The window lists each requirement with its pdq link count, its Excel link count and the objects linked to it. Untraced requirements are shown in orange. A second table lists links to requirements not in this mission, and links of other kinds (Word, DOORS, Excel by cell).
+
+   - *Open links file...* reads a report collected elsewhere, for example by running `pdq_collect_links` yourself on the machine that has the model.
+   - *Save as CSV...* writes the matrix for a review record. Cells are quoted, and text starting with `=`, `+`, `-` or `@` gets a leading `'` so Excel shows it as text instead of running it as a formula.
+   - Double-click a requirement to select it in the main window. The traceability window stays open so you can keep working through it.
 5. **Consistency checks:** `RmiLink.Route` is `Pdq`, `Excel` or null. Null covers Word, DOORS, and Excel links by cell or named range. `report.Orphans(catalogIds)` lists links, by either route, to deleted requirements. Requirements with no matching `RmiLink.RequirementId` are untraced. Inside MATLAB, `rmi check <model>` validates documents and IDs through `IsValidDocFcn` and `IsValidIdFcn`.
 
 ## Migrating R2011a → R2025b
@@ -103,14 +124,20 @@ Repeat these steps in R2025b. The `rmi register` setting is stored per release.
 - R2011a stores links **inside the model** by default. R2025b opens these models with the links intact. To move links into an external `.slmx` file, use *Requirements* → *Save links externally* or `rmidata.export`.
 - After the upgrade, run `pdq_collect_links` in both releases and compare the two reports. The `SID`, `LinkType`, `Document` and `Location` columns should match exactly. Run this alongside the back-to-back simulation comparison.
 
-## Not done yet
+## How the `pdq:` handler works
 
-- **`pdq:` URI handler in PD Quick.** The app needs two pieces:
-  - A registry entry: `HKCU\Software\Classes\pdq` with `URL Protocol` and `shell\open\command` = `"...\PDQStudio.exe" "%1"`.
-  - Startup handling that passes the argument to `PdqUri.TryParseRequirement` and forwards it to an already-running instance.
+- **Registration.** `PdqUriRegistration.EnsureRegistered` writes `HKCU\Software\Classes\pdq`, with `URL Protocol` and `shell\open\command` = `"<PD Quick.exe>" "%1"`.
+  - It rewrites the key only when it's missing or points at a different exe, so the PD Quick build you started most recently wins.
+  - Under `dotnet "PD Quick.dll"` it skips registration, because pointing the scheme at `dotnet.exe` would open a console window.
+- **Forwarding.** `PdqUriForwarder` uses a `CurrentUserOnly` named pipe whose name includes a hash of the Windows user, so another user's session on the same machine can't send to it or take it over.
+  - The running instance answers `OK` and opens the requirement, or answers `BAD` for anything that isn't a single `pdq://requirement/<id>`.
+  - The listener reads at most 4 KB per message.
+- **Lookup.** `RequirementsStore.Locate` finds the requirement's project, mission and kind by its `RequirementID`, across all projects.
 
-  Until both exist, following a link shows a dialog instead.
-- **UI wiring.** There is no "Export for Simulink (.pdqreq)" option in the requirements window yet, and no traceability view built on `RmiLinkReport`.
+## Not verified yet
+
+- **Windows-only behaviour.** The WPF windows, the registry write and the Windows pipe behaviour can't run on Linux. The app compiles there and the logic underneath is unit-tested, but none of it has been tried on Windows.
+- **Traceability against real MATLAB.** The window has not been run against R2011a or R2025b. `pdq_rmi_selftest` exercises the MATLAB half; the C# half is tested against a fake MATLAB session.
 - **Excel route, unverified against R2011a:**
   - The built-in type name `linktype_rmi_excel` and the `?` search-text delimiter come from the documented RMI link types. The C# reader also accepts reqsys `other` with an `.xls`/`.xlsx` document, which is how older releases stored file links.
   - R2011a's Excel link type may accept only `.xls`. If so, open the export in Excel and *Save As* `.xls`; the IDs, and therefore the links, are unchanged.

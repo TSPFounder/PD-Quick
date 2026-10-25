@@ -13,7 +13,11 @@
    <ComboBoxItem Content="Word (.docx)"/>
    <ComboBoxItem Content="Excel (.xlsx)"/>
    <ComboBoxItem Content="Markdown (.md)"/>
+   <ComboBoxItem Content="Simulink link catalog (.pdqreq)"/>
+   <ComboBoxItem Content="Simulink catalog and Excel workbook (.pdqreq + .xlsx)"/>
   </ComboBox>
+  <TextBlock Text="The Simulink formats are for linking model blocks to these requirements (tools\rmi). Save them next to the model and re-export whenever requirements change; requirement IDs stay the same, so existing links keep working."
+   Foreground="#C8D0DC" TextWrapping="Wrap" Margin="0 10 0 0"/>
   <StackPanel Orientation="Horizontal" Margin="0 20 0 0">
    <Button Content="Create" Click="Create_Click" IsDefault="True" Style="{StaticResource PrimaryButtonStyle}" Margin="0 0 10 0"/>
    <Button Content="Close" IsCancel="True" Style="{StaticResource GhostButtonStyle}"/>
