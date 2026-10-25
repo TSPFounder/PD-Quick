@@ -34,6 +34,22 @@ public static class RmiRequirementCatalog
         return rows.Length;
     }
 
+    public sealed record SimulinkExport(string CatalogPath, string? WorkbookPath, int Count);
+
+    /// <summary>
+    /// The catalog, and optionally the Excel workbook beside it with the same base name, for the two
+    /// link routes. Both come from one Load, so the workbook's ID cells match the catalog exactly.
+    /// </summary>
+    public static SimulinkExport ExportForSimulink(string catalogPath, bool withWorkbook, string projectId, string projectName,
+        string missionId, string missionName, ProjectRequirements requirements)
+    {
+        var count = Write(catalogPath, projectId, projectName, missionId, missionName, requirements);
+        if (!withWorkbook) return new(Path.GetFullPath(catalogPath), null, count);
+        var workbook = Path.ChangeExtension(Path.GetFullPath(catalogPath), ".xlsx");
+        RequirementsDocumentExporter.Save(workbook, RequirementsDocumentFormat.Excel, projectName, missionName, DocumentRows(requirements));
+        return new(Path.GetFullPath(catalogPath), workbook, count);
+    }
+
     /// <summary>
     /// Rows for RequirementsDocumentExporter. Using the same IDs as the catalog matters for the Excel route:
     /// an Excel link finds its row by searching for the ID, so the workbook and the catalog must agree on it.
@@ -44,7 +60,7 @@ public static class RmiRequirementCatalog
 
     // The ID is the Requirements.RequirementID key RequirementsStore saves under, not the editable RequirementNumber,
     // so a link stays valid when the requirement's title or number changes.
-    private static (string Id, string Kind, string Title)[] Rows(ProjectRequirements requirements)
+    internal static (string Id, string Kind, string Title)[] Rows(ProjectRequirements requirements)
     {
         var rows = requirements.MissionRequirements.Select(r => (Id: r.ID ?? "", Kind: nameof(RequirementKind.MissionRequirement), Title: r.Title ?? ""))
             .Concat(requirements.SystemRequirements.Select(r => (Id: RequirementsStore.GetRecordId(r), Kind: nameof(RequirementKind.SystemRequirement), Title: r.Title ?? "")))

@@ -6,6 +6,8 @@ namespace PDQStudio.Services;
 public enum RequirementKind { MissionRequirement, SystemRequirement }
 public sealed record ProjectRequirements(IReadOnlyList<MissionRequirement> MissionRequirements,
     IReadOnlyList<SystemRequirement> SystemRequirements);
+/// <summary>Where a requirement lives, for opening it from outside (a pdq: link from Simulink).</summary>
+public sealed record RequirementLocation(string ProjectId, string MissionId, RequirementKind Kind, string Title);
 
 public sealed class RequirementsStore
 {
@@ -82,6 +84,23 @@ public sealed class RequirementsStore
             Keys.Add(model,new StoredKey(key));
         }
         return new(missions, systems);
+    }
+
+    /// <summary>Find a requirement by its RequirementID across every project; null when no row has that ID.</summary>
+    public RequirementLocation? Locate(string requirementId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(requirementId);
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT m.ProjectId,r.MissionID,r.RequirementKind,r.Title
+            FROM Requirements r JOIN Missions m ON m.MissionID=r.MissionID
+            WHERE r.RequirementID=$id;
+            """;
+        command.Parameters.AddWithValue("$id", requirementId);
+        using var reader = command.ExecuteReader();
+        if (!reader.Read()) return null;
+        return new(reader.GetString(0), reader.GetString(1), Enum.Parse<RequirementKind>(reader.GetString(2)), reader.GetString(3));
     }
 
     public string Save(string projectId, string missionId, RequirementKind kind, string title, string? existingId = null, object? properties = null)

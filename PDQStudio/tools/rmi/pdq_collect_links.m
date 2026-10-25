@@ -1,6 +1,7 @@
 function count = pdq_collect_links(model, outPath)
 %PDQ_COLLECT_LINKS  Write every requirement link in a model to a file PD Quick reads.
-%   COUNT = PDQ_COLLECT_LINKS(MODEL, OUTPATH) loads MODEL if needed, walks
+%   COUNT = PDQ_COLLECT_LINKS(MODEL, OUTPATH) loads MODEL (a model name or
+%   a full .mdl/.slx path) if needed, closing it again afterwards, walks
 %   the block diagram, its blocks and its Stateflow states, transitions and
 %   boxes, and writes each RMI link to OUTPATH (UTF-8, tab-separated):
 %       #pdq-rmi-links<TAB>1
@@ -19,8 +20,15 @@ function count = pdq_collect_links(model, outPath)
 %   never has to parse Execute's text output. The last line printed is
 %   PDQ_RMI_LINKS=<count>.
 
+% MODEL may be a name on the path or a full .mdl/.slx path (PD Quick passes
+% the path). bdroot cannot take a file path, so the name comes from fileparts.
+[~, name] = fileparts(model);
+wasLoaded = ~isempty(find_system('SearchDepth', 0, 'Type', 'block_diagram', 'Name', name));
 load_system(model);
-model = bdroot(model);
+model = name;
+if ~wasLoaded
+    closeModel = onCleanup(@() close_system(model, 0)); %#ok<NASGU> leave the user's open models alone
+end
 objects = {get_param(model, 'Handle')};
 blocks = find_system(model, 'LookUnderMasks', 'all', 'FollowLinks', 'off', 'Type', 'block');
 for k = 1:numel(blocks)
