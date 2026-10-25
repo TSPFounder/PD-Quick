@@ -40,6 +40,9 @@ def _read(actor, item):
 
 
 def _execute(request):
+    if request.get('Operation', '').startswith('project_'):
+        from pdquick_projects import execute
+        return execute(request)
     layout = request['Layout']
     operation = request['Operation']
     levels, subsystem = _context(layout)

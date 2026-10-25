@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -16,7 +16,30 @@ public sealed partial class WorldDetailViewModel
     [ObservableProperty] private string _analysesStatus = "";
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(RemoveAnalysisCommand))]
+    [NotifyCanExecuteChangedFor(nameof(EditAnalysisCommand))]
     private AnalysisModel? _selectedAnalysis;
+
+    partial void OnSelectedAnalysisChanged(AnalysisModel? value)
+    {
+        if (value is not null) SelectedAnalysisType = value.ModelType;
+    }
+
+    [RelayCommand(CanExecute = nameof(CanRemoveAnalysis))]
+    private void EditAnalysis()
+    {
+        if (SelectedAnalysis is not { } selected) return;
+        try
+        {
+            var popup = new PDQStudio.Views.EditAnalysisWindow(selected, SelectedAnalysisType, _analysesStore)
+                { Owner = Application.Current.MainWindow };
+            popup.ShowDialog();
+            if (popup.SavedRecord is not { } saved) return;
+            RefreshAnalyses();
+            SelectedAnalysis = Analyses.FirstOrDefault(a => a.Id == saved.Id);
+            AnalysesStatus = $"Saved {saved.Name}.";
+        }
+        catch (Exception ex) { AnalysesStatus = "Could not edit analysis: " + ex.Message; }
+    }
 
     [RelayCommand]
     public void RefreshAnalyses()

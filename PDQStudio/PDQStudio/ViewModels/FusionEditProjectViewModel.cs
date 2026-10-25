@@ -97,6 +97,12 @@ public sealed partial class FusionEditProjectViewModel : ObservableObject
 
     public void Save(object model)
     {
+        if(model is CAD_Assembly parent)
+            foreach(var child in parent.MySubassemblies)
+            {
+                child.IsSubAssembly=true;
+                child.MyParentAssembly=new CAD_Assembly {AssemblyId=parent.AssemblyId,Name=parent.Name,Version=parent.Version,Description=parent.Description};
+            }
         var kind=KindFor(DesignType);
         var existingId=_savedObject?.Kind==kind?_savedObject.Id:null;
         _savedObject=_objectStore.Save(_project,kind,model,existingId,_design?.Id);

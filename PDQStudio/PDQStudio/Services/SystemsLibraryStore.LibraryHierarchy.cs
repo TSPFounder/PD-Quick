@@ -8,12 +8,36 @@ namespace PDQStudio.Services;
 
 public sealed partial class SystemsLibraryStore
 {
+    public IReadOnlyList<SE_System> LoadLibrarySystemChoices(string projectId)
+    {
+        using var db=Open();using var cmd=db.CreateCommand();
+        cmd.CommandText="SELECT s.ID,s.Name,s.Description,s.SystemType,COALESCE(s.WBS_Level,0) FROM SE_System s JOIN ProjectSystem p ON p.SystemId=s.ID WHERE p.ProjectId=$p ORDER BY s.Name COLLATE NOCASE";
+        cmd.Parameters.AddWithValue("$p",projectId);var rows=new List<SE_System>();using var reader=cmd.ExecuteReader();
+        while(reader.Read())rows.Add(new(){ID=reader.GetString(0),Name=reader.GetString(1),Description=reader.GetString(2),SystemType=(SE_System.SystemTypeEnum)reader.GetInt32(3),WBS_Level=reader.GetInt16(4)});
+        return rows;
+    }
+
+    public SystemLibraryNode LoadLibraryExistingSystem(string projectId,string systemId)
+    {
+        var choices=LoadLibrarySystemChoices(projectId).ToDictionary(s=>s.ID!);
+        if(!choices.ContainsKey(systemId))throw new InvalidOperationException("The system is no longer in this project.");
+        using var db=Open();using var cmd=db.CreateCommand();cmd.CommandText="SELECT ParentSystemId,ChildSystemId FROM SystemSubsystem";
+        var links=new List<(string Parent,string Child)>();using(var reader=cmd.ExecuteReader())while(reader.Read())links.Add((reader.GetString(0),reader.GetString(1)));
+        var seen=new HashSet<string>();
+        SystemLibraryNode Build(string id)
+        {
+            seen.Add(id);var node=new SystemLibraryNode(choices[id]);
+            foreach(var link in links.Where(l=>l.Parent==id))if(choices.ContainsKey(link.Child)&&!seen.Contains(link.Child))node.Children.Add(Build(link.Child));
+            return node;
+        }
+        return Build(systemId);
+    }
     private static string LibraryTable(SystemLibraryType item) => "Library_" +
         new string((item.Library + "_" + item.Name).Select(c => char.IsAsciiLetterOrDigit(c) ? c : '_').ToArray()) + "_" +
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(item.Type.FullName!)))[..8];
 
     /// <summary>Creates the whole draft in one transaction; failed JSON writes roll back every row and relationship.</summary>
-    public string SaveLibraryHierarchy(string projectId, SystemLibraryNode root)
+    public string SaveLibraryHierarchy(string projectId, SystemLibraryNode root,bool saveJsonFiles=true,Action<string>? progress=null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(projectId);
         SystemLibraryNode.Validate(root);
@@ -24,13 +48,27 @@ public sealed partial class SystemsLibraryStore
             foreach (var child in node.Children) Flatten(child,node,level + 1);
         }
         Flatten(root,null,1);
-        foreach(var (node,_,level) in nodes)
+        foreach(var (node,_,level) in nodes.Where(n=>!n.Node.IsExisting))
         {
             node.System.WBS_Level=(short)level;
             node.System.LibraryObjects.Clear();
         }
         using var db = Open();
         using var cmd = db.CreateCommand();
+        var existingLinks=new HashSet<(string Parent,string Child)>();
+        cmd.CommandText="SELECT ParentSystemId,ChildSystemId FROM SystemSubsystem";
+        using(var reader=cmd.ExecuteReader())while(reader.Read())existingLinks.Add((reader.GetString(0),reader.GetString(1)));
+        var changed=nodes.Where(n=>!n.Node.IsExisting).Select(n=>n.Node.System.ID!).ToHashSet();
+        foreach(var (node,parent,_) in nodes.Where(n=>n.Parent is not null))
+            if(!existingLinks.Contains((parent!.System.ID!,node.System.ID!))){changed.Add(parent.System.ID!);changed.Add(node.System.ID!);}
+        foreach(var (node,_,_) in nodes.Where(n=>n.Node.IsExisting&&changed.Contains(n.Node.System.ID!)))
+        {
+            progress?.Invoke("Loading changed system: "+node.System.Name);
+            ValidateParent(projectId,node.System.ID!);
+            // Hydrate a fresh aggregate on each attempt; Populate must not append to a failed draft's lists.
+            node.System=Reference(node.System);
+            ObjectPropertyColumns.Restore(db,"SE_System","ID",node.System.ID!,node.System,Mapped.Concat(new[]{nameof(SE_System.Components)}).ToArray());
+        }
         cmd.CommandText = """
             CREATE TABLE IF NOT EXISTS SystemLibraryObjects (
                 ID TEXT PRIMARY KEY, ProjectId TEXT NOT NULL, SystemId TEXT NOT NULL REFERENCES SE_System(ID),
@@ -61,6 +99,12 @@ public sealed partial class SystemsLibraryStore
         var files = new Dictionary<string,string>();
         foreach (var (node,parent,level) in nodes)
         {
+            if(node.IsExisting)
+            {
+                cmd.CommandText="SELECT COUNT(*) FROM ProjectSystem WHERE ProjectId=$p AND SystemId=$id";cmd.Parameters.Clear();cmd.Parameters.AddWithValue("$p",projectId);cmd.Parameters.AddWithValue("$id",node.System.ID!);
+                if((long)cmd.ExecuteScalar()! != 1)throw new InvalidOperationException("The selected system is no longer in this project.");
+                continue;
+            }
             var system=node.System; system.Name=system.Name!.Trim(); system.WBS_Level=(short)level;
             system.ParentSystem=parent is null ? null : Reference(parent.System);
             foreach(var child in system.Subsystems.ToList())system.RemoveSubsystem(child);
@@ -72,7 +116,13 @@ public sealed partial class SystemsLibraryStore
         {
             if(parent is not null)
             {
-                cmd.CommandText="INSERT INTO SystemSubsystem(ParentSystemId,ChildSystemId) VALUES($p,$c)";cmd.Parameters.Clear();cmd.Parameters.AddWithValue("$p",parent.System.ID!);cmd.Parameters.AddWithValue("$c",node.System.ID!);cmd.ExecuteNonQuery();
+                if(!existingLinks.Contains((parent.System.ID!,node.System.ID!)))
+                {
+                cmd.Parameters.Clear();cmd.Parameters.AddWithValue("$p",parent.System.ID!);cmd.Parameters.AddWithValue("$c",node.System.ID!);
+                cmd.CommandText="WITH RECURSIVE Descendants(ID) AS (SELECT $c UNION SELECT r.ChildSystemId FROM SystemSubsystem r JOIN Descendants d ON r.ParentSystemId=d.ID) SELECT COUNT(*) FROM Descendants WHERE ID=$p";
+                if((long)cmd.ExecuteScalar()!>0)throw new InvalidOperationException("This relationship would create a system hierarchy cycle.");
+                cmd.CommandText="INSERT OR IGNORE INTO SystemSubsystem(ParentSystemId,ChildSystemId) VALUES($p,$c)";cmd.ExecuteNonQuery();
+                }
             }
             if(node.ObjectType is not { } item)continue;
             var model=node.Model!; var id=node.System.ID!; var table=LibraryTable(item);
@@ -110,31 +160,41 @@ public sealed partial class SystemsLibraryStore
         // References must be complete before any aggregate is serialized.
         foreach(var (node,_,_) in nodes)
         {
+            if(!changed.Contains(node.System.ID!))continue;
+            progress?.Invoke("Saving system: "+node.System.Name);
+            if(node.IsExisting)
+            {
+                foreach(var child in node.System.Subsystems.ToList())node.System.RemoveSubsystem(child);
+                foreach(var child in ReadSystemReferences(db,tx,node.System.ID!,false))node.System.AddSubsystem(child);
+                node.System.ParentSystem=ReadSystemReferences(db,tx,node.System.ID!,true).FirstOrDefault();
+            }
             RefreshComponentReferences(db,tx,node.System);
             ObjectPropertyColumns.Save(db,tx,"SE_System","ID",node.System.ID!,node.System,Mapped);
-            files[GetJsonPath(node.System.ID!)]=ObjectPropertyColumns.SerializeObject(node.System);
+            if(saveJsonFiles)files[GetJsonPath(node.System.ID!)]=ObjectPropertyColumns.SerializeObject(node.System);
             if(node.ObjectType is not { } item)continue;
             var table=LibraryTable(item);var id=node.System.ID!;
             var reference=node.System.LibraryObjects.Single(x=>x.ID==id);
-            var json=ObjectPropertyColumns.SerializeObject(node.Model!);files[reference.JsonPath]=json;
+            var json=ObjectPropertyColumns.SerializeObject(node.Model!);if(saveJsonFiles)files[reference.JsonPath]=json;
             cmd.CommandText="INSERT INTO SystemLibraryObjects(ID,ProjectId,SystemId,ParentSystemId,Library,TypeName,ObjectTable,JsonPath,DataJson) VALUES($id,$p,$id,$parent,$lib,$type,$table,$path,$json)";
             cmd.Parameters.Clear();foreach(var v in new (string,object?)[]{("$id",id),("$p",projectId),("$parent",node.System.ParentSystem?.ID),("$lib",item.Library),("$type",item.Type.FullName),("$table",table),("$path",reference.JsonPath),("$json",json)})cmd.Parameters.AddWithValue(v.Item1,v.Item2??DBNull.Value);cmd.ExecuteNonQuery();
             cmd.CommandText=$"INSERT INTO [{table}](LibraryObjectId) VALUES($id)";cmd.ExecuteNonQuery();
             ObjectPropertyColumns.Save(db,tx,table,"LibraryObjectId",id,node.Model!,"LibraryObjectId");
         }
-        var written=new List<string>();
+        var written=new List<(string Path,byte[]? Previous)>();
+        progress?.Invoke(saveJsonFiles?"Writing JSON exports...":"Committing database changes; JSON file export is disabled...");
         try
         {
             foreach(var file in files)
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(file.Key)!);
-                // Every hierarchy has fresh IDs; never overwrite another object's export.
-                using var stream=new FileStream(file.Key,FileMode.CreateNew,FileAccess.Write);
-                written.Add(file.Key);using var writer=new StreamWriter(stream);writer.Write(file.Value);
+                var previous=File.Exists(file.Key)?File.ReadAllBytes(file.Key):null;
+                var temp=file.Key+"."+Guid.NewGuid().ToString("N")+".tmp";
+                try{File.WriteAllText(temp,file.Value);File.Move(temp,file.Key,true);written.Add((file.Key,previous));}
+                finally{if(File.Exists(temp))File.Delete(temp);}
             }
             tx.Commit();
         }
-        catch { foreach(var path in written.AsEnumerable().Reverse())File.Delete(path); throw; }
+        catch { foreach(var file in written.AsEnumerable().Reverse()){if(file.Previous is null)File.Delete(file.Path);else File.WriteAllBytes(file.Path,file.Previous);} throw; }
         return root.System.ID!;
     }
 

@@ -16,6 +16,7 @@ internal sealed class SystemLibrariesWindow : Window
     private readonly HierarchyEditor draft;
     private readonly TextBlock status=new(){Foreground=Brushes.Salmon,TextWrapping=TextWrapping.Wrap};
     private readonly Button save;
+    private readonly CheckBox saveJson=new(){Content="Save JSON files",IsChecked=true,Foreground=Brushes.LightGray,Margin=new Thickness(0,8,0,0)};
     private bool saving;
 
     public SystemLibrariesWindow(SystemsLibraryStore store,string projectId,Action<string> saved)
@@ -29,9 +30,10 @@ internal sealed class SystemLibrariesWindow : Window
         header.Children.Add(new TextBlock{Text=Title,FontSize=26,Foreground=Brushes.White});
         header.Children.Add(new TextBlock{Text="Build a SoI → Configuration Item → Subsystem hierarchy. Select a tree item, choose a library class, and click Add Selected Object. Switch library tabs on the right to mix objects in one hierarchy. Save creates the entire system and all its objects in this project.",Foreground=Brushes.LightGray,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,10,0,16)});
         var footer=new StackPanel();DockPanel.SetDock(footer,Dock.Bottom);dock.Children.Add(footer);footer.Children.Add(status);
+        footer.Children.Add(saveJson);
         var buttons=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(0,12,0,0)};footer.Children.Add(buttons);
         save=MakeButton("Save",Save);buttons.Children.Add(save);buttons.Children.Add(MakeButton("Close",()=>Close()));
-        draft=new HierarchyEditor(SystemLibraryCatalog.Load(),tabs,Report);
+        draft=new HierarchyEditor(SystemLibraryCatalog.Load(),tabs,Report,store,projectId);
         dock.Children.Add(draft.View);
         Closing+=(_,e)=>{if(saving)e.Cancel=true;};UpdateSave();
     }
@@ -43,12 +45,13 @@ internal sealed class SystemLibrariesWindow : Window
         try
         {
             draft.Apply();SystemLibraryNode.Validate(draft.Root);
-            saving=true;draft.View.IsEnabled=false;UpdateSave();status.Text="Saving system hierarchy…";
-            var id=await Task.Run(()=>store.SaveLibraryHierarchy(projectId,draft.Root));
-            draft.Saved=true;draft.View.IsEnabled=false;saved(id);status.Text=$"Saved {draft.Root.System.Name}. It and all its library objects are available in this project.";
+            var exportJson=saveJson.IsChecked==true;
+            saving=true;saveJson.IsEnabled=false;draft.View.IsEnabled=false;UpdateSave();status.Text="Saving system hierarchy…";
+            var id=await Task.Run(()=>store.SaveLibraryHierarchy(projectId,draft.Root,exportJson,message=>Dispatcher.BeginInvoke(new Action(()=>status.Text=message))));
+            draft.Saved=true;draft.View.IsEnabled=false;saved(id);status.Text=$"Saved {draft.Root.System.Name}. It and all its library objects are available in this project."+(exportJson?"":" JSON files were not exported; object properties are saved in the database.");
         }
         catch(Exception ex){Report(ex);}
-        finally{saving=false;draft.View.IsEnabled=!draft.Saved;UpdateSave();}
+        finally{saving=false;saveJson.IsEnabled=!draft.Saved;draft.View.IsEnabled=!draft.Saved;UpdateSave();}
     }
     private static Button MakeButton(string text,Action action)
     {
@@ -67,10 +70,13 @@ internal sealed class SystemLibrariesWindow : Window
         private readonly ListBox objects=new(){DisplayMemberPath="Name"};
         private readonly List<SystemLibraryType> types=[];
         private readonly Action<Exception> report;
+        private readonly SystemsLibraryStore store;
+        private readonly string projectId;
         private SystemLibraryNode selected;
         private TreeViewItem? selectedTree;
-        public HierarchyEditor(IReadOnlyList<SystemLibraryDefinition> libraries,TabControl tabs,Action<Exception> report)
+        public HierarchyEditor(IReadOnlyList<SystemLibraryDefinition> libraries,TabControl tabs,Action<Exception> report,SystemsLibraryStore store,string projectId)
         {
+            this.store=store;this.projectId=projectId;
             this.report=report;Root=new("New System",SE_System.SystemTypeEnum.SoI);selected=Root;name.Text=Root.System.Name;
             var card=(Brush)Application.Current.FindResource("DwmCardBrush");
             tree.Background=card;objects.Background=card;objects.Foreground=Brushes.White;
@@ -86,6 +92,7 @@ internal sealed class SystemLibrariesWindow : Window
             var commands=new WrapPanel();controls.Children.Add(commands);
             commands.Children.Add(MakeButton("Add Configuration Item",()=>Run(()=>Add(false))));
             commands.Children.Add(MakeButton("Add Subsystem",()=>Run(()=>Add(true))));
+            commands.Children.Add(MakeButton("Add Existing System",()=>Run(AddExisting)));
             commands.Children.Add(MakeButton("Remove",()=>Run(Remove)));
             controls.Children.Add(Label("Selected item name"));controls.Children.Add(name);
             controls.Children.Add(Label("Description"));controls.Children.Add(description);
@@ -118,7 +125,7 @@ internal sealed class SystemLibrariesWindow : Window
             tree.SelectedItemChanged+=(_,_)=>
             {
                 if(tree.SelectedItem is not TreeViewItem item)return;
-                Apply();selectedTree=item;selected=(SystemLibraryNode)item.Tag;name.Text=selected.System.Name;description.Text=selected.System.Description??"";
+                Apply();selectedTree=item;selected=(SystemLibraryNode)item.Tag;name.Text=selected.System.Name;description.Text=selected.System.Description??"";name.IsReadOnly=description.IsReadOnly=selected.IsExisting;
             };
             Rebuild(Root);
         }
@@ -131,6 +138,18 @@ internal sealed class SystemLibrariesWindow : Window
             var parent=subsystem?selected:Root;
             var node=new SystemLibraryNode(subsystem?"New Subsystem":"New Configuration Item",subsystem?SE_System.SystemTypeEnum.Subsystem:SE_System.SystemTypeEnum.ConfigurationItem);
             parent.Children.Add(node);Rebuild(node);
+        }
+        private void AddExisting()
+        {
+            var ids=new HashSet<string>();
+            void Collect(SystemLibraryNode node){ids.Add(node.System.ID!);foreach(var child in node.Children)Collect(child);}
+            Collect(Root);
+            var popup=new ExistingDesignSystemWindow(store.LoadLibrarySystemChoices(projectId).Where(s=>!ids.Contains(s.ID!)).ToList()){Owner=Window.GetWindow(View)};
+            if(popup.ShowDialog()!=true||popup.SelectedSystem is not {ID:{ } id})return;
+            var branch=store.LoadLibraryExistingSystem(projectId,id);
+            bool Overlaps(SystemLibraryNode node)=>ids.Contains(node.System.ID!)||node.Children.Any(Overlaps);
+            if(Overlaps(branch))throw new InvalidOperationException("This system or one of its subsystems is already in the tree. Select another system.");
+            selected.Children.Add(branch);Rebuild(branch);
         }
         private void Place()
         {
@@ -176,7 +195,7 @@ internal sealed class SystemLibrariesWindow : Window
                 var view=new TreeViewItem{Header=node.Label,Tag=node,IsExpanded=true,Foreground=Brushes.White};
                 foreach(var child in node.Children)view.Items.Add(Build(child));if(node==focus)selectedTree=view;return view;
             }
-            tree.Items.Add(Build(Root));selected=focus;name.Text=focus.System.Name;description.Text=focus.System.Description??"";selectedTree!.IsSelected=true;
+            tree.Items.Add(Build(Root));selected=focus;name.Text=focus.System.Name;description.Text=focus.System.Description??"";name.IsReadOnly=description.IsReadOnly=focus.IsExisting;selectedTree!.IsSelected=true;
         }
     }
 }

@@ -45,6 +45,20 @@ internal sealed class CadPropertyFields
         if(CadPropertyEditing.IsScalar(type))
         {
             panel.Children.Add(Label(name+(set is null?" (read-only)":"")));
+            if(type==typeof(CAD.ManufacturingTool.ToolTypeEnum))
+            {
+                var originalValue=get();
+                var choices=new ComboBox {ItemsSource=Enum.GetValues<CAD.ManufacturingTool.ToolTypeEnum>(),SelectedItem=originalValue,IsEditable=false,IsEnabled=set is not null,MinWidth=100,MaxDropDownHeight=300};
+                System.Windows.Automation.AutomationProperties.SetName(choices,name);
+                panel.Children.Add(choices);
+                _apply=()=>
+                {
+                    if(set is null || Equals(choices.SelectedItem,originalValue))return;
+                    if(choices.SelectedItem is not CAD.ManufacturingTool.ToolTypeEnum selected)throw new ArgumentException(name+": Select a tool type.");
+                    set(selected);
+                };
+                View=panel;return;
+            }
             var value=get(); var original=Convert.ToString(value,CultureInfo.InvariantCulture)??"";
             var text=new TextBox { Text=original,IsReadOnly=set is null,TextWrapping=TextWrapping.Wrap,MinWidth=100 };
             System.Windows.Automation.AutomationProperties.SetName(text,name);

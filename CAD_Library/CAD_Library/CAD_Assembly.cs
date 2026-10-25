@@ -34,6 +34,7 @@ namespace CAD
         // -----------------------------
         // Identification
         // -----------------------------
+        public string? AssemblyId { get; set; }
         public string? Name { get; set; }
         public string? Version { get; set; }
         public string? Description { get; set; }
@@ -71,6 +72,9 @@ namespace CAD
         public CAD_Component? PreviousComponent { get; set; }
         public CAD_Component? NextComponent { get; set; }
         public List<CAD_Component> MyComponents { get; set; }
+
+        /// <summary>Child assembly designs contained in this assembly.</summary>
+        public List<CAD_Assembly> MySubassemblies { get; set; } = new();
 
         // -----------------------------
         // Model

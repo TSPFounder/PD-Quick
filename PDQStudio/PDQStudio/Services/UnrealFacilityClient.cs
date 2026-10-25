@@ -9,12 +9,12 @@ public sealed class UnrealFacilityClient : IDisposable
     private readonly IJsonRpcChannel channel;
     private bool searchMode;
     private string directName = "";
-    public UnrealFacilityClient(string endpoint) : this(CreateChannel(endpoint)) { }
+    public UnrealFacilityClient(string endpoint, TimeSpan? timeout = null) : this(CreateChannel(endpoint, timeout)) { }
     public UnrealFacilityClient(IJsonRpcChannel channel) => this.channel = channel;
-    private static IJsonRpcChannel CreateChannel(string endpoint)
+    private static IJsonRpcChannel CreateChannel(string endpoint, TimeSpan? timeout)
     {
         if (!Uri.TryCreate(endpoint, UriKind.Absolute, out var uri) || !uri.IsLoopback || uri.Scheme != "http") throw new ArgumentException("Use a local HTTP MCP endpoint.");
-        return new HttpJsonRpcChannel(uri, timeout: TimeSpan.FromSeconds(60));
+        return new HttpJsonRpcChannel(uri, timeout: timeout ?? TimeSpan.FromSeconds(60));
     }
     public async Task ConnectAsync()
     {
@@ -35,9 +35,20 @@ public sealed class UnrealFacilityClient : IDisposable
         if (!searchMode && directName.Length==0) throw new InvalidOperationException("PD Quick Facility tool is not available. Install the plugin, restart Unreal, and start Unreal MCP.");
         if (searchMode) Check(await channel.SendAsync("tools/call",new {name="describe_toolset",arguments=new {toolset_name="pdquick_facility.PDQuickFacilityTools"}},default));
     }
-    public async Task<JsonElement> ExecuteAsync(string operation, FacilityLayout layout)
+    public async Task<JsonElement> ExecuteAsync(string operation, object layout)
     {
-        var request = JsonSerializer.Serialize(new { Operation=operation, Layout=layout });
+        return await ExecuteRequestAsync(new { Operation=operation, Layout=layout });
+    }
+    public Task<JsonElement> ExecuteProjectAsync(string operation, object arguments)
+    {
+        if (operation is not ("project_asset_packs" or "project_create")) throw new ArgumentException("Unsupported project operation.");
+        var request = JsonSerializer.SerializeToNode(arguments)!.AsObject();
+        request["Operation"] = operation;
+        return ExecuteRequestAsync(request);
+    }
+    private async Task<JsonElement> ExecuteRequestAsync(object payload)
+    {
+        var request = JsonSerializer.Serialize(payload);
         object args = searchMode
             ? new {name="call_tool",arguments=new {toolset_name="pdquick_facility.PDQuickFacilityTools",tool_name="execute",arguments=new {request_json=request}}}
             : new {name=directName,arguments=new {request_json=request}};

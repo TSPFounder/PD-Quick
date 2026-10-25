@@ -487,7 +487,10 @@ public sealed partial class SystemsLibraryStore
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(projectId);
         ArgumentException.ThrowIfNullOrWhiteSpace(parentSystemId);
-        if (!Load(projectId).Any(system => system.ID == parentSystemId))
+        using var db=Open(); using var command=db.CreateCommand();
+        command.CommandText="SELECT COUNT(*) FROM ProjectSystem WHERE ProjectId=$p AND SystemId=$s";
+        command.Parameters.AddWithValue("$p",projectId);command.Parameters.AddWithValue("$s",parentSystemId);
+        if ((long)command.ExecuteScalar()! != 1)
             throw new InvalidOperationException("The selected parent system is no longer linked to this project.");
     }
 

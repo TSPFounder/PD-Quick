@@ -51,6 +51,35 @@ public sealed class ManufacturingToolStore
     /// <summary>Create or update a tool within its project. Failed file writes roll back the database.</summary>
     public string Save(string projectId, ManufacturingTool tool)
     {
+        using var db = Open();
+        using var tx = db.BeginTransaction();
+        var export = SaveInTransaction(db, tx, projectId, tool);
+        var path = export.Key;
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        var backup = path + "." + Guid.NewGuid().ToString("N") + ".bak";
+        var existed = File.Exists(path); var replaced = false;
+        try
+        {
+            File.WriteAllText(temp, export.Value);
+            if (existed) File.Replace(temp, path, backup); else File.Move(temp, path);
+            replaced = true;
+            tx.Commit();
+        }
+        catch
+        {
+            if (replaced) { if (existed) File.Move(backup, path, true); else File.Delete(path); }
+            throw;
+        }
+        finally { if (File.Exists(temp)) File.Delete(temp); }
+        try { if (File.Exists(backup)) File.Delete(backup); } catch (IOException) { }
+        return path;
+    }
+
+    /// <summary>Save equipment on the caller's transaction; the caller commits its JSON with the owning design.</summary>
+    internal KeyValuePair<string, string> SaveInTransaction(SqliteConnection db, SqliteTransaction tx,
+        string projectId, ManufacturingTool tool)
+    {
         ArgumentNullException.ThrowIfNull(tool);
         if (string.IsNullOrWhiteSpace(tool.Name)) throw new ArgumentException("Enter a tool name.");
         if (!Enum.IsDefined(tool.ToolType)) throw new ArgumentException("Choose a valid tool type.");
@@ -60,8 +89,6 @@ public sealed class ManufacturingToolStore
         saved.Name = saved.Name.Trim();
         saved.Description ??= ""; saved.Manufacturer ??= ""; saved.Model ??= "";
         saved.SerialNumber ??= ""; saved.Location ??= ""; saved.Notes ??= "";
-        using var db = Open();
-        using var tx = db.BeginTransaction();
         using var cmd = db.CreateCommand();
         cmd.Transaction = tx;
         cmd.CommandText = """
@@ -77,25 +104,7 @@ public sealed class ManufacturingToolStore
         cmd.Parameters.AddWithValue("$model", saved.Model); cmd.Parameters.AddWithValue("$serial", saved.SerialNumber);
         cmd.Parameters.AddWithValue("$location", saved.Location); cmd.Parameters.AddWithValue("$notes", saved.Notes);
         cmd.Parameters.AddWithValue("$path", path); cmd.ExecuteNonQuery();
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        var backup = path + "." + Guid.NewGuid().ToString("N") + ".bak";
-        var existed = File.Exists(path); var replaced = false;
-        try
-        {
-            File.WriteAllText(temp, ObjectPropertyColumns.SerializeObject(new { ProjectId = projectId, Tool = saved }));
-            if (existed) File.Replace(temp, path, backup); else File.Move(temp, path);
-            replaced = true;
-            tx.Commit();
-        }
-        catch
-        {
-            if (replaced) { if (existed) File.Move(backup, path, true); else File.Delete(path); }
-            throw;
-        }
-        finally { if (File.Exists(temp)) File.Delete(temp); }
-        try { if (File.Exists(backup)) File.Delete(backup); } catch (IOException) { }
-        return path;
+        return new(path, ObjectPropertyColumns.SerializeObject(new { ProjectId = projectId, Tool = saved }));
     }
 
     public IReadOnlyList<ManufacturingTool> Load(string projectId)

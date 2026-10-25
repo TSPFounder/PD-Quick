@@ -4,7 +4,7 @@ using Microsoft.Data.Sqlite;
 
 namespace PDQStudio.Services;
 public sealed record FusionCadObject(string Id, string Kind, string Name, string JsonPath, object Model, string? DesignId = null);
-public sealed class FusionCadObjectStore
+public sealed partial class FusionCadObjectStore
 {
     public static readonly IReadOnlyDictionary<string,Type> ObjectTypes = new Dictionary<string,Type>
     {
@@ -60,8 +60,17 @@ public sealed class FusionCadObjectStore
         var isNew=id is null; id ??=Guid.NewGuid().ToString();
         if(!Guid.TryParse(id,out var guid)) throw new ArgumentException("Invalid object identity.");
         var path=Path.Combine(Path.GetDirectoryName(_database)!,"FusionObjects",type.Name,guid.ToString()+".json");
-        var json=ObjectPropertyColumns.SerializeObject(model);
+        if(model is CAD_Assembly assembly)assembly.AssemblyId=id;
+        // Inline equipment must also be available to Make and the Add Existing Item picker.
+        var tools = (type.GetProperty("ManufacturingTools")?.GetValue(model) as IEnumerable<ManufacturingTool>)?.ToList()
+            ?? new List<ManufacturingTool>();
+        if (tools.Select(tool => tool.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count() != tools.Count)
+            throw new ArgumentException("The same manufacturing tool cannot be assigned twice.");
+        var toolStore = new ManufacturingToolStore(_database);
+        if (tools.Count > 0) toolStore.Initialize();
         using var db=Open(type); using var tx=db.BeginTransaction(); using var cmd=db.CreateCommand(); cmd.Transaction=tx;
+        var files=model is CAD_Assembly a?SynchronizeAssemblies(db,tx,project.ProjectId,id,a):new Dictionary<string,string>();
+        var json=ObjectPropertyColumns.SerializeObject(model);
         cmd.CommandText=isNew
             ? $"INSERT INTO [{type.Name}](RecordId,ProjectId,FusionProjectId,DesignId,DesignKind,DisplayName,JsonPath,DataJson) VALUES($id,$p,$f,$d,$k,$n,$path,$json)"
             : $"UPDATE [{type.Name}] SET FusionProjectId=$f,DesignId=$d,DisplayName=$n,DataJson=$json WHERE RecordId=$id AND ProjectId=$p AND DesignKind=$k";
@@ -70,12 +79,27 @@ public sealed class FusionCadObjectStore
         cmd.Parameters.AddWithValue("$d",(object?)designId??DBNull.Value);
         if(cmd.ExecuteNonQuery()!=1) throw new InvalidOperationException("This object is no longer part of this Fusion project.");
         ObjectPropertyColumns.Save(db,tx,type.Name,"RecordId",id,model);
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        if(isNew && File.Exists(path)) throw new IOException("The JSON file already exists.");
-        var previous=File.Exists(path)?File.ReadAllBytes(path):null; var temp=path+"."+Guid.NewGuid().ToString("N")+".tmp"; var replaced=false;
-        try { File.WriteAllText(temp,json); File.Move(temp,path,true); replaced=true; tx.Commit(); }
-        catch { if(replaced) { if(previous is null) File.Delete(path); else File.WriteAllBytes(path,previous); } throw; }
-        finally { if(File.Exists(temp)) File.Delete(temp); }
+        foreach (var tool in tools)
+        {
+            var export = toolStore.SaveInTransaction(db, tx, project.ProjectId, tool);
+            files[export.Key] = export.Value;
+        }
+        files[path]=json;
+        var written=new List<(string Path,byte[]? Previous)>();
+        try
+        {
+            foreach(var file in files)
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(file.Key)!);
+                var previous=File.Exists(file.Key)?File.ReadAllBytes(file.Key):null;
+                if(file.Key==path&&isNew&&previous is not null)throw new IOException("The JSON file already exists.");
+                var temp=file.Key+"."+Guid.NewGuid().ToString("N")+".tmp";
+                try{File.WriteAllText(temp,file.Value);File.Move(temp,file.Key,true);written.Add((file.Key,previous));}
+                finally{if(File.Exists(temp))File.Delete(temp);}
+            }
+            tx.Commit();
+        }
+        catch{foreach(var file in written.AsEnumerable().Reverse()){if(file.Previous is null)File.Delete(file.Path);else File.WriteAllBytes(file.Path,file.Previous);}throw;}
         if(designId is not null)DetachOtherDesignObjects(project,designId,id,type);
         return new(id,kind,name,path,model,designId);
     }
@@ -88,7 +112,7 @@ public sealed class FusionCadObjectStore
             cmd.CommandText=$"SELECT RecordId,DesignKind,DisplayName,JsonPath,DataJson,DesignId FROM [{type.Name}] WHERE ProjectId=$p AND FusionProjectId=$f";
             cmd.Parameters.AddWithValue("$p",project.ProjectId);cmd.Parameters.AddWithValue("$f",project.FusionId);
             using var reader=cmd.ExecuteReader();
-            while(reader.Read()) rows.Add(new(reader.GetString(0),reader.GetString(1),reader.GetString(2),reader.GetString(3),ObjectPropertyColumns.DeserializeObject(reader.GetString(4),type),reader.IsDBNull(5)?null:reader.GetString(5)));
+            while(reader.Read()) rows.Add(new(reader.GetString(0),reader.GetString(1),reader.GetString(2),reader.GetString(3),Hydrate(db,project.ProjectId,reader.GetString(0),reader.GetString(4),type),reader.IsDBNull(5)?null:reader.GetString(5)));
         }
         return rows;
     }
@@ -101,7 +125,7 @@ public sealed class FusionCadObjectStore
         cmd.Parameters.AddWithValue("$p",projectId);cmd.Parameters.AddWithValue("$k",kind);
         using var reader=cmd.ExecuteReader();var rows=new List<FusionCadObject>();
         while(reader.Read())rows.Add(new(reader.GetString(0),reader.GetString(1),reader.GetString(2),reader.GetString(3),
-            ObjectPropertyColumns.DeserializeObject(reader.GetString(4),type),reader.IsDBNull(5)?null:reader.GetString(5)));
+            Hydrate(db,projectId,reader.GetString(0),reader.GetString(4),type),reader.IsDBNull(5)?null:reader.GetString(5)));
         return rows;
     }
     public FusionCadObject? LoadForDesign(SavedFusionProject project,string designId)
@@ -113,7 +137,7 @@ public sealed class FusionCadObjectStore
             cmd.Parameters.AddWithValue("$p",project.ProjectId);cmd.Parameters.AddWithValue("$d",designId);
             using var reader=cmd.ExecuteReader();
             if(reader.Read())return new(reader.GetString(0),reader.GetString(1),reader.GetString(2),reader.GetString(3),
-                ObjectPropertyColumns.DeserializeObject(reader.GetString(4),type),reader.GetString(5));
+                Hydrate(db,project.ProjectId,reader.GetString(0),reader.GetString(4),type),reader.GetString(5));
         }
         return null;
     }

@@ -97,5 +97,47 @@ public sealed class SystemLibraryHierarchyTests : IDisposable
         var wing=Assert.Single(soi.Subsystems.Single(s=>s.Name=="Left Wing").LibraryObjects);
         Assert.Contains("3.5",File.ReadAllText(wing.JsonPath));
     }
+    [Fact] public void ExistingBranchKeepsIdentityPropertiesAndRelationships()
+    {
+        var existing=new SE_System{Name="Airframe",Description="Keep these properties",SystemType=SE_System.SystemTypeEnum.Subsystem,WBS_Level=3,IsPurchasedPart=true};store.SaveNew(existing,"p");store.Update("p",existing);
+        var child=new SE_System{Name="Stabilizer",SystemType=SE_System.SystemTypeEnum.Subsystem,WBS_Level=4};store.SaveNew(child,"p");store.AddSubsystem("p",existing.ID!,child.ID!);
+        var root=new SystemLibraryNode("New Aircraft",SE_System.SystemTypeEnum.SoI);root.Children.Add(store.LoadLibraryExistingSystem("p",existing.ID!));
+        store.SaveLibraryHierarchy("p",root);
+        Assert.Equal(3,Count("SE_System"));var saved=store.Load("p").Single(s=>s.ID==existing.ID);
+        Assert.True(saved.IsPurchasedPart);Assert.Equal(3,saved.WBS_Level);Assert.Equal("Keep these properties",saved.Description);
+        Assert.Equal(child.ID,Assert.Single(saved.Subsystems).ID);Assert.Equal(root.System.ID,Assert.Single(store.LoadParentSystems(existing.ID!)).ID);
+        Assert.Contains("New Aircraft",File.ReadAllText(store.GetJsonPath(existing.ID!)));
+        Assert.Throws<InvalidOperationException>(()=>store.LoadLibraryExistingSystem("other",existing.ID!));
+    }
+    [Fact] public void ExistingJsonAndRelationsAreRestoredOnExportFailure()
+    {
+        var existing=new SE_System{Name="Existing",SystemType=SE_System.SystemTypeEnum.ConfigurationItem};store.SaveNew(existing,"p");store.Update("p",existing);
+        var previous=File.ReadAllText(store.GetJsonPath(existing.ID!));
+        var root=new SystemLibraryNode("Root",SE_System.SystemTypeEnum.SoI);var branch=store.LoadLibraryExistingSystem("p",existing.ID!);root.Children.Add(branch);
+        var child=new SystemLibraryNode("Child",SE_System.SystemTypeEnum.Subsystem);branch.Children.Add(child);
+        Directory.CreateDirectory(store.GetJsonPath(child.System.ID!));var failure=Assert.ThrowsAny<Exception>(()=>store.SaveLibraryHierarchy("p",root));Assert.True(failure is IOException or UnauthorizedAccessException);
+        Assert.Equal(1,Count("SE_System"));Assert.Equal(0,Count("SystemSubsystem"));Assert.Equal(previous,File.ReadAllText(store.GetJsonPath(existing.ID!)));
+    }
+    [Fact] public void RejectsExistingSystemCyclesWithoutSavingNewRoot()
+    {
+        var a=new SE_System{Name="A",SystemType=SE_System.SystemTypeEnum.Subsystem};var b=new SE_System{Name="B",SystemType=SE_System.SystemTypeEnum.Subsystem};store.SaveNew(a,"p");store.SaveNew(b,"p");store.AddSubsystem("p",b.ID!,a.ID!);
+        var root=new SystemLibraryNode("Root",SE_System.SystemTypeEnum.SoI);var branch=new SystemLibraryNode(a);root.Children.Add(branch);branch.Children.Add(new SystemLibraryNode(b));
+        Assert.Throws<InvalidOperationException>(()=>store.SaveLibraryHierarchy("p",root));Assert.Equal(2,Count("SE_System"));Assert.Equal(1,Count("SystemSubsystem"));
+    }
+    [Fact] public void OptionalJsonExportStillSavesAllObjectProperties()
+    {
+        var root=Draft();store.SaveLibraryHierarchy("p",root,false);
+        Assert.Equal(4,Count("SE_System"));Assert.Equal(2,Count("SystemLibraryObjects"));Assert.Empty(Directory.GetFiles(folder,"*.json",SearchOption.AllDirectories));
+        Assert.Equal("Spar1",store.LoadComponent("p",Assert.Single(store.LoadComponents("p",root.Children[0].System.ID)).Id).Name);
+    }
+    [Fact] public void UnchangedExistingDescendantsAreNotHydratedOrExported()
+    {
+        var existing=new SE_System{Name="Parent",SystemType=SE_System.SystemTypeEnum.ConfigurationItem};store.SaveNew(existing,"p");
+        var child=new SE_System{Name="Untouched child",SystemType=SE_System.SystemTypeEnum.Subsystem};store.SaveNew(child,"p");store.AddSubsystem("p",existing.ID!,child.ID!);
+        var original=File.ReadAllText(store.GetJsonPath(child.ID!));
+        using(var db=new SqliteConnection("Data Source="+store.DatabasePath)){db.Open();using var cmd=db.CreateCommand();cmd.CommandText="UPDATE SE_System SET MyAssemblyJson='invalid JSON must not be hydrated' WHERE ID=$id";cmd.Parameters.AddWithValue("$id",child.ID!);cmd.ExecuteNonQuery();}
+        var root=new SystemLibraryNode("Root",SE_System.SystemTypeEnum.SoI);root.Children.Add(store.LoadLibraryExistingSystem("p",existing.ID!));store.SaveLibraryHierarchy("p",root);
+        Assert.Equal(original,File.ReadAllText(store.GetJsonPath(child.ID!)));Assert.Equal(3,Count("SE_System"));
+    }
     public void Dispose(){SqliteConnection.ClearAllPools();Directory.Delete(folder,true);}
 }

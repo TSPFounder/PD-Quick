@@ -16,6 +16,7 @@ public sealed partial class WorldDetailViewModel
     [ObservableProperty] private string _simulationsStatus = "";
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(RemoveSimulationCommand))]
+    [NotifyCanExecuteChangedFor(nameof(EditSimulationCommand))]
     private SimulationRecord? _selectedSimulation;
 
     [RelayCommand]
@@ -67,6 +68,19 @@ public sealed partial class WorldDetailViewModel
             SimulationsStatus = $"Created {record.Name}.";
         }
         catch (Exception ex) { SimulationsStatus = "Could not create simulation: " + ex.Message; }
+    }
+
+    [RelayCommand(CanExecute = nameof(CanRemoveSimulation))]
+    private void EditSimulation()
+    {
+        if(SelectedSimulation is not { } selected)return;
+        try
+        {
+            var popup=new PDQStudio.Views.EditSimulationWindow(selected,_simulationsStore){Owner=Application.Current.MainWindow};
+            popup.ShowDialog();RefreshSimulations();
+            SelectedSimulation=Simulations.FirstOrDefault(s=>s.Id==selected.Id);
+        }
+        catch(Exception ex){SimulationsStatus="Could not edit simulation: "+ex.Message;}
     }
 
     private bool CanRemoveSimulation() => SelectedSimulation is not null;
