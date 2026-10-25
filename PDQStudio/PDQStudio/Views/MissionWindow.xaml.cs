@@ -14,6 +14,7 @@ public partial class MissionWindow : Window
     private ComboBox _currentElement = null!, _currentGoal = null!, _currentRequirement = null!;
     public string? SavedMissionId { get; private set; }
 
+    private void OpenObjectLinkedWork_Click(object sender, RoutedEventArgs e) => LinkedWorkLauncher.Show(this, _projectId, "Mission", _existingId, NameInput.Text);
     public MissionWindow(MissionsStore store, string projectId, Mission? mission = null)
     {
         InitializeComponent();
@@ -85,4 +86,5 @@ public partial class MissionWindow : Window
         }
         catch (Exception ex) { ErrorText.Text = "Could not save mission: " + ex.Message; }
     }
+
 }

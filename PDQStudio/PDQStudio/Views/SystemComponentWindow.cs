@@ -8,7 +8,7 @@ namespace PDQStudio.Views;
 
 internal sealed class SystemComponentWindow : Window
 {
-    public SystemComponentWindow(SE_Component? existing,Action<SE_Component> save)
+    public SystemComponentWindow(SE_Component? existing,Action<SE_Component> save,string? projectId=null)
     {
         Title=existing==null?"Add Component":"Edit Component";Width=760;Height=720;MinWidth=500;MinHeight=400;
         WindowStartupLocation=WindowStartupLocation.CenterOwner;ShowInTaskbar=false;Background=(Brush)Application.Current.FindResource("DwmShellBrush");
@@ -17,6 +17,7 @@ internal sealed class SystemComponentWindow : Window
         top.Children.Add(new TextBlock { Text=Title,FontSize=24,Foreground=Brushes.White,Margin=new Thickness(0,0,0,16) });
         var showImage = new Button { Content="Show Image",Style=(Style)Application.Current.FindResource("GhostButtonStyle"),HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,0,0,12) };
         top.Children.Add(showImage);
+        if(projectId!=null) top.Children.Add(LinkedWorkLauncher.Button(this,projectId,"Component",existing?.ID,existing?.Name??"Component"));
         top.Children.Add(new TextBlock { Text="Component type",Foreground=Brushes.White });
         var types=new ComboBox { ItemsSource=SystemsLibraryStore.ComponentTypes.Keys.OrderBy(n=>n).ToList(),SelectedItem=existing?.GetType().Name??nameof(SE_Component),IsEnabled=existing==null,Margin=new Thickness(0,5,0,12) };top.Children.Add(types);
 

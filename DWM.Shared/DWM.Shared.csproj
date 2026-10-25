@@ -17,6 +17,7 @@
   <ItemGroup>
     <PackageReference Include="MavLinkSharp" Version="1.14.0" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.9" />
+    <PackageReference Include="ModelContextProtocol" Version="2.3.0" />
   </ItemGroup>
 
   <!--

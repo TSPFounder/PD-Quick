@@ -43,6 +43,7 @@
         </Grid.RowDefinitions>
         <StackPanel>
             <!-- Header -->
+            <Button Content="Linked Work / Integrations…" Click="OpenLinkedWork_Click" HorizontalAlignment="Right" Style="{StaticResource GhostButtonStyle}" Margin="0 0 0 8"/>
             <Button Content="Configuration…" Command="{Binding OpenConfigurationCommand}"
                     HorizontalAlignment="Right" Style="{StaticResource GhostButtonStyle}" Margin="0 0 0 8"/>
             <TextBlock Text="{Binding World.Name}"

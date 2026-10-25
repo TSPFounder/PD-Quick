@@ -12,6 +12,7 @@ public partial class FusionEditProjectWindow : Window
     private readonly FusionEditProjectViewModel _viewModel;
     private readonly List<CadPropertyFields> _fields=[];
 
+    private void OpenObjectLinkedWork_Click(object sender, RoutedEventArgs e) => LinkedWorkLauncher.Show(this, _viewModel.ProjectId, "Design", _viewModel.DesignId, _viewModel.DesignName);
     public FusionEditProjectWindow(FusionEditProjectViewModel viewModel)
     {
         InitializeComponent();DataContext=_viewModel=viewModel;
@@ -176,4 +177,5 @@ internal sealed class ExistingDesignSystemWindow : Window
         save.Click+=(_,_)=>Select();list.MouseDoubleClick+=(_,_)=>{if(list.SelectedItem is SE_System)Select();};
         Filter();
     }
+
 }

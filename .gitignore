@@ -24,3 +24,6 @@ __pycache__/
 /BUILD-REFERENCE-AUDIT.json
 /BUILD-VERIFIED.md
 /PORTABLE-MANIFEST.json
+
+# Isolated integration verification output
+/artifacts/productivity-build/

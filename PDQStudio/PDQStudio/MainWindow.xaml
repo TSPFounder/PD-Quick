@@ -61,6 +61,7 @@
                                Fill="{StaticResource DwmDividerBrush}" />
 
                     <StackPanel DockPanel.Dock="Top" Margin="0 8 0 0">
+                        <Button Content="Integrations…" Click="OpenIntegrations_Click" Margin="8" />
                         <Button Content="Dashboard"
                                 Command="{Binding NavigateDashboardCommand}"
                                 Style="{StaticResource NavItemStyle}" />

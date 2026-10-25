@@ -5,7 +5,7 @@
         WindowStartupLocation="CenterOwner" Background="{StaticResource DwmShellBrush}">
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Margin="24">
-            <TextBlock x:Name="Heading" Text="New Mission" Foreground="#E0E4EC" FontSize="22" FontWeight="SemiBold"/>
+            <TextBlock x:Name="Heading" Text="New Mission" Foreground="#E0E4EC" FontSize="22" FontWeight="SemiBold"/><Button Content="Linked Work…" Click="OpenObjectLinkedWork_Click" HorizontalAlignment="Left" Margin="0 6 0 6" Style="{StaticResource GhostButtonStyle}"/>
             <TextBlock Text="Mission ID" Style="{StaticResource MutedLabelStyle}" Margin="0 18 0 5"/>
             <TextBox x:Name="IdInput" IsReadOnly="True"/>
             <TextBlock Text="Name" Style="{StaticResource MutedLabelStyle}" Margin="0 18 0 5"/>

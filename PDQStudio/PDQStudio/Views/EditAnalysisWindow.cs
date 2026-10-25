@@ -34,6 +34,7 @@ public sealed class EditAnalysisWindow : Window
         heading.Children.Add(new TextBlock { Text = "Edit Analysis", FontSize = 28, Margin = new Thickness(0, 0, 0, 12) });
         heading.Children.Add(new TextBlock { Text = $"Model type: {type}", FontSize = 18, Margin = new Thickness(0, 0, 0, 8) });
         heading.Children.Add(new TextBlock { Text = $"Choose a model filename with Browse, then Create {type} Model to create a new model and save this analysis. Save updates properties only.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12) });
+        heading.Children.Add(LinkedWorkLauncher.Button(this, model.ProjectId, "Analysis", model.Id, model.Name));
         var footer = new StackPanel(); DockPanel.SetDock(footer, Dock.Bottom); body.Children.Add(footer);
         footer.Children.Add(status);
         var buttons = new WrapPanel { Margin = new Thickness(0, 14, 0, 0) }; footer.Children.Add(buttons);

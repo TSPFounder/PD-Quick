@@ -4,6 +4,12 @@ namespace PDQStudio.Views
 {
     public partial class WorldDetailView : UserControl
     {
+        private void OpenLinkedWork_Click(object sender, System.Windows.RoutedEventArgs e)
+        {
+            if (DataContext is not ViewModels.WorldDetailViewModel vm) return;
+            try { new IntegrationsWindow(vm.World.WorldId.ToString(), vm.World.Name) { Owner = System.Windows.Window.GetWindow(this) }.Show(); }
+            catch (System.Exception ex) { System.Windows.MessageBox.Show(ex.Message, "Linked Work"); }
+        }
         public WorldDetailView()
         {
             InitializeComponent();

@@ -18,6 +18,7 @@ public partial class RequirementWindow : Window
     private readonly List<Action> _applyProperties = new();
     public string? SavedRequirementId { get; private set; }
 
+    private void OpenObjectLinkedWork_Click(object sender, RoutedEventArgs e) => LinkedWorkLauncher.Show(this, _projectId, "Requirement", _existingId, TitleInput.Text);
     public RequirementWindow(RequirementsStore store, string projectId, Mission mission,
         RequirementKind kind, string? existingId = null, string? title = null)
     {
@@ -162,4 +163,5 @@ public partial class RequirementWindow : Window
         }
         catch (Exception ex) { ErrorText.Text = "Could not save requirement: " + ex.Message; }
     }
+
 }

@@ -4,7 +4,7 @@
         Width="700" Height="760" MinWidth="440" MinHeight="420"
         WindowStartupLocation="CenterOwner" Background="{StaticResource DwmShellBrush}">
     <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="24">
-        <TextBlock x:Name="Heading" Foreground="#E0E4EC" FontSize="22" FontWeight="SemiBold"/>
+        <TextBlock x:Name="Heading" Foreground="#E0E4EC" FontSize="22" FontWeight="SemiBold"/><Button Content="Linked Work…" Click="OpenObjectLinkedWork_Click" HorizontalAlignment="Left" Margin="0 6 0 6" Style="{StaticResource GhostButtonStyle}"/>
         <TextBlock x:Name="MissionLabel" Foreground="#C8D0DC" TextWrapping="Wrap" Margin="0 12 0 0"/>
         <TextBlock x:Name="IdLabel" Style="{StaticResource MutedLabelStyle}" TextWrapping="Wrap" Margin="0 8 0 0"/>
         <TextBlock Text="Title" Style="{StaticResource MutedLabelStyle}" Margin="0 16 0 5"/>

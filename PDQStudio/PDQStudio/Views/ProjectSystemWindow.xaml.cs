@@ -16,6 +16,7 @@ public partial class ProjectSystemWindow : Window
     private bool _saving;
     private readonly Action<SE_System>? _saveNew;
     public string? SavedSystemId { get; private set; }
+    private void OpenObjectLinkedWork_Click(object sender, RoutedEventArgs e) => LinkedWorkLauncher.Show(this, _projectId, "System", _editSystemId, NameInput.Text);
     public ProjectSystemWindow(SystemsLibraryStore store, string projectId, bool existing, string? editSystemId = null, Action<SE_System>? saveNew = null)
     {
         InitializeComponent();
@@ -317,7 +318,7 @@ public partial class ProjectSystemWindow : Window
                 PrepareParentChange();
                 _store.SaveComponent(_projectId, _editingSystem, component, isNew: componentId is null);
                 SavedSystemId = _editSystemId;
-            }) { Owner = this };
+            }, _projectId) { Owner = this };
             if (popup.ShowDialog() == true) { RefreshComponents(); ErrorText.Text = ""; }
         }
         catch (Exception ex) { ErrorText.Text = "Could not edit component: " + ex.Message; }
@@ -398,4 +399,5 @@ public partial class ProjectSystemWindow : Window
             ErrorText.Text = "Could not load subsystems: " + ex.Message;
         }
     }
+
 }
