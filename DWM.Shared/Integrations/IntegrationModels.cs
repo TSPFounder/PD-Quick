@@ -2,7 +2,7 @@ using System.Text.Json;
 
 namespace DWM.Shared.Integrations;
 
-public enum IntegrationProvider { Todoist, GoogleCalendar, Evernote }
+public enum IntegrationProvider { Todoist = 0, GoogleCalendar = 1, Evernote = 2, SharePoint = 3 }
 public sealed record ObjectReference(string AppId, string ProjectId, string ObjectType, string ObjectId, string Name)
 {
     public override string ToString() => $"{ObjectType}: {Name}";
@@ -23,7 +23,7 @@ public sealed record ExternalLink(string Id, ObjectReference Object, string Acco
     public override string ToString() => $"{Provider}: {Item.Title}  |  {Item.Status}  {Item.When}";
 }
 public sealed record CreateWork(string Title, string Description, string ContainerId, string? DueDate = null,
-    DateTimeOffset? Start = null, DateTimeOffset? End = null, string TimeZone = "", bool AllDay = false)
+    DateTimeOffset? Start = null, DateTimeOffset? End = null, string TimeZone = "", bool AllDay = false,SharePointWorkDetails? SharePoint = null)
 {
     public void Validate(IntegrationProvider provider)
     {
@@ -35,6 +35,11 @@ public sealed record CreateWork(string Title, string Description, string Contain
             throw new ArgumentException("Enter an end time after the start time, including UTC offsets.");
         if(provider==IntegrationProvider.GoogleCalendar && AllDay && End!.Value.Date<=Start!.Value.Date)
             throw new ArgumentException("An all-day event's exclusive end date must follow its start date.");
+        if(provider==IntegrationProvider.SharePoint)
+        {
+            if(Title.Length>255)throw new ArgumentException("SharePoint titles must be at most 255 characters.");
+            (SharePoint??throw new ArgumentException("The backlog item needs an engineering object reference.")).Validate();
+        }
     }
 }
 public sealed record PendingWork(string Id, ObjectReference Object, string AccountId, IntegrationProvider Provider,
@@ -42,11 +47,12 @@ public sealed record PendingWork(string Id, ObjectReference Object, string Accou
 {
     public override string ToString() => $"{State}: {Provider} — {Work.Title}  {Message}";
 }
-public sealed class ProviderException(string message, bool retryable = false, bool uncertain = false,TimeSpan? retryAfter=null) : Exception(message)
+public sealed class ProviderException(string message, bool retryable = false, bool uncertain = false,TimeSpan? retryAfter=null,int? statusCode=null) : Exception(message)
 {
     public bool Retryable { get; } = retryable;
     public bool Uncertain { get; } = uncertain;
     public TimeSpan? RetryAfter {get;}=retryAfter;
+    public int? StatusCode {get;}=statusCode;
 }
 public interface ISecretStore
 {

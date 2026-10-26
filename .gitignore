@@ -27,3 +27,7 @@ __pycache__/
 
 # Isolated integration verification output
 /artifacts/productivity-build/
+
+/artifacts/sharepoint-build/
+
+/artifacts/reporting-build/

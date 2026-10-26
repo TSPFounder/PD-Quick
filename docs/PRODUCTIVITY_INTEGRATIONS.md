@@ -1,12 +1,14 @@
-# Linked Work: Todoist, Google Calendar, and Evernote
+# Linked Work: Todoist, Google Calendar, Evernote, and SharePoint
 
 Implemented in the F: drive PD Quick and RocketSim working copies, October 25, 2026.
+
+See the [SharePoint backlog guide](SHAREPOINT_BACKLOG.md) for Microsoft 365 setup, list preparation, and direct Todoist publication without Power Automate.
 
 ## Start here
 
 1. Open **Integrations…** in the main navigation to connect an account.
 2. Open a project and select **Linked Work / Integrations…** near its header.
-3. Select a provider and account, click **Load destinations**, select the desired Todoist project, calendar, or Evernote notebook, then **Save destination**.
+3. Select a provider and account, click **Load destinations**, select the desired Todoist project, calendar, Evernote notebook, or SharePoint list, then **Save destination**.
 4. Select an engineering object. Click **Create…**, review the account, destination, title and all content, and choose **Create and link** or **Queue locally**.
 5. To reuse an item, enter search text, click **Search**, select a result and click **Link selected**.
 
@@ -36,6 +38,10 @@ Event start and end values must include their UTC offset, for example `2026-11-0
 
 Google account policies, consent-screen publication and token expiry restrictions still apply. Use **Reconnect…** if the registration or account revokes access.
 
+### SharePoint
+
+Connect with a Microsoft Entra public desktop registration using delegated User.Read and Sites.Selected, with an explicit administrator grant on the chosen site. Load an existing list, save its destination and explicitly prepare its backlog columns. Create/link items, publish a linked backlog item to Todoist, and manually refresh completion. See [SharePoint backlog guide](SHAREPOINT_BACKLOG.md) for permissions, recovery and field ownership.
+
 ### Evernote
 
 Select **Evernote** and click **Connect…**. The official MCP client connects only to `https://mcp.evernote.com/mcp`, discovers authorization, dynamically registers the client when supported, and opens Evernote sign-in in your browser. No LLM is involved.
@@ -44,7 +50,7 @@ The application discovers tool schemas and permits only notebook search, note se
 
 Evernote MCP does not expose a verified account-identity tool in the documented tool set. Each new connection therefore gets an independent local identity. **Reconnect…** explicitly asks you to sign in to the same account before reusing its existing mappings. Do not use that action to change accounts; use **Connect…** to create a separate connection instead.
 
-The MCP service is beta. Actual sign-in, notebook schemas and returned note shapes need acceptance testing with your account. Unsupported server capabilities remain unavailable. Attachment upload and editing remote note bodies are not enabled in this release.
+The MCP service is beta. Actual sign-in, notebook schemas and returned note shapes need acceptance testing with your account. Unsupported server capabilities remain unavailable. PDF report attachments are available through Calculation Notebook / Reports; see [MATLAB reporting](MATLAB_REPORTING.md). Other attachment types and editing remote note bodies are not enabled.
 
 ## Linked items and pending actions
 
@@ -71,11 +77,15 @@ Tasks, events and notes can be read in the providers' iPad apps or websites. Des
 
 ## Persistence and rollback
 
-The implementation creates additive `IntegrationSchema`, `IntegrationAccount`, `ProjectIntegration`, `ExternalItemLink`, `IntegrationOutbox` and `IntegrationAudit` tables in the existing app database. It does not alter existing engineering tables. Schema creation is transactional and repeatable.
+SharePoint schema version 2 also adds `SharePointTodoistPublication` for durable task publication results. The implementation creates additive `IntegrationSchema`, `IntegrationAccount`, `ProjectIntegration`, `ExternalItemLink`, `IntegrationOutbox` and `IntegrationAudit` tables in the existing app database. It does not alter existing engineering tables. Schema creation is transactional and repeatable.
 
 Credentials are split into bounded, versioned Windows generic credentials when necessary. Token replacement publishes a new protected manifest before deleting old pieces. Disconnect removes the manifest and its pieces. Temporary authorization credentials are cleaned up after connection attempts.
 
 Close the application and back up its database before deploying to an important working environment. To roll back, close the app and run the prior executable; the additive integration tables can remain. Retain a current database backup and reconnect credentials if you restore an older database. No rollback command deletes cloud items.
+
+## SharePoint verification build
+
+The latest adapter builds are in `F:\PDQuick\artifacts\sharepoint-build` and `F:\RocketSim\artifacts\sharepoint-build`. See the SharePoint guide for current test results and the live acceptance checks still required. Microsoft.Identity.Client 4.91.1 and Microsoft.IdentityModel.Abstractions 8.14.0 (MIT) are included in the vendor feed in addition to the original packages below.
 
 ## Build and verification
 
@@ -121,3 +131,7 @@ Always-on hosting, webhooks, autonomous task generation, automatic invitations a
 - [Evernote MCP authentication](https://dev.evernote.com/mcp/authentication)
 - [Evernote MCP tools](https://dev.evernote.com/mcp/tools)
 - [Official C# MCP SDK](https://github.com/modelcontextprotocol/csharp-sdk)
+
+## Calculation notebooks and reports
+
+See [MATLAB reporting](MATLAB_REPORTING.md) for live-script associations, PDF export/import, formal report templates, Simulink model reports, and PDF publication to Evernote. Report publication is separate from engineering verification.

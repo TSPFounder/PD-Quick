@@ -37,12 +37,14 @@ public sealed record FemapAnalysisSettings
 /// <summary>Settings saved with an analysis; editing them does not run or modify external model files.</summary>
 public sealed record AnalysisSettings
 {
+    public DWM.Shared.Reporting.AnalysisReportSettings Reports { get; init; } = new();
     public SimulinkAnalysisSettings Simulink { get; init; } = new();
     public MystranAnalysisSettings Mystran { get; init; } = new();
     public FemapAnalysisSettings FEMAP { get; init; } = new();
 
     public void Validate(AnalysisModelType type)
     {
+        (Reports ?? throw new ArgumentException("Report settings are incomplete.")).Validate();
         if (Simulink is null || Mystran is null || FEMAP is null)
             throw new ArgumentException("Analysis settings are incomplete.");
         switch (type)

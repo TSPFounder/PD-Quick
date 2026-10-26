@@ -25,6 +25,7 @@ public sealed class IntegrationContext
             IntegrationProvider.Todoist=>new TodoistWorkProvider(Http,Secrets.Read(Key(account))??throw new InvalidOperationException("Reconnect Todoist.")),
             IntegrationProvider.GoogleCalendar=>new GoogleCalendarWorkProvider(Http,Secrets,Key(account)),
             IntegrationProvider.Evernote=>new EvernoteWorkProvider(Secrets,Key(account),account.Name),
+            IntegrationProvider.SharePoint=>new SharePointWorkProvider(Http,new SharePointTokenSource(Secrets,Key(account),IntegrationJson.Read<SharePointConnectionSettings>(Secrets.Read(Key(account))??throw new InvalidOperationException("Reconnect SharePoint.")))),
             _=>throw new ArgumentOutOfRangeException()
         };
     }
@@ -56,6 +57,6 @@ public sealed class IntegrationContext
     }
     public void Disconnect(IntegrationAccount account)
     {
-        Store.Disconnect(account.Id); Secrets.Delete(Key(account)); Secrets.Delete(Key(account)+"/redirect");
+        Store.Disconnect(account.Id); Secrets.Delete(Key(account)); Secrets.Delete(Key(account)+"/redirect");Secrets.Delete(Key(account)+"/msal");
     }
 }

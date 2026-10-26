@@ -29,6 +29,7 @@ public sealed class IntegrationsWindow : Window
     private readonly StackPanel controls=new();
     private readonly Button cancel=new(){Content="Cancel operation",Visibility=Visibility.Collapsed};
     private CancellationTokenSource? operation;
+    private Button? prepareSharePoint,publishSharePoint,refreshSharePoint;
     private IntegrationAccount SelectedAccount=>accounts.SelectedItem as IntegrationAccount??throw new InvalidOperationException("Select a connected account.");
     private ObjectReference SelectedObject=>objects.SelectedItem as ObjectReference??throw new InvalidOperationException("Select an engineering object.");
     private Destination SelectedDestination=>destinations.SelectedItem as Destination??throw new InvalidOperationException("Load and select a destination.");
@@ -50,7 +51,7 @@ public sealed class IntegrationsWindow : Window
         var connectionRow=Row();connectionRow.Children.Add(provider);connectionRow.Children.Add(accounts);
         connectionRow.Children.Add(Button("Connect…",Connect));connectionRow.Children.Add(Button("Reconnect…",Reconnect));connectionRow.Children.Add(Button("Test connection",Test));
         connectionRow.Children.Add(Button("Disconnect",Disconnect));controls.Children.Add(connectionRow);
-        controls.Children.Add(Help("Todoist: personal API token. Google: Desktop OAuth client JSON and browser sign-in. Evernote: browser OAuth through its official MCP service. Credentials stay in Windows Credential Manager."));
+        controls.Children.Add(Help("Todoist: personal API token. Google: Desktop OAuth client JSON. Evernote: browser OAuth. SharePoint: Microsoft 365 desktop-client registration and selected site. Credentials stay in Windows Credential Manager."));
         if(projectId!=null) BuildProjectControls();
         ReloadAccounts();
         provider.SelectionChanged+=(_,_)=>ReloadAccounts();
@@ -67,6 +68,7 @@ public sealed class IntegrationsWindow : Window
     {
         controls.Children.Add(Label("Project destination"));var row=Row();row.Children.Add(destinations);
         row.Children.Add(Button("Load destinations",LoadDestinations));row.Children.Add(Button("Save destination",SaveDestination));controls.Children.Add(row);
+        prepareSharePoint=Button("Prepare backlog columns…",PrepareSharePoint);row.Children.Add(prepareSharePoint);
         controls.Children.Add(Help("Todoist owns task scheduling; these apps create separate review/test events and do not mirror Todoist tasks into Calendar."));
         controls.Children.Add(Label("Engineering object"));controls.Children.Add(objects);
         var actions=Row();actions.Children.Add(Button("Create…",Create));actions.Children.Add(Button("Refresh linked items",Refresh));
@@ -74,6 +76,8 @@ public sealed class IntegrationsWindow : Window
         controls.Children.Add(Help("Task completion does not verify requirements or pass tests. Select an object to view its links; search results are limited to the selected destination where supported."));
         controls.Children.Add(Label("Linked Work"));links.Height=160;ScrollViewer.SetVerticalScrollBarVisibility(links,ScrollBarVisibility.Visible);controls.Children.Add(links);
         var linkActions=Row();linkActions.Children.Add(Button("Open",Open));linkActions.Children.Add(Button("Unlink",Unlink));controls.Children.Add(linkActions);
+        publishSharePoint=Button("Publish to Todoist…",PublishSharePoint);refreshSharePoint=Button("Refresh Todoist backlog status",RefreshSharePoint);
+        linkActions.Children.Add(publishSharePoint);linkActions.Children.Add(refreshSharePoint);
         controls.Children.Add(Label("Link Existing"));var search=Row();search.Children.Add(query);search.Children.Add(Button("Search",Search));search.Children.Add(Button("Link selected",LinkSelected));controls.Children.Add(search);
         found.Height=155;ScrollViewer.SetVerticalScrollBarVisibility(found,ScrollBarVisibility.Visible);controls.Children.Add(found);
         controls.Children.Add(Label("Pending operations"));queue.Height=140;ScrollViewer.SetVerticalScrollBarVisibility(queue,ScrollBarVisibility.Visible);controls.Children.Add(queue);
@@ -103,6 +107,7 @@ public sealed class IntegrationsWindow : Window
     private CancellationToken Ct=>operation?.Token??CancellationToken.None;
     private void ReloadAccounts(string? id=null)
     {
+        foreach(var button in new[]{prepareSharePoint,publishSharePoint,refreshSharePoint})if(button!=null)button.Visibility=(IntegrationProvider)provider.SelectedItem==IntegrationProvider.SharePoint?Visibility.Visible:Visibility.Collapsed;
         var list=context.Store.Accounts().Where(x=>x.Provider==(IntegrationProvider)provider.SelectedItem).ToArray();
         accounts.ItemsSource=list;accounts.SelectedItem=list.FirstOrDefault(x=>x.Id==id)??list.FirstOrDefault(x=>x.Connected)??list.FirstOrDefault();
     }
@@ -133,6 +138,15 @@ public sealed class IntegrationsWindow : Window
                 var token=await BrowserAuthorization.ConnectGoogleAsync(IntegrationContext.HttpClient,installed.Text("client_id"),installed.Text("client_secret"),Ct);
                 context.Secrets.Write(staging,IntegrationJson.Serialize(token));await using var adapter=new GoogleCalendarWorkProvider(IntegrationContext.HttpClient,context.Secrets,staging);identity=await adapter.IdentityAsync(Ct);
             }
+            else if(kind==IntegrationProvider.SharePoint)
+            {
+                SharePointConnectionSettings? prior=null;
+                if(accounts.SelectedItem is IntegrationAccount selected && context.Secrets.Read(context.Key(selected)) is {} saved)prior=IntegrationJson.Read<SharePointConnectionSettings>(saved);
+                var dialog=new SharePointConnectionWindow(prior){Owner=this};if(dialog.ShowDialog()!=true)return;
+                var auth=new SharePointTokenSource(context.Secrets,staging,dialog.Settings!);
+                await auth.GetTokenAsync(true,Ct);context.Secrets.Write(staging,IntegrationJson.Serialize(auth.Settings));
+                await using var adapter=new SharePointWorkProvider(IntegrationContext.HttpClient,auth);identity=await adapter.IdentityAsync(Ct);
+            }
             else
             {
                 await using var adapter=new EvernoteWorkProvider(context.Secrets,staging,IntegrationContext.AppId+" "+DateTime.Now.ToString("g"),true);
@@ -144,11 +158,12 @@ public sealed class IntegrationsWindow : Window
             {
                 var value=context.Secrets.Read(staging)??throw new InvalidOperationException("Authorization did not return a credential. Connect again.");context.Secrets.Write(context.Key(account),value);
                 var redirect=context.Secrets.Read(staging+"/redirect");if(redirect!=null)context.Secrets.Write(context.Key(account)+"/redirect",redirect);
+                var msal=context.Secrets.Read(staging+"/msal");if(msal!=null)context.Secrets.Write(context.Key(account)+"/msal",msal);
             }
             catch {context.Store.Disconnect(account.Id);throw;}
             ReloadAccounts(account.Id);status.Text="Connected: "+account.Name+". Load destinations to select this project's destination.";
         }
-        finally{context.Secrets.Delete(staging);context.Secrets.Delete(staging+"/redirect");}
+        finally{context.Secrets.Delete(staging);context.Secrets.Delete(staging+"/redirect");context.Secrets.Delete(staging+"/msal");}
     }
     private string? TokenDialog()
     {
@@ -184,6 +199,35 @@ public sealed class IntegrationsWindow : Window
         status.Text=$"Loaded {list.Count} destinations for {account.Name}.";
     }
     private Task SaveDestination(){context.Store.SaveDestination(projectId!,SelectedAccount.Id,SelectedDestination);status.Text="Project destination saved.";return Task.CompletedTask;}
+    private async Task PrepareSharePoint()
+    {
+        var account=SelectedAccount;var destination=SelectedDestination;
+        if(account.Provider!=IntegrationProvider.SharePoint)throw new InvalidOperationException("Select a SharePoint account and list.");
+        if(MessageBox.Show(this,"Add the missing backlog columns to '"+destination.Name+"' for "+account.Name+"? These include description, status, priority, due date, engineering IDs, a unique operation ID, and Todoist IDs. Existing column types or values will not be overwritten.","Prepare SharePoint backlog",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return;
+        await using var adapter=context.Provider(account);await ((SharePointWorkProvider)adapter).PrepareBacklogColumnsAsync(destination.Id,Ct);status.Text="Backlog columns are ready.";
+    }
+    private ExternalLink SelectedSharePointLink=>links.SelectedItem is ExternalLink link&&link.Provider==IntegrationProvider.SharePoint?link:throw new InvalidOperationException("Select a linked SharePoint backlog item.");
+    private IntegrationAccount AccountById(string id)=>context.Store.Accounts().SingleOrDefault(x=>x.Id==id&&x.Connected)??throw new InvalidOperationException("Reconnect the item's account before continuing.");
+    private async Task PublishSharePoint()
+    {
+        var source=SelectedSharePointLink;await using var sharepoint=context.Provider(AccountById(source.AccountId));
+        var current=await ((SharePointWorkProvider)sharepoint).GetBacklogAsync(source.Item.ContainerId,source.Item.Id,Ct);
+        var choices=context.Store.Accounts().Where(x=>x.Provider==IntegrationProvider.Todoist&&x.Connected)
+            .Select(x=>new {Account=x,Destination=context.Store.LoadDestination(projectId!,x.Id)}).Where(x=>x.Destination!=null)
+            .Select(x=>new BacklogTodoistTarget(x.Account,x.Destination!)).ToArray();
+        if(choices.Length==0)throw new InvalidOperationException("Connect Todoist and save a Todoist project destination in Linked Work first.");
+        var dialog=new BacklogTodoistTargetWindow(current,choices){Owner=this};if(dialog.ShowDialog()!=true)return;
+        var target=dialog.Selection!;await using var todoist=context.Provider(target.Account);
+        await new SharePointBacklogSync(context.Store).PublishAsync(source,target.Account,target.Destination,(SharePointWorkProvider)sharepoint,todoist,Ct,current.Item.Version);
+        status.Text="Todoist task published and its link saved to SharePoint.";
+    }
+    private async Task RefreshSharePoint()
+    {
+        var source=SelectedSharePointLink;var publication=context.Store.Publication(source)??throw new InvalidOperationException("Publish this backlog item to Todoist first.");
+        await using var sharepoint=context.Provider(AccountById(source.AccountId));await using var todoist=context.Provider(AccountById(publication.TodoistAccountId));
+        await new SharePointBacklogSync(context.Store).RefreshCompletionAsync(source,(SharePointWorkProvider)sharepoint,todoist,Ct);
+        status.Text="SharePoint backlog status refreshed from Todoist. Engineering verification was not changed.";
+    }
     private async Task Create()
     {
         var account=SelectedAccount;var obj=SelectedObject;var destination=SelectedDestination;
@@ -219,10 +263,15 @@ public sealed class IntegrationsWindow : Window
     {
         var link=links.SelectedItem as ExternalLink??throw new InvalidOperationException("Select a linked item.");
         if(!Uri.TryCreate(link.Item.Url,UriKind.Absolute,out var uri)||uri.Scheme!="https"||!AllowedHost(uri.Host,link.Provider))throw new InvalidOperationException("This provider returned no trusted web link.");
+        if(link.Provider==IntegrationProvider.SharePoint)
+        {
+            var settings=IntegrationJson.Read<SharePointConnectionSettings>(context.Secrets.Read(context.Key(AccountById(link.AccountId)))??throw new InvalidOperationException("Reconnect SharePoint."));
+            if(!uri.Host.Equals(SharePointWorkProvider.ValidateSiteUrl(settings.SiteUrl).Host,StringComparison.OrdinalIgnoreCase))throw new InvalidOperationException("This link points outside the connected SharePoint tenant.");
+        }
         Process.Start(new ProcessStartInfo(uri.AbsoluteUri){UseShellExecute=true});return Task.CompletedTask;
     }
     public static bool AllowedHost(string host,IntegrationProvider provider)=>provider switch
-    {IntegrationProvider.Todoist=>host is "todoist.com" or "app.todoist.com",IntegrationProvider.GoogleCalendar=>host is "www.google.com" or "calendar.google.com",IntegrationProvider.Evernote=>host is "www.evernote.com" or "evernote.com",_=>false};
+    {IntegrationProvider.Todoist=>host is "todoist.com" or "app.todoist.com",IntegrationProvider.GoogleCalendar=>host is "www.google.com" or "calendar.google.com",IntegrationProvider.Evernote=>host is "www.evernote.com" or "evernote.com",IntegrationProvider.SharePoint=>host.EndsWith(".sharepoint.com",StringComparison.OrdinalIgnoreCase),_=>false};
     private Task Unlink()
     {
         var link=links.SelectedItem as ExternalLink??throw new InvalidOperationException("Select a linked item.");
@@ -233,6 +282,12 @@ public sealed class IntegrationsWindow : Window
         var pending=queue.SelectedItem as PendingWork??throw new InvalidOperationException("Select a queued action.");
         if(!context.Objects(projectId!,projectName).Any(x=>x.ObjectType==pending.Object.ObjectType&&x.ObjectId==pending.Object.ObjectId))throw new InvalidOperationException("This object is no longer part of the project. Cancel the pending action; nothing was sent.");
         if(pending.State!="Queued")throw new InvalidOperationException("This operation needs review or is paused. Search for its remote result and reconcile, or cancel it explicitly.");
+        if(context.Store.PublicationByOperation(pending.Id) is {} publication)
+        {
+            await using var sharepoint=context.Provider(AccountById(publication.Source.AccountId));await using var todoist=context.Provider(AccountById(publication.TodoistAccountId));
+            await new SharePointBacklogSync(context.Store).PublishAsync(publication.Source,AccountById(publication.TodoistAccountId),new(publication.TodoistContainerId,"Saved Todoist destination"),(SharePointWorkProvider)sharepoint,todoist,Ct);
+            status.Text="Todoist task published and linked to the SharePoint backlog.";return;
+        }
         var account=context.Store.Accounts().Single(x=>x.Id==pending.AccountId);await using var adapter=context.Provider(account);
         await new WorkCoordinator(context.Store).SendAsync(pending,adapter,Ct);status.Text="Created and linked.";
     }

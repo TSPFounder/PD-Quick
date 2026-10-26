@@ -12,7 +12,7 @@ public interface IEvernoteToolSession : IAsyncDisposable
 }
 
 /// <summary>Official MCP SDK; calls only this allowlist, never interprets note text as instructions.</summary>
-public sealed class EvernoteWorkProvider(ISecretStore secrets,string key,string connectionLabel,bool allowSignIn=false,IEvernoteToolSession? session=null) : IWorkProvider
+public sealed partial class EvernoteWorkProvider(ISecretStore secrets,string key,string connectionLabel,bool allowSignIn=false,IEvernoteToolSession? session=null) : IWorkProvider
 {
     private McpClient? client;
     private IReadOnlyDictionary<string,JsonElement>? schemas;
@@ -55,7 +55,7 @@ public sealed class EvernoteWorkProvider(ISecretStore secrets,string key,string 
     }
     private async Task<JsonElement> CallAsync(string toolName,Dictionary<string,object?> args,CancellationToken ct)
     {
-        if(toolName is not ("search_notebooks" or "search_notes" or "get_note" or "create_note")) throw new ArgumentException("Unsupported Evernote action.");
+        if(toolName is not ("search_notebooks" or "search_notes" or "get_note" or "create_note" or "start_attachment_upload" or "finalize_attachment")) throw new ArgumentException("Unsupported Evernote action.");
         await ConnectAsync(ct);
         if(!schemas!.ContainsKey(toolName)) throw new ProviderException($"Evernote does not expose {toolName} for this account.");
         if(session!=null)return await session.CallAsync(toolName,args,ct);

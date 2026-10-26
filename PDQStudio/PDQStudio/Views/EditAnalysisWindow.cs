@@ -13,7 +13,7 @@ namespace PDQStudio.Views;
 /// <summary>Edits a detached draft. Save and model creation explicitly persist the analysis properties.</summary>
 public sealed class EditAnalysisWindow : Window
 {
-    private readonly AnalysisModel original;
+    private AnalysisModel original;
     private readonly AnalysisModelType type;
     private readonly AnalysesStore store;
     private readonly TextBox name = new(), description = new();
@@ -35,6 +35,22 @@ public sealed class EditAnalysisWindow : Window
         heading.Children.Add(new TextBlock { Text = $"Model type: {type}", FontSize = 18, Margin = new Thickness(0, 0, 0, 8) });
         heading.Children.Add(new TextBlock { Text = $"Choose a model filename with Browse, then Create {type} Model to create a new model and save this analysis. Save updates properties only.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12) });
         heading.Children.Add(LinkedWorkLauncher.Button(this, model.ProjectId, "Analysis", model.Id, model.Name));
+        var reportsButton = new Button { Content = "Calculation Notebook / Reports…", HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(0, 4, 0, 8) };
+        heading.Children.Add(reportsButton);
+        reportsButton.Click += async (_, _) =>
+        {
+            try
+            {
+                saving = true; body.IsEnabled = false;
+                var draft = Draft(); draft.Settings.Validate(type);
+                original = SavedRecord = await Task.Run(() => store.Update(draft));
+                var reports = new AnalysisReportsWindow(original, store) { Owner = this };
+                reports.ShowDialog(); original = SavedRecord = reports.Record;
+                status.Text = "Analysis and report associations saved.";
+            }
+            catch (Exception ex) { status.Text = "Could not open reports: " + ex.Message; }
+            finally { saving = false; body.IsEnabled = true; }
+        };
         var footer = new StackPanel(); DockPanel.SetDock(footer, Dock.Bottom); body.Children.Add(footer);
         footer.Children.Add(status);
         var buttons = new WrapPanel { Margin = new Thickness(0, 14, 0, 0) }; footer.Children.Add(buttons);

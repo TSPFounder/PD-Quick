@@ -11,7 +11,7 @@ public sealed class CreateLinkedWorkWindow : Window
     public bool QueueOnly {get;private set;}
     public CreateLinkedWorkWindow(IntegrationAccount account,ObjectReference obj,Destination destination)
     {
-        Title=account.Provider switch {IntegrationProvider.Todoist=>"Create Todoist Task",IntegrationProvider.GoogleCalendar=>"Schedule Event",_=>"Create Evernote Note"};
+        Title=account.Provider switch {IntegrationProvider.Todoist=>"Create Todoist Task",IntegrationProvider.GoogleCalendar=>"Schedule Event",IntegrationProvider.SharePoint=>"Create SharePoint Backlog Item",_=>"Create Evernote Note"};
         Width=750;Height=750;MaxHeight=SystemParameters.WorkArea.Height;WindowStartupLocation=WindowStartupLocation.CenterOwner;
         Background=new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(25,29,33));Foreground=System.Windows.Media.Brushes.White;FontSize=15;
         var root=new DockPanel{Margin=new Thickness(22),Background=Background};Content=root;
@@ -26,7 +26,10 @@ public sealed class CreateLinkedWorkWindow : Window
         var description=new TextBox{Text=obj.Description,AcceptsReturn=true,TextWrapping=TextWrapping.Wrap,Height=210,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};form.Children.Add(description);
         var due=new TextBox();var start=new TextBox{Text=DateTimeOffset.Now.AddHours(1).ToString("yyyy-MM-dd'T'HH:mmzzz")};
         var end=new TextBox{Text=DateTimeOffset.Now.AddHours(2).ToString("yyyy-MM-dd'T'HH:mmzzz")};var allDay=new CheckBox{Content="All-day event (end date is exclusive)",Foreground=System.Windows.Media.Brushes.White,Margin=new Thickness(0,10,0,0)};
-        if(account.Provider==IntegrationProvider.Todoist){Label("Due date (optional, yyyy-MM-dd)");form.Children.Add(due);}
+        var backlogStatus=new ComboBox{ItemsSource=SharePointWorkDetails.Statuses,SelectedIndex=0};
+        var priority=new ComboBox{ItemsSource=SharePointWorkDetails.Priorities,SelectedItem="Normal"};
+        if(account.Provider is IntegrationProvider.Todoist or IntegrationProvider.SharePoint){Label("Due date (optional, yyyy-MM-dd)");form.Children.Add(due);}
+        if(account.Provider==IntegrationProvider.SharePoint){Label("Backlog status");form.Children.Add(backlogStatus);Label("Priority");form.Children.Add(priority);}
         if(account.Provider==IntegrationProvider.GoogleCalendar)
         {
             Label("Start (ISO date/time with UTC offset, e.g. 2026-10-25T09:00-04:00)");form.Children.Add(start);
@@ -49,6 +52,7 @@ public sealed class CreateLinkedWorkWindow : Window
                         first=a;last=b;
                     }
                     Work=new(title.Text.Trim(),description.Text,destination.Id,string.IsNullOrWhiteSpace(due.Text)?null:due.Text.Trim(),first,last,TimeZoneInfo.Local.Id,allDay.IsChecked==true);
+                    if(account.Provider==IntegrationProvider.SharePoint)Work=Work with{SharePoint=new(obj.AppId,obj.ProjectId,obj.ObjectType,obj.ObjectId,(string)backlogStatus.SelectedItem,(string)priority.SelectedItem)};
                     Work.Validate(account.Provider);QueueOnly=queued;DialogResult=true;
                 }
                 catch(Exception ex){error.Text=ex.Message;}

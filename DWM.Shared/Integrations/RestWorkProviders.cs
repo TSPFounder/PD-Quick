@@ -10,23 +10,24 @@ public abstract class RestWorkProvider(HttpClient http) : IWorkProvider
     protected HttpClient Http {get;}=http;
     public abstract IntegrationProvider Kind {get;}
     protected abstract Task<string> TokenAsync(CancellationToken ct);
-    protected async Task<JsonElement> RequestAsync(HttpMethod method,string url,object? body,CancellationToken ct,string? requestId=null)
+    protected async Task<JsonElement> RequestAsync(HttpMethod method,string url,object? body,CancellationToken ct,string? requestId=null,IReadOnlyDictionary<string,string>? headers=null)
     {
         using var timeout=CancellationTokenSource.CreateLinkedTokenSource(ct);timeout.CancelAfter(TimeSpan.FromSeconds(60));ct=timeout.Token;
         using var request=new HttpRequestMessage(method,url);
         request.Headers.Authorization=new AuthenticationHeaderValue("Bearer",await TokenAsync(ct));
         if(requestId!=null) request.Headers.Add("X-Request-Id",requestId);
+        if(headers!=null)foreach(var header in headers)request.Headers.Add(header.Key,header.Value);
         if(body!=null) request.Content=JsonContent.Create(body);
         using var response=await Http.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,ct);
-        if(response.StatusCode==HttpStatusCode.NotFound) throw new ProviderException("The linked item was deleted or is no longer accessible.");
-        if(response.StatusCode==HttpStatusCode.Unauthorized || response.StatusCode==HttpStatusCode.Forbidden) throw new ProviderException("Access expired or permission was denied. Reconnect the account and check destination permissions.");
+        if(response.StatusCode==HttpStatusCode.NotFound) throw new ProviderException("The linked item was deleted or is no longer accessible.",statusCode:404);
+        if(response.StatusCode==HttpStatusCode.Unauthorized || response.StatusCode==HttpStatusCode.Forbidden) throw new ProviderException("Access expired or permission was denied. Reconnect the account and check destination permissions.",statusCode:(int)response.StatusCode);
         if((int)response.StatusCode==429)
         {
             var delay=response.Headers.RetryAfter?.Delta ?? (response.Headers.RetryAfter?.Date is {} date?date-DateTimeOffset.UtcNow:TimeSpan.FromMinutes(1));
             if(delay<TimeSpan.FromSeconds(1))delay=TimeSpan.FromSeconds(1);
             throw new ProviderException("The service is rate limiting requests. Wait before retrying.",retryable:true,retryAfter:delay);
         }
-        if(!response.IsSuccessStatusCode) throw new ProviderException($"{Kind} returned HTTP {(int)response.StatusCode}.",uncertain:method==HttpMethod.Post && (int)response.StatusCode>=500);
+        if(!response.IsSuccessStatusCode) throw new ProviderException($"{Kind} returned HTTP {(int)response.StatusCode}.",uncertain:method==HttpMethod.Post && (int)response.StatusCode>=500,statusCode:(int)response.StatusCode);
         const int maximumBytes=4*1024*1024;
         if(response.Content.Headers.ContentLength>maximumBytes)throw new ProviderException("The service response is too large.",uncertain:method==HttpMethod.Post);
         await using var stream=await response.Content.ReadAsStreamAsync(ct);using var buffer=new MemoryStream();var block=new byte[8192];int read;

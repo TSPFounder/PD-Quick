@@ -1,6 +1,6 @@
 # Productivity integration packages
 
-Official MCP client and its net10.0 dependency closure. Package archives retain upstream license metadata. Used by the local ProductivityPackages NuGet source.
+Official MCP client and Microsoft authentication library with their net10.0 dependency closures. Package archives retain upstream license metadata. Used by the local ProductivityPackages NuGet source.
 
 | Package | License | SHA256 |
 | --- | --- | --- |
@@ -16,3 +16,5 @@ Official MCP client and its net10.0 dependency closure. Package archives retain 
 | Microsoft.Extensions.Logging.Abstractions/10.0.13 | MIT | 8C09F4328A801716B8997707FB567013DB193935B4EF9E69897C83DC9C56C8B1 |
 | Microsoft.Extensions.AI.Abstractions/10.11.0 | MIT | 87E1367F89D8A4957FF281DF09703C860A93786830930FB2BA1F5D0AF3AD2245 |
 | Microsoft.Extensions.Options/10.0.13 | MIT | D885D547A37377413DE04066FBF984DE40359B877018F24C3AE90C0B22E03ECE |
+| Microsoft.Identity.Client/4.91.1 | MIT | AAA887BE58DCA95F19DF4A8384070B51F27B35817DC1D9BE7E270358B0634DFF |
+| Microsoft.IdentityModel.Abstractions/8.14.0 | MIT | 6E40AECF55A3E7A37E2C758BBC728B702B4846A04AFB7939BC3DAA7C1EF15CA9 |

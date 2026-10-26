@@ -3,7 +3,7 @@ using Microsoft.Data.Sqlite;
 namespace DWM.Shared.Integrations;
 
 /// <summary>Additive tables only. Credentials and remote note bodies are never stored here.</summary>
-public sealed class IntegrationStore
+public sealed partial class IntegrationStore
 {
     public string DatabasePath { get; }
     public string AppId { get; }
@@ -33,6 +33,17 @@ public sealed class IntegrationStore
             CREATE TABLE IF NOT EXISTS IntegrationAudit(
               Id INTEGER PRIMARY KEY AUTOINCREMENT,AppId TEXT NOT NULL,OperationId TEXT NOT NULL,Outcome TEXT NOT NULL,TimestampUtc TEXT NOT NULL);
             CREATE INDEX IF NOT EXISTS IX_ExternalWork_Project ON ExternalItemLink(AppId,ProjectId);
+            CREATE TABLE IF NOT EXISTS SharePointTodoistPublication(
+              AppId TEXT NOT NULL,SharePointAccountId TEXT NOT NULL,ContainerId TEXT NOT NULL,ItemId TEXT NOT NULL,
+              TodoistAccountId TEXT NOT NULL,TodoistContainerId TEXT NOT NULL,OperationId TEXT NOT NULL,
+              SourceLinkJson TEXT NOT NULL,TodoistItemJson TEXT,
+              PRIMARY KEY(AppId,SharePointAccountId,ContainerId,ItemId),UNIQUE(AppId,OperationId));
+            INSERT OR IGNORE INTO IntegrationSchema VALUES(2);
+            CREATE TABLE IF NOT EXISTS ReportPublication(
+              AppId TEXT NOT NULL,RunId TEXT NOT NULL,AccountId TEXT NOT NULL,DestinationId TEXT NOT NULL,
+              OperationId TEXT NOT NULL,NoteJson TEXT,AttachmentState TEXT NOT NULL,AttachmentId TEXT NOT NULL DEFAULT '',
+              PRIMARY KEY(AppId,RunId),UNIQUE(AppId,OperationId));
+            INSERT OR IGNORE INTO IntegrationSchema VALUES(3);
             """;
         cmd.ExecuteNonQuery(); tx.Commit();
     }
@@ -101,6 +112,8 @@ public sealed class IntegrationStore
     public PendingWork Queue(ObjectReference obj, IntegrationAccount account, CreateWork work)
     {
         Check(obj); work.Validate(account.Provider);
+        if(account.Provider==IntegrationProvider.SharePoint && (work.SharePoint!.AppId!=obj.AppId||work.SharePoint.ProjectId!=obj.ProjectId||work.SharePoint.ObjectType!=obj.ObjectType||work.SharePoint.ObjectId!=obj.ObjectId))
+            throw new ArgumentException("The SharePoint metadata must reference the selected engineering object.");
         if (!account.Connected || account.AppId != AppId) throw new InvalidOperationException("Connect the selected account first.");
         // Repeated submissions of an identical pending preview reuse its operation ID.
         var same = Pending(obj.ProjectId).FirstOrDefault(x => x.AccountId == account.Id && x.Object == obj && x.Work == work && x.State is not ("Complete" or "Cancelled"));
@@ -126,6 +139,9 @@ public sealed class IntegrationStore
     {
         using var db = Open(); using var tx = db.BeginTransaction();
         SaveLink(db,tx,new(Guid.NewGuid().ToString("N"),op.Object,op.AccountId,op.Provider,item,DateTimeOffset.UtcNow));
+        RecordPublicationResult(db,tx,op.Id,item);
+        using(var publication=Command(db,"UPDATE ReportPublication SET NoteJson=$json WHERE AppId=$app AND OperationId=$id",("$id",op.Id),("$json",IntegrationJson.Serialize(item))))
+        {publication.Transaction=tx;publication.ExecuteNonQuery();}
         using var cmd = Command(db,"UPDATE IntegrationOutbox SET State='Complete' WHERE AppId=$app AND Id=$id",("$id",op.Id)); cmd.Transaction=tx; cmd.ExecuteNonQuery();
         cmd.CommandText="INSERT INTO IntegrationAudit(AppId,OperationId,Outcome,TimestampUtc) VALUES($app,$id,'Complete',$now)";
         cmd.Parameters.AddWithValue("$now",DateTimeOffset.UtcNow.ToString("O")); cmd.ExecuteNonQuery(); tx.Commit();
