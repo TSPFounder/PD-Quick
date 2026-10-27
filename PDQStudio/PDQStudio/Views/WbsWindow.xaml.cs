@@ -16,6 +16,7 @@ public partial class WbsWindow : Window
     private sealed record LevelChoice(int? Level, string Name);
     private List<WBS_Element> _allElements = new();
     private bool _updatingFilters;
+    private string? _spreadsheet;
     public WbsWindow(WbsStore store, string projectId, WBS_Manager manager, string defaultName, WorkBreakdownStructure? existing = null)
     {
         InitializeComponent();
@@ -24,7 +25,7 @@ public partial class WbsWindow : Window
         NameInput.Text = defaultName;
         if (existing is null)
         {
-            var choices = new List<TemplateChoice> { new(null, "None — start with an empty WBS") };
+            var choices = new List<TemplateChoice> { new(null, "None â€” start with an empty WBS") };
             try { choices.AddRange(store.Load(WbsStore.ReferenceProjectId).Where(x => x.IsReference).Select(x => new TemplateChoice(x.Id, x.Name))); }
             catch (Exception ex) { ErrorText.Text = "Could not load templates: " + ex.Message; }
             TemplateInput.ItemsSource = choices;
@@ -33,7 +34,7 @@ public partial class WbsWindow : Window
         }
         TemplatePanel.Visibility = Visibility.Collapsed;
         SystemMappingPanel.Visibility = Visibility.Collapsed;
-        Title = "WBS — " + existing.Name;
+        Title = "WBS â€” " + existing.Name;
         Heading.Text = existing.Name;
         NameInput.Text = existing.Name; VersionInput.Text = existing.Version;
         LevelInput.Text = existing.ControlAccountLevel.ToString();
@@ -128,7 +129,7 @@ public partial class WbsWindow : Window
         try
         {
             var selected = (SystemInput.SelectedItem as SystemChoice)?.Id;
-            var choices = new List<SystemChoice> { new(null, "None — no system mapping") };
+            var choices = new List<SystemChoice> { new(null, "None â€” no system mapping") };
             choices.AddRange(new SystemsLibraryStore(_store.DatabasePath).Load(_projectId)
                 .Where(x => x.SystemType is SE_System.SystemTypeEnum.SoI or SE_System.SystemTypeEnum.SoS)
                 .Select(x => new SystemChoice(x.ID, $"{x.Name} ({x.SystemType})")));
@@ -149,9 +150,30 @@ public partial class WbsWindow : Window
         {
             if (!int.TryParse(LevelInput.Text, out var level) || level < 0)
                 throw new ArgumentException("Enter a non-negative whole number for the control account level.");
-            SavedRecord = _store.Create(_projectId, NameInput.Text, VersionInput.Text, level, _manager, (TemplateInput.SelectedItem as TemplateChoice)?.Id, (SystemInput.SelectedItem as SystemChoice)?.Id);
+            var rows = _spreadsheet is null ? null : WbsSpreadsheet.Read(_spreadsheet, SpreadsheetSheet.SelectedItem as string ?? throw new ArgumentException("Select a worksheet."));
+            SavedRecord = _store.Create(_projectId, NameInput.Text, VersionInput.Text, level, _manager, (TemplateInput.SelectedItem as TemplateChoice)?.Id, (SystemInput.SelectedItem as SystemChoice)?.Id, rows);
             DialogResult = true;
         }
         catch (Exception ex) { ErrorText.Text = "Could not save WBS: " + ex.Message; }
+    }
+    private void Spreadsheet_Click(object sender,RoutedEventArgs e)
+    {
+        var picker=new Microsoft.Win32.OpenFileDialog{Title="Select WBS spreadsheet",Filter="Excel workbooks (*.xlsx;*.xlsm)|*.xlsx;*.xlsm",CheckFileExists=true};
+        if(picker.ShowDialog(this)!=true)return;
+        try
+        {
+            var sheets=WbsSpreadsheet.Sheets(picker.FileName);if(sheets.Count==0)throw new System.IO.InvalidDataException("The workbook has no worksheets.");
+            _spreadsheet=picker.FileName;TemplateInput.SelectedIndex=0;SpreadsheetSheet.ItemsSource=sheets;SpreadsheetSheet.Visibility=Visibility.Visible;ClearSpreadsheetButton.Visibility=Visibility.Visible;
+            SpreadsheetSheet.SelectedItem=sheets.FirstOrDefault(x=>x.Equals("Space System WBS",StringComparison.OrdinalIgnoreCase))??sheets[0];
+        }
+        catch(Exception ex){_spreadsheet=null;SpreadsheetInfo.Text="";ErrorText.Text="Could not open spreadsheet: "+ex.Message;}
+    }
+    private void ClearSpreadsheet_Click(object sender,RoutedEventArgs e)
+    {_spreadsheet=null;SpreadsheetSheet.ItemsSource=null;SpreadsheetSheet.Visibility=Visibility.Collapsed;ClearSpreadsheetButton.Visibility=Visibility.Collapsed;SpreadsheetInfo.Text="";ErrorText.Text="";}
+    private void SpreadsheetSheet_Changed(object sender,System.Windows.Controls.SelectionChangedEventArgs e)
+    {
+        if(_spreadsheet is null||SpreadsheetSheet.SelectedItem is not string sheet)return;
+        try{var rows=WbsSpreadsheet.Read(_spreadsheet,sheet);SpreadsheetInfo.Text=$"{System.IO.Path.GetFileName(_spreadsheet)} â€” {rows.Count} elements. Save creates a new WBS with these elements.";ErrorText.Text="";}
+        catch(Exception ex){SpreadsheetInfo.Text="Correct the spreadsheet and select it again before saving.";ErrorText.Text=ex.Message;}
     }
 }

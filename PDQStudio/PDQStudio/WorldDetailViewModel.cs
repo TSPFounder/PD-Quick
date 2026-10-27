@@ -67,6 +67,7 @@ namespace PDQStudio.ViewModels
             RefreshWbs();
             BuildTiles();
             RefreshTree();
+            InitializeProjectHierarchy();
         }
 
         /// <summary>

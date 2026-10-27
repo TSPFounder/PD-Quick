@@ -10,6 +10,10 @@
                 <TextBlock Text="MIL-STD-881C template" Style="{StaticResource MutedLabelStyle}" Margin="0 16 0 5"/>
                 <ComboBox x:Name="TemplateInput" DisplayMemberPath="Name" AutomationProperties.Name="WBS template"/>
                 <TextBlock Text="Copies the template elements into your new, editable WBS." Style="{StaticResource MutedLabelStyle}" TextWrapping="Wrap" Margin="0 5 0 0"/>
+                <Button Content="Create from Spreadsheet" Click="Spreadsheet_Click" HorizontalAlignment="Left" Style="{StaticResource PrimaryButtonStyle}" Margin="0 10 0 0"/>
+                <Button x:Name="ClearSpreadsheetButton" Content="Clear Spreadsheet" Click="ClearSpreadsheet_Click" Visibility="Collapsed" HorizontalAlignment="Left" Margin="0 6 0 0"/>
+                <ComboBox x:Name="SpreadsheetSheet" Visibility="Collapsed" SelectionChanged="SpreadsheetSheet_Changed" Margin="0 8 0 0" AutomationProperties.Name="Spreadsheet worksheet"/>
+                <TextBlock x:Name="SpreadsheetInfo" Style="{StaticResource MutedLabelStyle}" TextWrapping="Wrap" Margin="0 5 0 0"/>
             </StackPanel>
             <TextBlock Text="Name" Style="{StaticResource MutedLabelStyle}" Margin="0 16 0 5"/>
             <TextBox x:Name="NameInput" AutomationProperties.Name="WBS name"/>

@@ -49,6 +49,7 @@ public sealed partial class WorldDetailViewModel
         {
             var wbs = _wbsStore.Open(World.WorldId, row.Id, WbsManager);
             new WbsWindow(_wbsStore, World.WorldId, WbsManager, row.Name, wbs) { Owner = Application.Current?.MainWindow }.ShowDialog();
+            QueueProjectHierarchyRefresh();
         }
         catch (Exception ex) { WbsStatus = "Could not open WBS: " + ex.Message; }
     }

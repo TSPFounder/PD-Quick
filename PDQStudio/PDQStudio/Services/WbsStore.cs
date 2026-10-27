@@ -61,7 +61,7 @@ public sealed class WbsStore
         return rows;
     }
 
-    public WbsRecord Create(string projectId, string name, string version, int controlAccountLevel, WBS_Manager manager, string? templateId = null, string? systemId = null)
+    public WbsRecord Create(string projectId, string name, string version, int controlAccountLevel, WBS_Manager manager, string? templateId = null, string? systemId = null, IReadOnlyList<WbsSpreadsheetRow>? spreadsheet = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(projectId);
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
@@ -85,12 +85,13 @@ public sealed class WbsStore
             if (Convert.ToInt64(check.ExecuteScalar()) != 1)
                 throw new InvalidOperationException("Select a system in this project whose type is SoI or SoS. The selected system may have changed or been removed.");
         }
-        var elements = templateId is null ? new List<Dictionary<string, object>>() : CopyTemplate(db, transaction, templateId, id, projectId);
+        if(templateId is not null && spreadsheet is not null)throw new ArgumentException("Choose either a standard template or a spreadsheet.");
+        var elements = spreadsheet is not null ? ImportRows(db,transaction,spreadsheet,id) : templateId is null ? new List<Dictionary<string, object>>() : CopyTemplate(db, transaction, templateId, id, projectId);
         var snapshot = JObject.FromObject(wbs);
         snapshot["SystemId"] = systemId;
-        if (templateId is not null)
+        if (templateId is not null || spreadsheet is not null)
         {
-            snapshot["TemplateWbsId"] = templateId;
+            if(templateId is not null)snapshot["TemplateWbsId"] = templateId;
             snapshot["WbsElements"] = JArray.FromObject(elements);
         }
         var json = snapshot.ToString(Formatting.Indented);
@@ -136,6 +137,26 @@ public sealed class WbsStore
         manager.MyWBSes.Add(wbs);
         manager.CurrentWBS = wbs;
         return new(id, projectId, wbs.Name, wbs.Version, path, systemId);
+    }
+
+    private List<Dictionary<string,object>> ImportRows(SqliteConnection db,SqliteTransaction tx,IReadOnlyList<WbsSpreadsheetRow> input,string wbsId)
+    {
+        if(input.Count==0)throw new ArgumentException("The spreadsheet contains no elements.");
+        using(var cmd=db.CreateCommand())
+        {
+            cmd.Transaction=tx;cmd.CommandText="CREATE TABLE IF NOT EXISTS WBS_Element (Id TEXT PRIMARY KEY,WbsId TEXT NOT NULL REFERENCES WBS(Id),Name TEXT NOT NULL,Description TEXT NOT NULL,Code TEXT NOT NULL,ElementType INTEGER NOT NULL,JsonPath TEXT NOT NULL UNIQUE,UNIQUE(WbsId,Code))";cmd.ExecuteNonQuery();
+            cmd.CommandText="PRAGMA table_info(WBS_Element)";var columns=new HashSet<string>(StringComparer.OrdinalIgnoreCase);using(var r=cmd.ExecuteReader())while(r.Read())columns.Add(r.GetString(1));
+            foreach(var column in new[]{"ParentId","ParentCode","ControlAccount"})if(!columns.Contains(column)){cmd.CommandText="ALTER TABLE WBS_Element ADD COLUMN \""+column+"\" TEXT NULL";cmd.ExecuteNonQuery();}
+        }
+        var ids=new Dictionary<string,string>(StringComparer.Ordinal);var rows=new List<Dictionary<string,object>>();
+        foreach(var item in input)
+        {
+            var id=Guid.NewGuid().ToString();if(!ids.TryAdd(item.Code,id))throw new ArgumentException("Duplicate WBS number "+item.Code);
+            var parent=item.ParentCode is null ? null : ids.GetValueOrDefault(item.ParentCode)??throw new ArgumentException("Missing parent "+item.ParentCode);
+            rows.Add(new(){["Id"]=id,["WbsId"]=wbsId,["Name"]=item.Name,["Description"]="",["Code"]=item.Code,["ElementType"]=(int)MissionElement.ElementTypeEnum.Other,
+                ["JsonPath"]=Path.Combine(Path.GetDirectoryName(DatabasePath)!,"WBS","Elements",id+".json"),["ParentId"]=parent!,["ParentCode"]=item.ParentCode!,["ControlAccount"]=item.ControlAccount});
+        }
+        return rows;
     }
 
     private List<Dictionary<string, object>> CopyTemplate(SqliteConnection db, SqliteTransaction tx, string templateId, string newWbsId, string projectId)
