@@ -294,6 +294,15 @@ public partial class ProjectSystemWindow : Window
         }
     }
 
+    public void SelectComponent(string id)
+    {
+        if (ComponentsList.ItemsSource is not IEnumerable<SystemComponentItem> items) return;
+        var selected = items.FirstOrDefault(item => item.Id == id);
+        if (selected is null) return;
+        ComponentsList.SelectedItem = selected;
+        Loaded += (_, _) => { ComponentsList.BringIntoView(); ComponentsList.ScrollIntoView(selected); };
+    }
+
     private void ComponentSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (EditComponentButton is null || RemoveComponentButton is null) return;

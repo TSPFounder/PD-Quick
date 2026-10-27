@@ -11,8 +11,14 @@ public sealed class ProjectHierarchyNode
     public string Label { get; }
     public ObservableCollection<ProjectHierarchyNode> Children { get; } = new();
     public bool IsExpanded { get; set; }
-    public ProjectHierarchyNode(string label, bool expanded = false) { Label = label; IsExpanded = expanded; }
-    public ProjectHierarchyNode Add(string label, bool expanded = false) { var n = new ProjectHierarchyNode(label, expanded); Children.Add(n); return n; }
+    public int TabIndex { get; }
+    public string Kind { get; }
+    public string? Id { get; }
+    public string? OwnerId { get; }
+    public ProjectHierarchyNode(string label, bool expanded = false, int tabIndex = 0, string kind = "tab", string? id = null, string? ownerId = null)
+    { Label = label; IsExpanded = expanded; TabIndex = tabIndex; Kind = kind; Id = id; OwnerId = ownerId; }
+    public ProjectHierarchyNode Add(string label, bool expanded = false, int? tabIndex = null, string kind = "tab", string? id = null, string? ownerId = null)
+    { var n = new ProjectHierarchyNode(label, expanded, tabIndex ?? TabIndex, kind, id, ownerId); Children.Add(n); return n; }
 }
 
 public sealed partial class WorldDetailViewModel
@@ -42,28 +48,28 @@ public sealed partial class WorldDetailViewModel
     {
         var root = new ProjectHierarchyNode(World.Name, true);
         var apps = root.Add("Apps");
-        foreach (var tile in Tiles) apps.Add(tile.Title);
-        var missions = root.Add("Missions");
+        foreach (var tile in Tiles) apps.Add(tile.Title, kind: "app", id: tile.StageId, ownerId: tile.ToolId);
+        var missions = root.Add("Missions", tabIndex: 1);
         foreach (var mission in ProjectMissions)
         {
-            var m = missions.Add(mission.MissionName);
-            foreach (var item in mission.Elements) m.Add(item.Name ?? "Unnamed mission element");
+            var m = missions.Add(mission.MissionName, kind: "mission", id: mission.MissionID);
+            foreach (var item in mission.Elements) m.Add(item.Name ?? "Unnamed mission element", kind: "mission-element", id: item.MissionElementID, ownerId: mission.MissionID);
         }
-        var requirements = root.Add("Requirements");
+        var requirements = root.Add("Requirements", tabIndex: 2);
         foreach (var mission in ProjectMissions)
         {
-            var m = requirements.Add(mission.MissionName);
+            var m = requirements.Add(mission.MissionName, kind: "requirement-mission", id: mission.MissionID);
             try
             {
                 var rows = _requirementsStore.Load(World.WorldId, mission.MissionID);
-                var mr = m.Add("Mission requirements");
-                foreach (var item in rows.MissionRequirements) mr.Add(item.Title ?? "Untitled requirement");
-                var sr = m.Add("System requirements");
-                foreach (var item in rows.SystemRequirements) sr.Add(item.Title ?? "Untitled requirement");
+                var mr = m.Add("Mission requirements", kind: "requirement-mission", id: mission.MissionID);
+                foreach (var item in rows.MissionRequirements) mr.Add(item.Title ?? "Untitled requirement", kind: "mission-requirement", id: item.ID, ownerId: mission.MissionID);
+                var sr = m.Add("System requirements", kind: "requirement-mission", id: mission.MissionID);
+                foreach (var item in rows.SystemRequirements) sr.Add(item.Title ?? "Untitled requirement", kind: "system-requirement", id: RequirementsStore.GetRecordId(item), ownerId: mission.MissionID);
             }
             catch (Exception ex) { m.Add("Unable to load: " + ex.Message); }
         }
-        var systems = root.Add("Systems");
+        var systems = root.Add("Systems", tabIndex: 3);
         var all = _allProjectSystems;
         var ids = all.Where(s => !string.IsNullOrEmpty(s.ID)).ToDictionary(s => s.ID!, StringComparer.Ordinal);
         var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -71,14 +77,14 @@ public sealed partial class WorldDetailViewModel
         {
             if (system.ID is not { } id || !ancestors.Add(id)) return;
             seen.Add(id);
-            var n = parent.Add(system.Name ?? "Unnamed system");
+            var n = parent.Add(system.Name ?? "Unnamed system", kind: "system", id: id);
             foreach (var child in system.Subsystems.Where(s => s.ID is not null && ids.ContainsKey(s.ID))) AddSystem(n, child, new HashSet<string>(ancestors, StringComparer.Ordinal));
-            foreach (var component in system.Components) n.Add(component.Name ?? "Unnamed component");
+            foreach (var component in system.Components) n.Add(component.Name ?? "Unnamed component", kind: "system-component", id: component.ID, ownerId: id);
         }
         foreach (var system in all.Where(s => s.ParentSystem?.ID is not { } id || !ids.ContainsKey(id))) AddSystem(systems, system, new HashSet<string>(StringComparer.Ordinal));
         foreach (var system in all.Where(s => s.ID is not null && !seen.Contains(s.ID))) AddSystem(systems, system, new HashSet<string>(StringComparer.Ordinal));
-        var designs = root.Add("Designs");
-        var designNodes = Designs.ToDictionary(d => d.Id, d => new ProjectHierarchyNode(d.Model.Name ?? "Unnamed design"), StringComparer.Ordinal);
+        var designs = root.Add("Designs", tabIndex: 4);
+        var designNodes = Designs.ToDictionary(d => d.Id, d => new ProjectHierarchyNode(d.Model.Name ?? "Unnamed design", tabIndex: 4, kind: "design", id: d.Id), StringComparer.Ordinal);
         var parents = new Dictionary<string, string>(StringComparer.Ordinal);
         try
         {
@@ -89,7 +95,7 @@ public sealed partial class WorldDetailViewModel
             {
                 if (entry.Model is not CAD.CAD_Assembly assembly) continue;
                 var node = designNodes[entry.DesignId!];
-                foreach (var component in assembly.MyComponents ?? []) node.Add(component.Name ?? "Unnamed component");
+                foreach (var component in assembly.MyComponents ?? []) node.Add(component.Name ?? "Unnamed component", kind: "design", id: entry.DesignId);
                 var parentRef = assembly.MyParentAssembly;
                 if (parentRef is null) continue;
                 FusionCadObject? parent = null;
@@ -112,12 +118,12 @@ public sealed partial class WorldDetailViewModel
                 designNodes[parent].Children.Add(designNodes[design.Id]);
             else designs.Children.Add(designNodes[design.Id]);
         }
-        var analysis = root.Add("Analysis");
-        foreach (var item in Analyses) analysis.Add(item.Name);
-        var simulations = root.Add("Simulations");
-        foreach (var item in Simulations) simulations.Add(item.Name);
-        var sysml = root.Add("SysML");
-        var sysmlNodes = SysMlProjects.ToDictionary(item => item.Id, item => sysml.Add(item.Name), StringComparer.Ordinal);
+        var analysis = root.Add("Analysis", tabIndex: 5);
+        foreach (var item in Analyses) analysis.Add(item.Name, kind: "analysis", id: item.Id);
+        var simulations = root.Add("Simulations", tabIndex: 6);
+        foreach (var item in Simulations) simulations.Add(item.Name, kind: "simulation", id: item.Id);
+        var sysml = root.Add("SysML", tabIndex: 7);
+        var sysmlNodes = SysMlProjects.ToDictionary(item => item.Id, item => sysml.Add(item.Name, kind: "sysml", id: item.Id), StringComparer.Ordinal);
         try
         {
             using var db = new Microsoft.Data.Sqlite.SqliteConnection(new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder { DataSource = _wbsStore.DatabasePath, Mode = Microsoft.Data.Sqlite.SqliteOpenMode.ReadOnly, Pooling = false }.ToString());
@@ -133,15 +139,15 @@ public sealed partial class WorldDetailViewModel
                 while (reader.Read())
                 {
                     var owner = reader.IsDBNull(0) ? "" : reader.GetString(0);
-                    (sysmlNodes.TryGetValue(owner, out var target) ? target : sysml).Add(reader.GetString(1));
+                    (sysmlNodes.TryGetValue(owner, out var target) ? target : sysml).Add(reader.GetString(1), kind: "sysml-diagram", id: owner);
                 }
             }
         }
         catch (Exception ex) { sysml.Add("Unable to load diagrams: " + ex.Message); }
-        var wbs = root.Add("WBS");
+        var wbs = root.Add("WBS", tabIndex: 8);
         foreach (var item in ProjectWbs)
         {
-            var node = wbs.Add(item.Name);
+            var node = wbs.Add(item.Name, kind: "wbs", id: item.Id);
             try
             {
                 var elements = new WbsElementStore(_wbsStore.DatabasePath).Load(item.ProjectId, item.Id);
@@ -153,16 +159,16 @@ public sealed partial class WorldDetailViewModel
                     var parent = dot > 0 ? element.Code[..dot] : "";
                     if (parent == "1" && !byCode.ContainsKey(parent) && byCode.ContainsKey("1.0")) parent = "1.0";
                     var target = byCode.TryGetValue(parent, out var p) ? p : node;
-                    byCode[element.Code] = target.Add(label);
+                    byCode[element.Code] = target.Add(label, kind: "wbs-element", id: element.Id, ownerId: item.Id);
                 }
             }
             catch (Exception ex) { node.Add("Unable to load: " + ex.Message); }
         }
-        var make = root.Add("Make");
-        var facility = make.Add("Manufacturing Facility");
+        var make = root.Add("Make", tabIndex: 9);
+        var facility = make.Add("Manufacturing Facility", kind: "facility");
         try
         {
-            foreach (var tool in new ManufacturingToolStore().Load(World.WorldId)) facility.Add(tool.Name);
+            foreach (var tool in new ManufacturingToolStore().Load(World.WorldId)) facility.Add(tool.Name, kind: "facility");
         }
         catch (Exception ex) { facility.Add("Unable to load: " + ex.Message); }
         if (ProjectHierarchy.FirstOrDefault() is { } oldRoot) PreserveExpansion(oldRoot, root);
@@ -176,5 +182,86 @@ public sealed partial class WorldDetailViewModel
         foreach (var node in newNode.Children)
             if (oldNode.Children.FirstOrDefault(old => old.Label == node.Label) is { } previous)
                 PreserveExpansion(previous, node);
+    }
+
+    public void OpenProjectHierarchyNode(ProjectHierarchyNode node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        SelectedTabIndex = node.TabIndex;
+        try
+        {
+            switch (node.Kind)
+            {
+                case "app":
+                    var tile = Tiles.FirstOrDefault(x => x.StageId == node.Id && x.ToolId == node.OwnerId);
+                    if (tile is not null) OpenWorkspace(tile);
+                    break;
+                case "mission":
+                case "mission-element":
+                    var missionId = node.Kind == "mission" ? node.Id : node.OwnerId;
+                    SelectedMission = ProjectMissions.FirstOrDefault(m => m.MissionID == missionId);
+                    if (SelectedMission is { } mission)
+                    {
+                        if (node.Kind == "mission-element") mission.CurrentElement = mission.Elements.FirstOrDefault(e => e.MissionElementID == node.Id);
+                        ShowMissionPopup(mission, node.Kind == "mission-element" ? node.Id : null);
+                    }
+                    break;
+                case "requirement-mission":
+                    SelectedMission = ProjectMissions.FirstOrDefault(m => m.MissionID == node.Id);
+                    break;
+                case "mission-requirement":
+                case "system-requirement":
+                    var kind = node.Kind == "mission-requirement" ? RequirementKind.MissionRequirement : RequirementKind.SystemRequirement;
+                    if (node.OwnerId is not null && node.Id is not null && ShowRequirement(node.OwnerId, kind, node.Id))
+                        ShowRequirementPopup(kind, node.Id, node.Label);
+                    break;
+                case "system":
+                case "system-component":
+                    SelectedSystemWbsLevel = "All";
+                    SelectedProjectSystem = ProjectSystems.FirstOrDefault(s => s.ID == (node.Kind == "system" ? node.Id : node.OwnerId));
+                    if (SelectedProjectSystem is not null)
+                        ShowProjectSystemPopup(false, SelectedProjectSystem.ID, node.Kind == "system-component" ? node.Id : null);
+                    break;
+                case "design":
+                    SelectedDesign = Designs.FirstOrDefault(d => d.Id == node.Id);
+                    if (SelectedDesign is not null) EditFusionProject();
+                    break;
+                case "analysis":
+                    SelectedAnalysis = Analyses.FirstOrDefault(a => a.Id == node.Id);
+                    if (SelectedAnalysis is not null) EditAnalysis();
+                    break;
+                case "simulation":
+                    SelectedSimulation = Simulations.FirstOrDefault(s => s.Id == node.Id);
+                    if (SelectedSimulation is not null) EditSimulation();
+                    break;
+                case "sysml":
+                case "sysml-diagram":
+                    SelectedSysMlProject = SysMlProjects.FirstOrDefault(s => s.Id == node.Id) ?? SelectedSysMlProject;
+                    break;
+                case "wbs":
+                case "wbs-element":
+                    var wbsId = node.Kind == "wbs" ? node.Id : node.OwnerId;
+                    SelectedWbs = ProjectWbs.FirstOrDefault(w => w.Id == wbsId);
+                    if (SelectedWbs is { } record)
+                    {
+                        var wbs = _wbsStore.Open(World.WorldId, record.Id, WbsManager);
+                        var popup = new PDQStudio.Views.WbsWindow(_wbsStore, World.WorldId, WbsManager, record.Name, wbs)
+                            { Owner = System.Windows.Application.Current?.MainWindow };
+                        if (node.Kind == "wbs-element" && node.Id is not null) popup.SelectElement(node.Id);
+                        popup.ShowDialog();
+                        QueueProjectHierarchyRefresh();
+                    }
+                    break;
+                case "facility":
+                    new PDQStudio.Views.UnrealFacilityWindow(World.WorldId, World.Name)
+                        { Owner = System.Windows.Application.Current?.MainWindow }.ShowDialog();
+                    QueueProjectHierarchyRefresh();
+                    break;
+            }
+        }
+        catch (Exception ex)
+        {
+            System.Windows.MessageBox.Show("Could not open " + node.Label + ": " + ex.Message, "Project hierarchy", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
+        }
     }
 }

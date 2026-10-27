@@ -71,7 +71,7 @@
 
                     </StackPanel>
 
-                    <TreeView ItemsSource="{Binding CurrentView.ProjectHierarchy}"
+                    <TreeView ItemsSource="{Binding CurrentView.ProjectHierarchy}" MouseDoubleClick="ProjectHierarchy_DoubleClick"
                               Background="Transparent" Foreground="#E0E4EC"
                               BorderThickness="0" Margin="8 8 4 8"
                               ScrollViewer.VerticalScrollBarVisibility="Auto"

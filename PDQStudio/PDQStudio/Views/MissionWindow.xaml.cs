@@ -43,6 +43,11 @@ public partial class MissionWindow : Window
         _currentRequirement = AddCollection("MissionRequirements", "CurrentMissionRequirement", _mission.MissionRequirements.Cast<object>().ToList(), selectedRequirement, "Title");
     }
 
+    public void SelectElement(string id)
+    {
+        _currentElement.SelectedItem = _mission.Elements.FirstOrDefault(x => x.MissionElementID == id);
+    }
+
     private ComboBox AddCollection(string name, string currentName, List<object> items, object? current, string displayProperty)
     {
         var panel = new StackPanel();

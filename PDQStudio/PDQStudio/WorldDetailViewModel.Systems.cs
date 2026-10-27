@@ -96,10 +96,11 @@ public sealed partial class WorldDetailViewModel
         }
         catch (Exception ex) { SystemsStatus = "Could not remove system: " + ex.Message; }
     }
-    private void ShowProjectSystemPopup(bool existing, string? editSystemId = null)
+    private void ShowProjectSystemPopup(bool existing, string? editSystemId = null, string? componentId = null)
     {
         var popup = new ProjectSystemWindow(_projectSystemsStore, World.WorldId.ToString(), existing, editSystemId)
         { Owner = Application.Current?.MainWindow };
+        if (componentId is not null) popup.SelectComponent(componentId);
         if (popup.ShowDialog() != true) return;
         RefreshProjectSystems();
         RefreshDesigns();

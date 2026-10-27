@@ -70,10 +70,11 @@ public sealed partial class WorldDetailViewModel
         RefreshProjectSystems();
         MissionsStatus = $"Added {popup.SavedElement?.Name} to {mission.MissionName}.";
     }
-    private void ShowMissionPopup(Mission? mission)
+    private void ShowMissionPopup(Mission? mission, string? elementId = null)
     {
         var popup = new MissionWindow(_missionsStore, World.WorldId, mission)
             { Owner = Application.Current?.MainWindow };
+        if (elementId is not null) popup.SelectElement(elementId);
         if (popup.ShowDialog() != true) return;
         RefreshMissions();
         SelectedMission = ProjectMissions.FirstOrDefault(m => m.MissionID == popup.SavedMissionId);

@@ -60,6 +60,13 @@ public partial class WbsWindow : Window
         SaveButton.Visibility = Visibility.Collapsed;
         CloseButton.Content = "Close";
     }
+    public void SelectElement(string id)
+    {
+        var selected = _allElements.FirstOrDefault(x => x.Id == id);
+        if (selected is null) return;
+        ElementsList.SelectedItem = selected;
+        ElementsList.ScrollIntoView(selected);
+    }
     private void RefreshElements(string? id = null)
     {
         if (_record is null || _elements is null) return;
