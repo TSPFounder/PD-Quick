@@ -33,7 +33,7 @@ public partial class ProjectSystemWindow : Window
         {
             try
             {
-                var system = store.Load(projectId).Single(s => s.ID == editSystemId);
+                var system = store.LoadProjectSystem(projectId, editSystemId);
                 _editingSystem = system;
                 NameInput.Text = system.Name;
                 DescriptionInput.Text = system.Description;

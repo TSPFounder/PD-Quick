@@ -88,24 +88,21 @@ public sealed partial class WorldDetailViewModel
         var parents = new Dictionary<string, string>(StringComparer.Ordinal);
         try
         {
-            var assemblies = new FusionCadObjectStore().LoadForProject(World.WorldId, "Assembly");
-            var linked = assemblies.Where(a => a.DesignId is not null && designNodes.ContainsKey(a.DesignId)).ToList();
+            var assemblies = new ProjectAssemblySummaryStore(_wbsStore.DatabasePath).Load(World.WorldId);
+            var linked = assemblies.Where(a => designNodes.ContainsKey(a.DesignId)).ToList();
             var byAssembly = linked.ToDictionary(a => a.Id, StringComparer.Ordinal);
             foreach (var entry in linked)
             {
-                if (entry.Model is not CAD.CAD_Assembly assembly) continue;
-                var node = designNodes[entry.DesignId!];
-                foreach (var component in assembly.MyComponents ?? []) node.Add(component.Name ?? "Unnamed component", kind: "design", id: entry.DesignId);
-                var parentRef = assembly.MyParentAssembly;
-                if (parentRef is null) continue;
-                FusionCadObject? parent = null;
-                if (parentRef.AssemblyId is { } id) byAssembly.TryGetValue(id, out parent);
-                if (parent is null && !string.IsNullOrWhiteSpace(parentRef.Name))
+                var node = designNodes[entry.DesignId];
+                foreach (var component in entry.ComponentNames) node.Add(component, kind: "design", id: entry.DesignId);
+                ProjectAssemblySummary? parent = null;
+                if (entry.ParentId is { } id) byAssembly.TryGetValue(id, out parent);
+                if (parent is null && !string.IsNullOrWhiteSpace(entry.ParentName))
                 {
-                    var matches = linked.Where(a => string.Equals(a.Name, parentRef.Name, StringComparison.OrdinalIgnoreCase)).ToList();
+                    var matches = linked.Where(a => string.Equals(a.Name, entry.ParentName, StringComparison.OrdinalIgnoreCase)).ToList();
                     if (matches.Count == 1) parent = matches[0];
                 }
-                if (parent?.DesignId is { } parentId && parentId != entry.DesignId) parents[entry.DesignId!] = parentId;
+                if (parent?.DesignId is { } parentId && parentId != entry.DesignId) parents[entry.DesignId] = parentId;
             }
         }
         catch (Exception ex) { designs.Add("Unable to load assembly relationships: " + ex.Message); }

@@ -45,7 +45,7 @@ public sealed partial class WorldDetailViewModel
         try
         {
             var selectedId = SelectedProjectSystem?.ID;
-            var rows = _projectSystemsStore.Load(World.WorldId.ToString());
+            var rows = _projectSystemsStore.LoadProjectSummaries(World.WorldId.ToString());
             var selectedLevel = SelectedSystemWbsLevel ?? "All";
             _allProjectSystems = rows;
             SystemWbsLevels = SystemWbsLevel.Options(rows, selectedLevel);
