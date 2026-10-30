@@ -62,5 +62,24 @@ public sealed class WbsElementStoreTests : IDisposable
         Assert.Equal("Flight Controls",levelThree.Element.Name);
         Assert.DoesNotContain(choices,choice=>choice.Element.Name=="Foreign");
     }
+    [Fact]
+    public void WorkItemsAreScopedAndPersistWithElementAndJson()
+    {
+        var db=Path.Combine(_dir,"test.db"); var wbs=new WbsStore(db).Create("p","Test","1",3,new WBS_Manager());
+        using(var connection=new Microsoft.Data.Sqlite.SqliteConnection("Data Source="+db+";Pooling=False"))
+        {
+            connection.Open(); using var command=connection.CreateCommand();
+            command.CommandText="CREATE TABLE Designs(Id TEXT,ProjectId TEXT,Name TEXT); INSERT INTO Designs VALUES('d','p','Wing'),('foreign','other','Foreign');"; command.ExecuteNonQuery();
+        }
+        var store=new WbsElementStore(db); var item=Assert.Single(store.AvailableWorkItems("p"));
+        var element=new WBS_Element { WbsId=wbs.Id,Name="Element",Code="1" };
+        store.Save("p",element,true,new[]{item});
+        Assert.Equal(item,Assert.Single(store.LoadWorkItems("p",wbs.Id,element.Id)));
+        Assert.Equal("d",(string?)JObject.Parse(File.ReadAllText(store.JsonPath(element.Id)))["WorkItems"]?[0]?["Id"]);
+        store.Save("p",element,false); Assert.Single(store.LoadWorkItems("p",wbs.Id,element.Id));
+        Assert.Throws<InvalidOperationException>(()=>store.Save("p",element,false,new[]{new WbsWorkItem("Design","foreign","Foreign")}));
+        Assert.Single(store.LoadWorkItems("p",wbs.Id,element.Id));
+        store.Save("p",element,false,Array.Empty<WbsWorkItem>()); Assert.Empty(store.LoadWorkItems("p",wbs.Id,element.Id));
+    }
     public void Dispose() { if(Directory.Exists(_dir)) Directory.Delete(_dir,true); }
 }

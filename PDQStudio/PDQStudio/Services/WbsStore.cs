@@ -210,11 +210,37 @@ public sealed class WbsStore
     public bool Remove(string projectId, WbsRecord record, WBS_Manager manager)
     {
         using var db = Connect();
+        using var tx = db.BeginTransaction();
+        using var check = db.CreateCommand();
+        check.Transaction = tx;
+        check.CommandText = "SELECT COUNT(*) FROM WBS WHERE ProjectId=$project AND ProjectId<>'standard:MIL-STD-881C' AND Id=$id";
+        check.Parameters.AddWithValue("$project", projectId);
+        check.Parameters.AddWithValue("$id", record.Id);
+        if (Convert.ToInt64(check.ExecuteScalar()) == 0) return false;
+
+        using var tables = db.CreateCommand(); tables.Transaction = tx;
+        tables.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='WBS_Element'";
+        if (Convert.ToInt64(tables.ExecuteScalar()) != 0)
+        {
+            // Remove links and elements, not the project objects referenced by the links.
+            tables.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='WBS_Element_WorkItem'";
+            if (Convert.ToInt64(tables.ExecuteScalar()) != 0)
+            {
+                using var links = db.CreateCommand(); links.Transaction = tx;
+                links.CommandText = "DELETE FROM WBS_Element_WorkItem WHERE ElementId IN (SELECT Id FROM WBS_Element WHERE WbsId=$id)";
+                links.Parameters.AddWithValue("$id", record.Id); links.ExecuteNonQuery();
+            }
+            using var elements = db.CreateCommand(); elements.Transaction = tx;
+            elements.CommandText = "DELETE FROM WBS_Element WHERE WbsId=$id";
+            elements.Parameters.AddWithValue("$id", record.Id); elements.ExecuteNonQuery();
+        }
         using var cmd = db.CreateCommand();
+        cmd.Transaction = tx;
         cmd.CommandText = "DELETE FROM WBS WHERE ProjectId=$project AND ProjectId<>'standard:MIL-STD-881C' AND Id=$id";
         cmd.Parameters.AddWithValue("$project", projectId);
         cmd.Parameters.AddWithValue("$id", record.Id);
         if (cmd.ExecuteNonQuery() == 0) return false;
+        tx.Commit();
         manager.MyWBSes.RemoveAll(x => x.Path == record.JsonPath);
         if (manager.CurrentWBS?.Path == record.JsonPath) manager.CurrentWBS = null;
         // Retain the exported JSON as a recoverable copy after removing the project association.

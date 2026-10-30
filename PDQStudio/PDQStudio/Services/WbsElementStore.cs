@@ -1,11 +1,16 @@
 using System.IO;
 using Microsoft.Data.Sqlite;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using SE_Library;
 
 namespace PDQStudio.Services;
 
 public sealed record ProjectWbsElementChoice(string WbsId, string WbsName, WBS_Element Element);
+public sealed record WbsWorkItem(string Type, string Id, string Name)
+{
+    public override string ToString() => $"{Type}: {Name}";
+}
 
 public sealed class WbsElementStore
 {
@@ -29,6 +34,10 @@ public sealed class WbsElementStore
                     Name TEXT NOT NULL, Description TEXT NOT NULL, Code TEXT NOT NULL,
                     ElementType INTEGER NOT NULL, JsonPath TEXT NOT NULL UNIQUE,
                     UNIQUE(WbsId,Code));
+                CREATE TABLE IF NOT EXISTS WBS_Element_WorkItem (
+                    ElementId TEXT NOT NULL REFERENCES WBS_Element(Id) ON DELETE CASCADE,
+                    ItemType TEXT NOT NULL, ItemId TEXT NOT NULL, ItemName TEXT NOT NULL,
+                    PRIMARY KEY(ElementId, ItemType, ItemId));
                 """;
             cmd.ExecuteNonQuery();
             return db;
@@ -63,13 +72,48 @@ public sealed class WbsElementStore
             .ThenBy(choice => string.Join(".", choice.Element.Code.Split('.').Select(part => part.PadLeft(12, '0'))), StringComparer.Ordinal)
             .ToList();
     }
-    public void Save(string project, WBS_Element element, bool isNew)
+    public IReadOnlyList<WbsWorkItem> LoadWorkItems(string project, string wbs, string elementId)
+    {
+        using var db = Connect(); using var tx = db.BeginTransaction(); CheckOwner(db, tx, project, wbs);
+        using var cmd = db.CreateCommand(); cmd.Transaction = tx;
+        cmd.CommandText = "SELECT i.ItemType,i.ItemId,i.ItemName FROM WBS_Element_WorkItem i JOIN WBS_Element e ON e.Id=i.ElementId WHERE e.Id=$id AND e.WbsId=$wbs ORDER BY i.ItemType,i.ItemName";
+        cmd.Parameters.AddWithValue("$id", elementId); cmd.Parameters.AddWithValue("$wbs", wbs);
+        using var r = cmd.ExecuteReader(); var result = new List<WbsWorkItem>();
+        while (r.Read()) result.Add(new(r.GetString(0),r.GetString(1),r.GetString(2)));
+        return result;
+    }
+    public IReadOnlyList<WbsWorkItem> AvailableWorkItems(string project)
+    {
+        using var db=Connect(); var result=new List<WbsWorkItem>();
+        var queries = new (string Type, string Table, string Sql)[] {
+            ("Design","Designs","SELECT Id,Name FROM Designs WHERE ProjectId=$p"),
+            ("Analysis","Analyses","SELECT Id,Name FROM Analyses WHERE ProjectId=$p"),
+            ("Simulation","Simulations","SELECT Id,Name FROM Simulations WHERE ProjectId=$p"),
+            ("Mission","Missions","SELECT MissionID,MissionName FROM Missions WHERE ProjectId=$p"),
+            ("System","ProjectSystem","SELECT s.ID,s.Name FROM SE_System s JOIN ProjectSystem p ON p.SystemId=s.ID WHERE p.ProjectId=$p"),
+            ("Requirement","Requirements","SELECT r.RequirementID,r.Title FROM Requirements r JOIN Missions m ON m.MissionID=r.MissionID WHERE m.ProjectId=$p"),
+            ("Make","ManufacturingTools","SELECT Id,Name FROM ManufacturingTools WHERE ProjectId=$p") };
+        foreach(var (type,table,sql) in queries)
+        {
+            using var exists=db.CreateCommand(); exists.CommandText="SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=$t"; exists.Parameters.AddWithValue("$t",table);
+            if(Convert.ToInt64(exists.ExecuteScalar())==0) continue;
+            using var cmd=db.CreateCommand(); cmd.CommandText=sql; cmd.Parameters.AddWithValue("$p",project);
+            using var r=cmd.ExecuteReader(); while(r.Read()) if(!r.IsDBNull(0)) result.Add(new(type,r.GetString(0),r.IsDBNull(1)?r.GetString(0):r.GetString(1)));
+        }
+        return result.OrderBy(x=>x.Name,StringComparer.OrdinalIgnoreCase).ToList();
+    }
+    public void Save(string project, WBS_Element element, bool isNew, IReadOnlyList<WbsWorkItem>? workItems = null)
     {
         if (project == WbsStore.ReferenceProjectId) throw new InvalidOperationException("Standard reference elements are read-only.");
         ArgumentException.ThrowIfNullOrWhiteSpace(element.Name);
         if (!System.Text.RegularExpressions.Regex.IsMatch(element.Code, @"^(?:[1-9][0-9]*(\.[0-9]+)*|L\.[3-6](\.[0-9]+)*)$"))
             throw new ArgumentException("Enter a WBS code such as 1.0, 1.1, or an Appendix L code such as L.3.1.");
         if (!Enum.IsDefined(element.ElementType)) throw new ArgumentException("Select an element type.");
+        if(workItems is not null)
+        {
+            var available=AvailableWorkItems(project).Select(x=>(x.Type,x.Id)).ToHashSet();
+            if(workItems.Any(x=>!available.Contains((x.Type,x.Id)))) throw new InvalidOperationException("A selected work item is no longer in this project.");
+        }
         var path = JsonPath(element.Id);
         using var db = Connect(); using var tx = db.BeginTransaction(); CheckOwner(db,tx,project,element.WbsId);
         using var cmd = db.CreateCommand(); cmd.Transaction = tx;
@@ -80,6 +124,15 @@ public sealed class WbsElementStore
         cmd.Parameters.AddWithValue("$name",element.Name.Trim()); cmd.Parameters.AddWithValue("$description",element.Description);
         cmd.Parameters.AddWithValue("$code",element.Code); cmd.Parameters.AddWithValue("$type",(int)element.ElementType); cmd.Parameters.AddWithValue("$path",path);
         if(cmd.ExecuteNonQuery()!=1) throw new InvalidOperationException("The element no longer exists.");
+        if(workItems is not null)
+        {
+            using var clear=db.CreateCommand(); clear.Transaction=tx; clear.CommandText="DELETE FROM WBS_Element_WorkItem WHERE ElementId=$id"; clear.Parameters.AddWithValue("$id",element.Id); clear.ExecuteNonQuery();
+            foreach(var item in workItems.DistinctBy(x=>(x.Type,x.Id)))
+            {
+                using var add=db.CreateCommand(); add.Transaction=tx; add.CommandText="INSERT INTO WBS_Element_WorkItem(ElementId,ItemType,ItemId,ItemName) VALUES($id,$type,$item,$name)";
+                add.Parameters.AddWithValue("$id",element.Id); add.Parameters.AddWithValue("$type",item.Type); add.Parameters.AddWithValue("$item",item.Id); add.Parameters.AddWithValue("$name",item.Name); add.ExecuteNonQuery();
+            }
+        }
         if(isNew && File.Exists(path)) throw new IOException("An element JSON file already exists at this location.");
         var previous = File.Exists(path) ? File.ReadAllBytes(path) : null;
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -87,7 +140,10 @@ public sealed class WbsElementStore
         var replaced=false;
         try
         {
-            File.WriteAllText(temp,JsonConvert.SerializeObject(element,Formatting.Indented));
+            using var links=db.CreateCommand(); links.Transaction=tx; links.CommandText="SELECT ItemType,ItemId,ItemName FROM WBS_Element_WorkItem WHERE ElementId=$id ORDER BY ItemType,ItemName"; links.Parameters.AddWithValue("$id",element.Id);
+            var savedItems=new List<WbsWorkItem>(); using(var reader=links.ExecuteReader()) while(reader.Read()) savedItems.Add(new(reader.GetString(0),reader.GetString(1),reader.GetString(2)));
+            var json=JObject.FromObject(element); json["WorkItems"]=JArray.FromObject(savedItems);
+            File.WriteAllText(temp,json.ToString(Formatting.Indented));
             File.Move(temp,path,true); replaced=true;
             tx.Commit();
         }

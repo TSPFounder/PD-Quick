@@ -22,6 +22,7 @@ public sealed partial class WorldDetailViewModel
     {
         NewFusionProjectCommand.NotifyCanExecuteChanged();
         EditFusionProjectCommand.NotifyCanExecuteChanged();
+        AddSelectedDesignToFusionCommand.NotifyCanExecuteChanged();
         RemoveDesignCommand.NotifyCanExecuteChanged();
     }
 
@@ -69,7 +70,18 @@ public sealed partial class WorldDetailViewModel
     {
         NewFusionProjectCommand.NotifyCanExecuteChanged();
         EditFusionProjectCommand.NotifyCanExecuteChanged();
+        AddSelectedDesignToFusionCommand.NotifyCanExecuteChanged();
         RemoveDesignCommand.NotifyCanExecuteChanged();
+    }
+
+    private bool CanAddSelectedDesignToFusion() => CanUseSelectedDesign() && SelectedDesign!.Model.ModelType is CAD_Model.CAD_ModelTypeEnum.Assembly or CAD_Model.CAD_ModelTypeEnum.Component;
+
+    [RelayCommand(CanExecute = nameof(CanAddSelectedDesignToFusion))]
+    private void AddSelectedDesignToFusion()
+    {
+        if (SelectedDesign is not { } design) return;
+        try { new PDQStudio.Views.AddToFusionWindow(World.WorldId, design) { Owner = Application.Current?.MainWindow }.ShowDialog(); }
+        catch (Exception ex) { MessageBox.Show(ex.Message, "Add to Fusion", MessageBoxButton.OK, MessageBoxImage.Error); }
     }
 
     [RelayCommand(CanExecute = nameof(CanUseSelectedDesign))]

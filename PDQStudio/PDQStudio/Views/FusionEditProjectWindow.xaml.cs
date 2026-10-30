@@ -26,7 +26,8 @@ public partial class FusionEditProjectWindow : Window
         PropertyFieldsPanel.Children.Clear();_fields.Clear();
         var model=_viewModel.Model;var type=model.GetType();
         var ancestors=new HashSet<object>(ReferenceEqualityComparer.Instance){model};
-        foreach(var property in CadPropertyEditing.Properties(type).Where(p=>p.Name!="AssemblyId"))
+        foreach(var property in CadPropertyEditing.Properties(type).Where(p=>p.Name!="AssemblyId")
+            .OrderBy(p=>p.Name=="ManufacturingTools" ? 1 : 0))
         {
             var setter=property.GetSetMethod(true);
             Func<Type,object?>? addExisting=null;
@@ -53,12 +54,7 @@ public partial class FusionEditProjectWindow : Window
 
     private object? AddExistingSubassembly(CAD.CAD_Assembly parent)
     {
-        var objects=new FusionCadObjectStore().LoadForProject(_viewModel.ProjectId,"Assembly");
-        var designs=new DesignsStore().Load(_viewModel.ProjectId)
-            .Where(d=>d.Id!=_viewModel.DesignId && d.Model.ModelType==CAD.CAD_Model.CAD_ModelTypeEnum.Assembly);
-        var choices=designs.Select(d=>objects.FirstOrDefault(o=>o.DesignId==d.Id)
-            ?? new FusionCadObject(d.Id,"Assembly",d.Model.Name??"Untitled Assembly","",
-                new CAD.CAD_Assembly {Name=d.Model.Name,Version=d.Model.Version,Description=d.Model.Description,MyModel=d.Model},d.Id)).ToList();
+        var choices=new FusionCadObjectStore().AssemblyDesignChoices(_viewModel.ProjectId,_viewModel.DesignId);
         var popup=new ExistingDesignAssemblyWindow(choices,selectChild:true){Owner=this};
         if(popup.ShowDialog()!=true || popup.SelectedAssembly is not { } child)return null;
         child.IsSubAssembly=true;
@@ -77,8 +73,7 @@ public partial class FusionEditProjectWindow : Window
         }
         if(type==typeof(CAD.CAD_Assembly))
         {
-            var assemblies=new FusionCadObjectStore().LoadForProject(_viewModel.ProjectId,"Assembly")
-                .Where(item=>item.DesignId!=_viewModel.DesignId).ToList();
+            var assemblies=new FusionCadObjectStore().AssemblyDesignChoices(_viewModel.ProjectId,_viewModel.DesignId);
             var popup=new ExistingDesignAssemblyWindow(assemblies){Owner=this};
             return popup.ShowDialog()==true?popup.SelectedAssembly:null;
         }
@@ -114,13 +109,13 @@ internal sealed class ExistingDesignAssemblyWindow : Window
         var layout=new DockPanel { Margin=new Thickness(24) };Content=layout;
         var panel=new StackPanel();DockPanel.SetDock(panel,Dock.Top);layout.Children.Add(panel);
         panel.Children.Add(new TextBlock { Text=Title,FontSize=24,FontWeight=FontWeights.SemiBold,Foreground=Brushes.White });
-        panel.Children.Add(new TextBlock { Text=selectChild?"Select one of this project's assembly designs to add to MySubassemblies.":"Select one of this project's saved CAD assemblies to use as the parent assembly.",Foreground=Brushes.LightGray,Margin=new Thickness(0,8,0,12),TextWrapping=TextWrapping.Wrap });
+        panel.Children.Add(new TextBlock { Text=selectChild?"Select one of this project's assembly designs to add to MySubassemblies.":"Select one of this project's assembly designs to use as the parent assembly.",Foreground=Brushes.LightGray,Margin=new Thickness(0,8,0,12),TextWrapping=TextWrapping.Wrap });
         var list=new ListBox { ItemsSource=assemblies,DisplayMemberPath="Name",Background=Brushes.Transparent,Foreground=Brushes.White };
         ScrollViewer.SetVerticalScrollBarVisibility(list,ScrollBarVisibility.Auto);
         ScrollViewer.SetHorizontalScrollBarVisibility(list,ScrollBarVisibility.Auto);
         var footer=new StackPanel();DockPanel.SetDock(footer,Dock.Bottom);layout.Children.Add(footer);
         var status=new TextBlock { Foreground=Brushes.LightGray,Margin=new Thickness(0,8,0,0),
-            Text=assemblies.Count==0?"This project has no other saved CAD assemblies.":$"{assemblies.Count} assemblies available." };
+            Text=assemblies.Count==0?"This project has no other assembly designs.":$"{assemblies.Count} assemblies available." };
         footer.Children.Add(status);
         var buttons=new StackPanel { Orientation=Orientation.Horizontal,Margin=new Thickness(0,18,0,0) };
         var save=new Button { Content="Save",Style=(Style)Application.Current.FindResource("PrimaryButtonStyle"),Margin=new Thickness(0,0,8,0) };

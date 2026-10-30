@@ -6,7 +6,10 @@
   <TextBlock Text="WBS code (for example 1.1)" Style="{StaticResource MutedLabelStyle}" Margin="0 14 0 4"/><TextBox x:Name="CodeInput"/>
   <TextBlock Text="Description" Style="{StaticResource MutedLabelStyle}" Margin="0 14 0 4"/><TextBox x:Name="DescriptionInput" AcceptsReturn="True" TextWrapping="Wrap" Height="80"/>
   <TextBlock Text="Element type" Style="{StaticResource MutedLabelStyle}" Margin="0 14 0 4"/><ComboBox x:Name="TypeInput"/>
-  <WrapPanel Margin="0 20 0 0"><Button x:Name="SaveButton" Content="Save" Click="Save_Click" Style="{StaticResource PrimaryButtonStyle}" Margin="0 0 8 0"/><Button Content="Cancel" IsCancel="True" Style="{StaticResource GhostButtonStyle}"/></WrapPanel>
+  <TextBlock Text="Work items" Style="{StaticResource MutedLabelStyle}" Margin="0 14 0 4"/>
+  <ListBox x:Name="WorkItemsList" Height="100" ScrollViewer.VerticalScrollBarVisibility="Auto"/>
+  <Button x:Name="RemoveWorkButton" Content="Remove selected work item" Click="RemoveWork_Click" HorizontalAlignment="Left" Style="{StaticResource GhostButtonStyle}" Margin="0 6 0 0"/>
+  <WrapPanel Margin="0 20 0 0"><Button x:Name="SaveButton" Content="Save" Click="Save_Click" Style="{StaticResource PrimaryButtonStyle}" Margin="0 0 8 0"/><Button x:Name="AddWorkButton" Content="Add Work Item" Click="AddWork_Click" Style="{StaticResource GhostButtonStyle}" Margin="0 0 8 0"/><Button Content="Cancel" IsCancel="True" Style="{StaticResource GhostButtonStyle}"/></WrapPanel>
   <TextBlock x:Name="ErrorText" Foreground="#FF9D9D" TextWrapping="Wrap" Margin="0 12 0 0"/>
  </StackPanel></ScrollViewer>
 </Window>

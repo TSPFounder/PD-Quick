@@ -31,8 +31,9 @@
         <!-- Main shell -->
         <Grid>
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="200" />
-                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="200" MinWidth="160" MaxWidth="700" />
+                <ColumnDefinition Width="6" />
+                <ColumnDefinition Width="*" MinWidth="400" />
             </Grid.ColumnDefinitions>
             <Grid.RowDefinitions>
                 <RowDefinition Height="*" />
@@ -92,12 +93,20 @@
                 </DockPanel>
             </Border>
 
+            <!-- Drag the divider to resize the navigation and project tree. -->
+            <GridSplitter Grid.Column="1" Grid.Row="0" Width="6"
+                          HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                          ResizeDirection="Columns" ResizeBehavior="PreviousAndNext"
+                          Background="{StaticResource DwmDividerBrush}" Cursor="SizeWE"
+                          ToolTip="Drag to resize navigation panel"
+                          AutomationProperties.Name="Resize navigation panel" />
+
             <!-- Workspace -->
-            <ContentControl Grid.Column="1" Grid.Row="0"
+            <ContentControl Grid.Column="2" Grid.Row="0"
                             Content="{Binding CurrentView}" />
 
             <!-- Status bar -->
-            <Border Grid.Column="0" Grid.Row="1" Grid.ColumnSpan="2"
+            <Border Grid.Column="0" Grid.Row="1" Grid.ColumnSpan="3"
                     Background="#111418"
                     BorderBrush="{StaticResource DwmDividerBrush}"
                     BorderThickness="0 1 0 0">

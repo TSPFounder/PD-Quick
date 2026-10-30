@@ -58,7 +58,7 @@ public sealed partial class WorldDetailViewModel
     private void RemoveWbs()
     {
         if (SelectedWbs is not { } row) return;
-        if (MessageBox.Show($"Remove '{row.Name}' from the project and database? Its JSON file will be retained.", "Remove WBS", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        if (MessageBox.Show($"Remove '{row.Name}' and its elements and work-item links from the project database? Linked project objects and WBS JSON files will be retained.", "Remove WBS", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
         try
         {
             _wbsStore.Remove(World.WorldId, row, WbsManager);

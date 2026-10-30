@@ -68,8 +68,24 @@ public sealed partial class FusionCadObjectStore
             throw new ArgumentException("The same manufacturing tool cannot be assigned twice.");
         var toolStore = new ManufacturingToolStore(_database);
         if (tools.Count > 0) toolStore.Initialize();
+        if (model is CAD_Part { MyAssembly.AssemblyId: { } parentId } && parentId.StartsWith(PendingDesignPrefix, StringComparison.Ordinal)) InitializeAssembly();
         using var db=Open(type); using var tx=db.BeginTransaction(); using var cmd=db.CreateCommand(); cmd.Transaction=tx;
-        var files=model is CAD_Assembly a?SynchronizeAssemblies(db,tx,project.ProjectId,id,a):new Dictionary<string,string>();
+        var pending=new List<(CAD_Assembly Assembly,string Marker)>();
+        var originalAssembly=model as CAD_Assembly;
+        var originalParent=originalAssembly?.MyParentAssembly;
+        var originalSubassemblyFlag=originalAssembly?.IsSubAssembly;
+        var originalChildren=originalAssembly?.MySubassemblies.Select(c => (Child:c,Parent:c.MyParentAssembly,Flag:c.IsSubAssembly)).ToList();
+        bool committed=false;
+        try
+        {
+        var files=new Dictionary<string,string>();
+        if(model is CAD_Assembly a)
+        {
+            MaterializeDesignReference(db,tx,project,a.MyParentAssembly,files,pending);
+            foreach(var child in a.MySubassemblies) MaterializeDesignReference(db,tx,project,child,files,pending);
+            foreach(var file in SynchronizeAssemblies(db,tx,project.ProjectId,id,a)) files[file.Key]=file.Value;
+        }
+        else if(model is CAD_Part part) MaterializeDesignReference(db,tx,project,part.MyAssembly,files,pending);
         var json=ObjectPropertyColumns.SerializeObject(model);
         cmd.CommandText=isNew
             ? $"INSERT INTO [{type.Name}](RecordId,ProjectId,FusionProjectId,DesignId,DesignKind,DisplayName,JsonPath,DataJson) VALUES($id,$p,$f,$d,$k,$n,$path,$json)"
@@ -97,11 +113,25 @@ public sealed partial class FusionCadObjectStore
                 try{File.WriteAllText(temp,file.Value);File.Move(temp,file.Key,true);written.Add((file.Key,previous));}
                 finally{if(File.Exists(temp))File.Delete(temp);}
             }
-            tx.Commit();
+            tx.Commit(); committed=true;
         }
         catch{foreach(var file in written.AsEnumerable().Reverse()){if(file.Previous is null)File.Delete(file.Path);else File.WriteAllBytes(file.Path,file.Previous);}throw;}
         if(designId is not null)DetachOtherDesignObjects(project,designId,id,type);
         return new(id,kind,name,path,model,designId);
+        }
+        finally
+        {
+            if(!committed)
+            {
+                foreach(var item in pending) item.Assembly.AssemblyId=item.Marker;
+                if(originalAssembly is not null)
+                {
+                    originalAssembly.MyParentAssembly=originalParent;
+                    originalAssembly.IsSubAssembly=originalSubassemblyFlag!.Value;
+                    foreach(var item in originalChildren!) { item.Child.MyParentAssembly=item.Parent; item.Child.IsSubAssembly=item.Flag; }
+                }
+            }
+        }
     }
     public List<FusionCadObject> Load(SavedFusionProject project)
     {
