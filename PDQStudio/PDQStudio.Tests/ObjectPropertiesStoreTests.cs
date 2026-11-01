@@ -54,12 +54,20 @@ public sealed class ObjectPropertiesStoreTests : IDisposable
     [Fact] public void DesignReferencesRoundTrip()
     {
         var model=new CAD_Model{Name="Design"};
-        var station=new CAD_Station("s",CAD_Station.StationTypeEnum.Axial,12) { Name="Station", ID="s" };
+        var station=new CAD_Station("s",CAD_Station.StationTypeEnum.Axial,12) { Name="Station" };
         station.MyModel=model;model.MyStations.Add(station);model.CurrentStation=station;
         var store=new DesignsStore(Db);store.Create("p",model);
         var loaded=Assert.Single(store.Load("p")).Model;
         Assert.Equal(12,Assert.Single(loaded.MyStations).AxialLocation);
+        Assert.Equal("s",loaded.CurrentStation!.ID);
+        loaded.CurrentStation.Location=15; Assert.Equal(15,loaded.CurrentStation.AxialLocation);
         Assert.Same(loaded.CurrentStation,loaded.MyStations[0]);Assert.Same(loaded,loaded.CurrentStation!.MyModel);
+    }
+    [Fact] public void NewStationEditorObjectsReceiveDistinctStableIds()
+    {
+        var a=(CAD_Station)CadPropertyEditing.Create(typeof(CAD_Station));
+        var b=(CAD_Station)CadPropertyEditing.Create(typeof(CAD_Station));
+        Assert.True(Guid.TryParse(a.ID,out _)); Assert.True(Guid.TryParse(b.ID,out _)); Assert.NotEqual(a.ID,b.ID);
     }
     [Fact] public void LegacySchemaUpgradePreservesRowsAndIsRepeatable()
     {

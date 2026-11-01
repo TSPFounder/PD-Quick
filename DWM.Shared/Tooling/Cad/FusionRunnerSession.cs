@@ -181,7 +181,7 @@ namespace DWM.Shared.Tooling.Cad
             GeneratedPackage package;
             try
             {
-                package = BuildPackage(command, payload);
+                package = BuildPackage(command, payload, _protocol, _factory);
             }
             catch (Exception ex) when (ex is ArgumentException or NotSupportedException)
             {
@@ -225,15 +225,15 @@ namespace DWM.Shared.Tooling.Cad
         /// which is what makes a sketch or a revolve reachable without a new hand-written
         /// script each time.
         /// </summary>
-        private GeneratedPackage BuildPackage(string command, object? payload)
+        internal static GeneratedPackage BuildPackage(string command, object? payload, FusionProtocol protocol, ICADScriptFactory factory)
         {
-            if (Is(command, _protocol.MassPropertiesCommand))
+            if (Is(command, protocol.MassPropertiesCommand))
                 return Verbatim("DWM_MassProperties", FusionScripts.MassProperties);
 
-            if (Is(command, _protocol.BuildCommand))
+            if (Is(command, protocol.BuildCommand))
                 return Verbatim("DWM_BuildRotor", FusionScripts.BuildRotor(payload));
 
-            if (Is(command, _protocol.OperationsCommand))
+            if (Is(command, protocol.OperationsCommand))
             {
                 if (payload is not CadOperationSequence ops)
                     throw new ArgumentException(
@@ -241,14 +241,14 @@ namespace DWM.Shared.Tooling.Cad
                         $"{payload?.GetType().Name ?? "null"}. Build one with " +
                         "new CadOperationSequence().Add(new CreateSketchOp { ... }).");
 
-                return _factory.CreateScript(ops, new ScriptMetadata
+                return factory.CreateScript(ops, new ScriptMetadata
                 {
                     Name = "DWM_Operations",
                     Description = $"{ops.Operations.Count} operation(s) from PDQStudio"
                 });
             }
 
-            if (Is(command, _protocol.ExportCommand))
+            if (Is(command, protocol.ExportCommand))
             {
                 if (payload is not FusionExportRequest export)
                     throw new ArgumentException(
@@ -269,7 +269,7 @@ namespace DWM.Shared.Tooling.Cad
                     Comment = "Export requested by PDQStudio"
                 });
 
-                return _factory.CreateScript(ops, new ScriptMetadata
+                return factory.CreateScript(ops, new ScriptMetadata
                 {
                     Name = "DWM_Export",
                     Description = $"Export to {export.Format}"
@@ -278,7 +278,7 @@ namespace DWM.Shared.Tooling.Cad
 
             throw new NotSupportedException(
                 $"No command named '{command}'. Known: " +
-                string.Join(", ", _protocol.CommandNames) + ".");
+                string.Join(", ", protocol.CommandNames) + ".");
         }
 
         private static bool Is(string command, string name) =>

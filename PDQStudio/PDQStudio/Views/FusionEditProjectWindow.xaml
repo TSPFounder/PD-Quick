@@ -30,6 +30,8 @@
                 <Button Content="Add to CAD" Click="AddToCad_Click" IsEnabled="{Binding CanAddToCad}"
                         Style="{StaticResource PrimaryButtonStyle}" Margin="0 0 8 0"
                         ToolTip="Starts a Fusion Part, Assembly, or Drawing in the design's linked Fusion project."/>
+                <Button Content="Edit CAD Geometry" Click="EditGeometry_Click" IsEnabled="{Binding CanEditGeometry}"
+                        Style="{StaticResource GhostButtonStyle}" Margin="0 0 8 0"/>
                 <Button Content="Cancel" IsCancel="True" Style="{StaticResource GhostButtonStyle}"/>
             </WrapPanel>
             <TextBlock Grid.Row="4" Text="{Binding Status}" Style="{StaticResource MutedLabelStyle}"

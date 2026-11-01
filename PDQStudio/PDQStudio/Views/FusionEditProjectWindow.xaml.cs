@@ -85,6 +85,22 @@ public partial class FusionEditProjectWindow : Window
         foreach(var field in _fields)field.Apply();
     }
 
+    private void EditGeometry_Click(object sender,RoutedEventArgs e)
+    {
+        try
+        {
+            var draft=_viewModel.CreateGeometryDraft();
+            var dialog=new CadGeometryWindow(draft,_viewModel.SavedStations,_viewModel.FusionProjectId,
+                _viewModel.FusionProjectName,_viewModel.DesignId,_viewModel.DesignName) { Owner=this };
+            if(dialog.ShowDialog()==true)
+            {
+                _viewModel.SetGeometryDraft(draft);
+                _viewModel.Status="Geometry changes are staged. Click Save to store them with the design.";
+            }
+        }
+        catch(Exception ex) { _viewModel.Status="Could not open CAD geometry: "+ex.Message; }
+    }
+
     private void Save_Click(object sender,RoutedEventArgs e)
     {
         try{ApplyFields();_viewModel.Save(_viewModel.Model);DialogResult=true;}

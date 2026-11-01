@@ -34,7 +34,7 @@ internal static class CadPropertyEditing
         type=Nullable.GetUnderlyingType(type)??type;
         if(type==typeof(string)) return "";
         if(type==typeof(Mathematics.Matrix))return new Mathematics.Matrix(3,3,1);
-        if(type==typeof(CAD.CAD_Station))return new CAD.CAD_Station("",CAD.CAD_Station.StationTypeEnum.Axial,0);
+        if(type==typeof(CAD.CAD_Station))return new CAD.CAD_Station(Guid.NewGuid().ToString(),CAD.CAD_Station.StationTypeEnum.Axial,0);
         if(type.IsArray)return Array.CreateInstance(type.GetElementType()!,Enumerable.Repeat(0,type.GetArrayRank()).ToArray());
         if(type.IsInterface && type.IsGenericType && type.GetGenericArguments().Length==1)
             return Activator.CreateInstance(typeof(List<>).MakeGenericType(type.GetGenericArguments()))!;

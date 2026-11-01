@@ -15,11 +15,9 @@
 // a zero mass -- is identical either way. That interface is the whole point of having built
 // the client half first.
 //
-// WHAT IS UNVERIFIED HERE, STATED PLAINLY
-//
-// The tool NAMES Autodesk's server exposes have not been read. They are DATA in
-// FusionMcpOptions for the same reason FemapApiNames was: being wrong should cost one object,
-// not a rebuild. ListToolsAsync is the honest way to correct them.
+// Autodesk's local server was queried with ListToolsAsync on 2026-11-01. Its four
+// tools are listed in FusionMcpOptions. The bridge's build/massProperties/export
+// commands use the script executor through explicit argument and result adapters.
 //
 // THE TRANSPORT WAS GUESSED WRONG ONCE, AND THE EVIDENCE WAS ON SCREEN. This was first built
 // for stdio -- launch the server, talk over its pipes -- on the assumption that a local MCP
@@ -43,6 +41,7 @@ using System.Linq;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Fusion.Application;
 
 namespace DWM.Shared.Tooling.Cad
 {
@@ -62,8 +61,7 @@ namespace DWM.Shared.Tooling.Cad
     /// <summary>
     /// How to reach Autodesk's Fusion MCP server, and what its tools are called.
     ///
-    /// EVERY VALUE IS A GUESS. Nothing here has been checked against the server, because the
-    /// machine that has it is not the machine this was written on.
+    /// The default names were read from a running local Fusion MCP server on 2026-11-01.
     /// </summary>
     public sealed class FusionMcpOptions
     {
@@ -86,18 +84,18 @@ namespace DWM.Shared.Tooling.Cad
         public IReadOnlyList<string> ServerArguments { get; init; } = Array.Empty<string>();
 
         /// <summary>
-        /// DWM's command names mapped onto the server's tool names.
-        ///
-        /// The keys are ours (see FusionProtocol) and stay put; the values are Autodesk's and
-        /// will be wrong until someone reads `tools/list` from a running server. That listing
-        /// is exactly what <see cref="FusionMcpSession.ListToolsAsync"/> exists to fetch.
+        /// Native operations and adapted bridge commands mapped to verified server tools.
         /// </summary>
         public IReadOnlyDictionary<string, string> ToolNames { get; init; } =
             new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
             {
-                ["build"] = "run_script",
-                ["massProperties"] = "get_physical_properties",
-                ["export"] = "export_design"
+                ["execute"] = "fusion_mcp_execute",
+                ["read"] = "fusion_mcp_read",
+                ["update"] = "fusion_mcp_update",
+                ["electronicsRead"] = "fusion_mcp_electronics_read",
+                ["build"] = "fusion_mcp_execute",
+                ["massProperties"] = "fusion_mcp_execute",
+                ["export"] = "fusion_mcp_execute"
             };
 
         public string ProtocolVersion { get; init; } = "2024-11-05";
@@ -109,12 +107,14 @@ namespace DWM.Shared.Tooling.Cad
     {
         private readonly IJsonRpcChannel _channel;
         private readonly FusionMcpOptions _options;
+        private readonly FusionProtocol _protocol;
         private bool _initialised;
 
-        public FusionMcpSession(IJsonRpcChannel channel, FusionMcpOptions? options = null)
+        public FusionMcpSession(IJsonRpcChannel channel, FusionMcpOptions? options = null, FusionProtocol? protocol = null)
         {
             _channel = channel ?? throw new ArgumentNullException(nameof(channel));
             _options = options ?? new FusionMcpOptions();
+            _protocol = protocol ?? new FusionProtocol();
         }
 
         /// <summary>
@@ -163,19 +163,41 @@ namespace DWM.Shared.Tooling.Cad
                     Ok = false,
                     Error = $"No MCP tool is mapped to '{command}'. Mapped: " +
                             string.Join(", ", _options.ToolNames.Keys) + ".\n\n" +
-                            "Run ListToolsAsync against the server and correct " +
-                            "FusionMcpOptions.ToolNames -- the names here are guesses."
+                            "Use ListToolsAsync to inspect the server's available tools."
                 };
             }
 
             try
             {
+                bool adapted = _options.ToolNames.TryGetValue("execute",out var executor) && toolName == executor &&
+                    (string.Equals(command,_protocol.BuildCommand,StringComparison.OrdinalIgnoreCase) ||
+                     string.Equals(command,_protocol.MassPropertiesCommand,StringComparison.OrdinalIgnoreCase) ||
+                     string.Equals(command,_protocol.ExportCommand,StringComparison.OrdinalIgnoreCase));
+                object arguments = payload ?? new { };
+                if (adapted)
+                {
+                    string script;
+                    try { script = FusionRunnerSession.BuildPackage(command,payload,_protocol,new FusionPythonScriptFactory()).EntrySource; }
+                    catch (Exception ex) when (ex is ArgumentException or NotSupportedException)
+                    { return new FusionResponse { Ok=false, Error=ex.Message }; }
+                    bool isExport=string.Equals(command,_protocol.ExportCommand,StringComparison.OrdinalIgnoreCase);
+                    if (isExport)
+                    {
+                        // The common emitter otherwise discards execute()'s verdict and prints no receipt.
+                        const string call="_em.execute(_eo)";
+                        if (!script.Contains(call,StringComparison.Ordinal)) return new FusionResponse { Ok=false,Error="The generated export script has no executable export operation." };
+                        script=script.Replace(call,"if not _em.execute(_eo):\n            raise RuntimeError('Fusion export failed.')",StringComparison.Ordinal);
+                        var path=JsonSerializer.Serialize(((FusionExportRequest)payload!).OutputPath);
+                        script += "\n_dwm_export_run = run\ndef run(context):\n    _dwm_export_run(context)\n    import json, os\n    path = " + path + "\n    if not os.path.isfile(path):\n        raise RuntimeError('Fusion did not create the export file.')\n    print(json.dumps({'outputPath': path}))\n";
+                    }
+                    arguments = new { featureType="script", @object=new { script, readOnly=string.Equals(command,_protocol.MassPropertiesCommand,StringComparison.OrdinalIgnoreCase) } };
+                }
                 await EnsureInitialisedAsync(ct).ConfigureAwait(false);
 
                 var result = await _channel.SendAsync("tools/call", new
                 {
                     name = toolName,
-                    arguments = payload ?? new { }
+                    arguments
                 }, ct).ConfigureAwait(false);
 
                 var text = ExtractText(result);
@@ -185,6 +207,8 @@ namespace DWM.Shared.Tooling.Cad
                 // transport would read every failure as a success.
                 var isError = result.TryGetProperty("isError", out var err) &&
                               err.ValueKind == JsonValueKind.True;
+
+                if (adapted && !isError) return AdaptScriptResult(command, text, _protocol, payload);
 
                 JsonElement? json = null;
                 try { json = JsonDocument.Parse(text).RootElement.Clone(); }
@@ -208,9 +232,8 @@ namespace DWM.Shared.Tooling.Cad
                 {
                     Ok = false,
                     Error = $"The Fusion MCP server did not answer '{toolName}': {ex.Message}\n\n" +
-                            "If this server is only launchable by Claude Desktop, use the " +
-                            "DwmBridge add-in instead -- PDQStudio needs a transport it can " +
-                            "start itself."
+                            "Check that Fusion has finished starting and its local MCP server is responding. " +
+                            "The Fusion bridge is available as an alternative transport."
                 };
             }
         }
@@ -233,6 +256,44 @@ namespace DWM.Shared.Tooling.Cad
                 .ConfigureAwait(false);
 
             _initialised = true;
+        }
+
+        private static FusionResponse AdaptScriptResult(string command, string text, FusionProtocol protocol, object? payload)
+        {
+            string output=text;
+            try
+            {
+                using var envelope=JsonDocument.Parse(text);
+                var root=envelope.RootElement;
+                if(root.ValueKind==JsonValueKind.Object)
+                {
+                    if(root.TryGetProperty("success",out var success) && success.ValueKind==JsonValueKind.False)
+                        return new FusionResponse { Ok=false,RawBody=text,Error=text };
+                    if(root.TryGetProperty("error",out var error) && error.ValueKind==JsonValueKind.String && !string.IsNullOrWhiteSpace(error.GetString()))
+                        return new FusionResponse { Ok=false,RawBody=text,Error=error.GetString() };
+                    if(root.TryGetProperty("output",out var value) && value.ValueKind==JsonValueKind.String) output=value.GetString() ?? "";
+                }
+            }
+            catch(JsonException) { }
+            try
+            {
+                using var parsed=JsonDocument.Parse(output);
+                var root=parsed.RootElement;
+                if(root.ValueKind!=JsonValueKind.Object) throw new JsonException("Expected a JSON object.");
+                if(root.TryGetProperty("error",out var error) && error.ValueKind==JsonValueKind.String && !string.IsNullOrWhiteSpace(error.GetString()))
+                    return new FusionResponse { Ok=false,RawBody=output,Error=error.GetString() };
+                var required=string.Equals(command,protocol.MassPropertiesCommand,StringComparison.OrdinalIgnoreCase) ? "components" :
+                    string.Equals(command,protocol.BuildCommand,StringComparison.OrdinalIgnoreCase) ? "componentCount" : "outputPath";
+                if(!root.TryGetProperty(required,out var receipt))
+                    return new FusionResponse { Ok=false,RawBody=output,Error=$"Fusion returned no {required} receipt for '{command}'. Check the active design before retrying." };
+                if ((required=="components" && receipt.ValueKind!=JsonValueKind.Array) ||
+                    (required=="componentCount" && (receipt.ValueKind!=JsonValueKind.Number || !receipt.TryGetInt32(out var count) || count < 1)) ||
+                    (required=="outputPath" && (receipt.ValueKind!=JsonValueKind.String || payload is not FusionExportRequest request || !string.Equals(receipt.GetString(),request.OutputPath,StringComparison.Ordinal))))
+                    return new FusionResponse { Ok=false,RawBody=output,Error=$"Fusion returned an invalid {required} receipt for '{command}'. Check the active design before retrying." };
+                return new FusionResponse { Ok=true,RawBody=output,Json=root.Clone() };
+            }
+            catch(JsonException)
+            { return new FusionResponse { Ok=false,RawBody=output,Error=$"Fusion returned no readable receipt for '{command}'. Check the active design before retrying. {output}" }; }
         }
 
         /// <summary>
@@ -299,16 +360,16 @@ namespace DWM.Shared.Tooling.Cad
                     var options = mcp ?? new FusionMcpOptions();
 
                     if (channelFactory is not null)
-                        return () => new FusionMcpSession(channelFactory(options), options);
+                        return () => new FusionMcpSession(channelFactory(options), options, protocol);
 
                     // HTTP FIRST. Autodesk's server is already listening, so connecting beats
                     // launching: nothing to start, nothing to own, nothing to leave behind.
                     if (options.ServerUrl is not null)
                         return () => new FusionMcpSession(
-                            new HttpJsonRpcChannel(options.ServerUrl), options);
+                            new HttpJsonRpcChannel(options.ServerUrl), options, protocol);
 
                     if (!string.IsNullOrWhiteSpace(options.ServerCommand))
-                        return () => new FusionMcpSession(new StdioJsonRpcChannel(options), options);
+                        return () => new FusionMcpSession(new StdioJsonRpcChannel(options), options, protocol);
 
                     throw new InvalidOperationException(
                         "The MCP transport needs a ServerUrl to connect to, a ServerCommand to " +

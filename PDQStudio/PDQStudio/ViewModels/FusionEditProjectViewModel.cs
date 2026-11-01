@@ -15,11 +15,22 @@ public sealed partial class FusionEditProjectViewModel : ObservableObject
     private FusionCadObject? _savedObject;
     private FusionProjectFile? _fusionModel;
     private bool _changingType;
+    private CAD_Model? _geometryDraft;
 
     public string Title=>"Edit Design";
     public string DesignName=>_design?.Model.Name??_project.Name;
     public string? DesignId=>_design?.Id;
     public string ProjectId=>_project.ProjectId;
+    public string FusionProjectId=>_project.FusionId;
+    public string FusionProjectName=>_project.Name;
+    public IReadOnlyList<CAD_Station> SavedStations => _design?.Model.MyStations.ToArray() ?? [];
+    public bool CanEditGeometry => _design is not null;
+    public CAD_Model CreateGeometryDraft()
+    {
+        var source=_geometryDraft ?? _design?.Model ?? throw new InvalidOperationException("Select a saved project design first.");
+        return (CAD_Model)ObjectPropertyColumns.DeserializeObject(ObjectPropertyColumns.SerializeObject(source),typeof(CAD_Model));
+    }
+    public void SetGeometryDraft(CAD_Model draft) => _geometryDraft=draft ?? throw new ArgumentNullException(nameof(draft));
     public IReadOnlyList<string> DesignTypes { get; }=["CAD_Part","CAD_Assembly","CAD_Drawing","CAD_Library"];
     [ObservableProperty] private string _designType="CAD_Part";
     [ObservableProperty] private object _model=new CAD_Part();
@@ -109,21 +120,22 @@ public sealed partial class FusionEditProjectViewModel : ObservableObject
         Model=model;
         if(_design is not null)
         {
+            var designModel=_geometryDraft ?? _design.Model;
             var name=(string?)(model.GetType().GetProperty("Name")??model.GetType().GetProperty("Title"))?.GetValue(model);
             var description=(string?)model.GetType().GetProperty("Description")?.GetValue(model);
-            if(!string.IsNullOrWhiteSpace(name))_design.Model.Name=name.Trim();
-            _design.Model.Description=description;
-            _design.Model.ModelType=DesignType switch
+            if(!string.IsNullOrWhiteSpace(name))designModel.Name=name.Trim();
+            designModel.Description=description;
+            designModel.ModelType=DesignType switch
             {
                 "CAD_Assembly"=>CAD_Model.CAD_ModelTypeEnum.Assembly,
                 "CAD_Drawing"=>CAD_Model.CAD_ModelTypeEnum.Drawing,
                 "CAD_Part"=>CAD_Model.CAD_ModelTypeEnum.Component,
                 _=>CAD_Model.CAD_ModelTypeEnum.Other
             };
-            _design.Model.CAD_AppName=CAD_Model.CAD_AppEnum.Fusion360;
-            _design.Model.FileType=DesignType=="CAD_Assembly"?CAD_Model.CAD_FileTypeEnum.f3z:
+            designModel.CAD_AppName=CAD_Model.CAD_AppEnum.Fusion360;
+            designModel.FileType=DesignType=="CAD_Assembly"?CAD_Model.CAD_FileTypeEnum.f3z:
                 DesignType=="CAD_Part"?CAD_Model.CAD_FileTypeEnum.f3d:CAD_Model.CAD_FileTypeEnum.other;
-            _designsStore.Update(_project.ProjectId,_design.Id,_design.Model);
+            _designsStore.Update(_project.ProjectId,_design.Id,designModel);
             if(SystemFor(model) is { ID: { Length: > 0 } systemId })
                 _designsStore.LinkToSystem(_project.ProjectId,systemId,_design.Id,DesignType,_savedObject.Id);
         }

@@ -34,7 +34,7 @@ namespace PDQStudio.Tests
                 { ""isError"": true,
                   ""content"": [ { ""type"": ""text"", ""text"": ""RuntimeError: no active design"" } ] }"));
 
-            var result = await new FusionMcpSession(channel).InvokeAsync("massProperties");
+            var result = await new FusionMcpSession(channel, FakeOptions()).InvokeAsync("massProperties");
 
             Assert.False(result.Ok);
             Assert.Contains("no active design", result.Error);
@@ -47,7 +47,7 @@ namespace PDQStudio.Tests
                 { ""content"": [ { ""type"": ""text"",
                                    ""text"": ""{\""components\"": [{\""name\"": \""Blade\"", \""mass\"": 6500.0}]}"" } ] }"));
 
-            var result = await new FusionMcpSession(channel).InvokeAsync("massProperties");
+            var result = await new FusionMcpSession(channel, FakeOptions()).InvokeAsync("massProperties");
 
             Assert.True(result.Ok);
             Assert.NotNull(result.Json);
@@ -71,7 +71,7 @@ namespace PDQStudio.Tests
                 { ""content"": [ { ""type"": ""text"",
                                    ""text"": ""{\""components\"": [{\""name\"": \""Nacelle\"", \""mass\"": 12.5, \""bodyCount\"": 2}, {\""name\"": \""Blade\"", \""mass\"": 0.0, \""bodyCount\"": 3}]}"" } ] }"));
 
-            var result = await new FusionStageService(() => new FusionMcpSession(channel))
+            var result = await new FusionStageService(() => new FusionMcpSession(channel, FakeOptions()))
                 .ReadMassPropertiesAsync();
 
             Assert.False(result.Succeeded);
@@ -85,7 +85,7 @@ namespace PDQStudio.Tests
             // answers it. A server that never receives it may refuse every later call, which
             // then looks like a wrong tool name rather than a missing handshake step.
             var channel = new FakeChannel(Json(@"{ ""content"": [] }"));
-            var session = new FusionMcpSession(channel);
+            var session = new FusionMcpSession(channel, FakeOptions());
 
             await session.InvokeAsync("massProperties");
             await session.InvokeAsync("massProperties");
@@ -118,7 +118,7 @@ namespace PDQStudio.Tests
             // of inviting another guess.
             var channel = new FakeChannel(Json(@"{ ""content"": [] }"));
 
-            var result = await new FusionMcpSession(channel).InvokeAsync("somethingUnmapped");
+            var result = await new FusionMcpSession(channel, FakeOptions()).InvokeAsync("somethingUnmapped");
 
             Assert.False(result.Ok);
             Assert.Contains("ListToolsAsync", result.Error);
@@ -131,7 +131,7 @@ namespace PDQStudio.Tests
             var channel = new FakeChannel(Json(@"
                 { ""tools"": [ { ""name"": ""run_script"" }, { ""name"": ""export_design"" } ] }"));
 
-            var names = await new FusionMcpSession(channel).ListToolsAsync();
+            var names = await new FusionMcpSession(channel, FakeOptions()).ListToolsAsync();
 
             Assert.Equal(new[] { "run_script", "export_design" }, names);
         }
@@ -144,7 +144,7 @@ namespace PDQStudio.Tests
             var channel = new FakeChannel(Json(@"
                 { ""content"": [ { ""type"": ""text"", ""text"": ""Traceback (most recent call last)..."" } ] }"));
 
-            var result = await new FusionMcpSession(channel).InvokeAsync("build");
+            var result = await new FusionMcpSession(channel, FakeOptions()).InvokeAsync("build");
 
             Assert.True(result.Ok);
             Assert.Null(result.Json);
@@ -162,6 +162,49 @@ namespace PDQStudio.Tests
             Assert.NotNull(options.ServerUrl);
             Assert.Equal(65517, options.ServerUrl!.Port);
             Assert.Equal("/mcp", options.ServerUrl.AbsolutePath);
+        }
+
+        [Fact]
+        public async Task DefaultsUseVerifiedNativeToolsAndAdaptBridgeCommands()
+        {
+            var options = new FusionMcpOptions();
+            Assert.Equal("fusion_mcp_execute",options.ToolNames["execute"]);
+            Assert.Equal("fusion_mcp_read",options.ToolNames["read"]);
+            Assert.Equal("fusion_mcp_update",options.ToolNames["update"]);
+            Assert.Equal("fusion_mcp_electronics_read",options.ToolNames["electronicsRead"]);
+            var channel=new FakeChannel(McpText("{\"components\":[{\"name\":\"Wing\",\"mass\":1}]}"));
+            var response=await new FusionMcpSession(channel).InvokeAsync("massProperties");
+            Assert.True(response.Ok); Assert.Equal("fusion_mcp_execute",channel.LastToolName);
+            Assert.Equal("script",channel.LastArguments.GetProperty("featureType").GetString());
+            Assert.True(channel.LastArguments.GetProperty("object").GetProperty("readOnly").GetBoolean());
+            Assert.Contains("getPhysicalProperties",channel.LastArguments.GetProperty("object").GetProperty("script").GetString());
+        }
+
+        [Fact]
+        public async Task BuildAndExportUseScriptExecutorAndRequireReceipts()
+        {
+            var build=new FakeChannel(McpText("{\"componentCount\":2}"));
+            var result=await new FusionMcpSession(build).InvokeAsync("build",new { blades=3 });
+            Assert.True(result.Ok); Assert.Equal("fusion_mcp_execute",build.LastToolName);
+            Assert.False(build.LastArguments.GetProperty("object").GetProperty("readOnly").GetBoolean());
+            Assert.Contains("build_rotor",build.LastArguments.GetProperty("object").GetProperty("script").GetString());
+            var export=new FakeChannel(McpText(JsonSerializer.Serialize(new {outputPath=@"C:\test.step"})));
+            var exported=await new FusionMcpSession(export).InvokeAsync("export",new FusionExportRequest { OutputPath=@"C:\test.step" });
+            Assert.True(exported.Ok); var script=export.LastArguments.GetProperty("object").GetProperty("script").GetString();
+            Assert.Contains("if not _em.execute(_eo)",script); Assert.Contains("os.path.isfile",script);
+            var missing=await new FusionMcpSession(new FakeChannel(Json(@"{""content"":[]}"))).InvokeAsync("export",new FusionExportRequest { OutputPath="out.step" });
+            Assert.False(missing.Ok); Assert.Contains("receipt",missing.Error);
+            var bad=await new FusionMcpSession(export).InvokeAsync("export",new object()); Assert.False(bad.Ok);
+        }
+
+        [Fact]
+        public async Task ScriptFailuresAndWrappedOutputAreNotMistakenForSuccess()
+        {
+            var failure=new FakeChannel(McpText("{\"error\":\"No active design\"}"));
+            var result=await new FusionMcpSession(failure).InvokeAsync("massProperties");
+            Assert.False(result.Ok); Assert.Contains("No active design",result.Error);
+            var wrapped=new FakeChannel(Json("{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"success\\\":true,\\\"output\\\":\\\"{\\\\\\\"components\\\\\\\":[]}\\\"}\"}]}"));
+            var ok=await new FusionMcpSession(wrapped).InvokeAsync("massProperties"); Assert.True(ok.Ok);
         }
 
         [Fact]
@@ -250,6 +293,13 @@ namespace PDQStudio.Tests
         }
 
         // ------------------------------------------------------------------
+        private static JsonElement McpText(string text) => JsonSerializer.SerializeToElement(new { content = new[] { new { type="text", text } } });
+
+        private static FusionMcpOptions FakeOptions() => new()
+        {
+            ToolNames = new Dictionary<string,string> { ["massProperties"]="fake_mass", ["build"]="fake_build" }
+        };
+
         private static JsonElement Json(string text) =>
             JsonDocument.Parse(text).RootElement.Clone();
 
@@ -262,6 +312,7 @@ namespace PDQStudio.Tests
             public List<string> Methods { get; } = new();
             public List<string> Notifications { get; } = new();
             public string? LastToolName { get; private set; }
+            public JsonElement LastArguments { get; private set; }
 
             public Task<JsonElement> SendAsync(string method, object? parameters, CancellationToken ct)
             {
@@ -273,6 +324,7 @@ namespace PDQStudio.Tests
                     // would read it, rather than by reflecting over C# property names.
                     var sent = JsonDocument.Parse(JsonSerializer.Serialize(parameters)).RootElement;
                     if (sent.TryGetProperty("name", out var n)) LastToolName = n.GetString();
+                    if (sent.TryGetProperty("arguments", out var args)) LastArguments = args.Clone();
                 }
 
                 return Task.FromResult(_result);
@@ -288,3 +340,5 @@ namespace PDQStudio.Tests
         }
     }
 }
+
+\r\n

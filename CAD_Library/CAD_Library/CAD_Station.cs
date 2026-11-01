@@ -50,6 +50,7 @@ namespace CAD
         
         public CAD_Station(string id, StationTypeEnum type, double value) //: this(id, type)
         {
+            ID = id;
             SetLocation(type, value);
         }
         
@@ -85,6 +86,26 @@ namespace CAD
 
         /// <summary>Floor location (e.g., vertical height), in model units.</summary>
         public double FloorLocation { get; private set; }
+
+        /// <summary>Editable station value for the selected type, in the model's units (degrees for angular stations).</summary>
+        [JsonIgnore]
+        public double Location
+        {
+            get => MyType switch
+            {
+                StationTypeEnum.Axial => AxialLocation,
+                StationTypeEnum.Radial => RadialLocation,
+                StationTypeEnum.Angular => AngularLocation,
+                StationTypeEnum.Wing => WingLocation,
+                _ => 0
+            };
+            set
+            {
+                if (double.IsNaN(value) || double.IsInfinity(value)) throw new ArgumentException("Station location must be finite.", nameof(value));
+                if (MyType == StationTypeEnum.Other) throw new InvalidOperationException("Select a station type before setting its location.");
+                SetLocation(MyType, value);
+            }
+        }
 
         // -----------------------------
         // Ownership
