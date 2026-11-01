@@ -33,7 +33,9 @@ namespace SE_Library
             MissionScenario,
             MissionScene,
             MissionStage,
-            Other
+            Other,
+            // Append new values: persisted databases store these enum values as integers.
+            Component
         }
 
         // ------------------------------------------------------------

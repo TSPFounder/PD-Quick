@@ -22,9 +22,9 @@ public partial class MissionElementWindow : Window
         _projectId = projectId;
         _mission = mission;
         MissionLabel.Text = "Mission: " + mission.MissionName;
-        TypeInput.ItemsSource = Enum.GetValues<MissionElement.ElementTypeEnum>();
+        TypeInput.ItemsSource = Enum.GetValues<MissionElement.ElementTypeEnum>().Where(x => x != MissionElement.ElementTypeEnum.Component).ToArray();
         TypeInput.SelectedItem = MissionElement.ElementTypeEnum.Other;
-        ExistingTypeInput.ItemsSource = Enum.GetValues<MissionElement.ElementTypeEnum>();
+        ExistingTypeInput.ItemsSource = Enum.GetValues<MissionElement.ElementTypeEnum>().Where(x => x != MissionElement.ElementTypeEnum.Component).ToArray();
         ExistingTypeInput.SelectedItem = MissionElement.ElementTypeEnum.Other;
     }
 

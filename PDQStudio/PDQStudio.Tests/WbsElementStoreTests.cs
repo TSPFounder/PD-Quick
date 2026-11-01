@@ -81,5 +81,17 @@ public sealed class WbsElementStoreTests : IDisposable
         Assert.Single(store.LoadWorkItems("p",wbs.Id,element.Id));
         store.Save("p",element,false,Array.Empty<WbsWorkItem>()); Assert.Empty(store.LoadWorkItems("p",wbs.Id,element.Id));
     }
+    [Fact]
+    public void ComponentTypeRoundTripsWithoutChangingExistingTypeValues()
+    {
+        Assert.Equal(11, (int)MissionElement.ElementTypeEnum.Other);
+        Assert.Equal(12, (int)MissionElement.ElementTypeEnum.Component);
+        var db=Path.Combine(_dir,"test.db"); var wbs=new WbsStore(db).Create("p","Test","1",3,new WBS_Manager());
+        var store=new WbsElementStore(db);
+        var element=new WBS_Element { WbsId=wbs.Id,Name="Grain",Code="1.1",ElementType=MissionElement.ElementTypeEnum.Component };
+        store.Save("p",element,true);
+        Assert.Equal(MissionElement.ElementTypeEnum.Component,Assert.Single(store.Load("p",wbs.Id)).ElementType);
+        Assert.Equal(12,(int?)JObject.Parse(File.ReadAllText(store.JsonPath(element.Id)))["ElementType"]);
+    }
     public void Dispose() { if(Directory.Exists(_dir)) Directory.Delete(_dir,true); }
 }
