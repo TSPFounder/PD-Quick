@@ -340,5 +340,3 @@ namespace PDQStudio.Tests
         }
     }
 }
-
-\r\n

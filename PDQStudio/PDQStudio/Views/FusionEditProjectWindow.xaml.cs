@@ -107,6 +107,22 @@ public partial class FusionEditProjectWindow : Window
         catch(Exception ex){_viewModel.Status="Could not save the design: "+ex.Message;}
     }
 
+    private void VerifyInterface_Click(object sender,RoutedEventArgs e)
+    {
+        try
+        {
+            ApplyFields();
+            var interfaces=_viewModel.Model switch
+            {
+                CAD.CAD_Assembly assembly=>assembly.MyInterfaces,
+                CAD.CAD_Part part=>part.MyInterfaces,
+                _=>new List<CAD.CAD_Interface>()
+            };
+            new FusionInterfaceVerificationWindow(interfaces,_viewModel.FusionProjectId,_viewModel.FusionProjectName) { Owner=this }.ShowDialog();
+        }
+        catch(Exception ex) { _viewModel.Status="Could not open interface verification: "+ex.Message; }
+    }
+
     private async void AddToCad_Click(object sender,RoutedEventArgs e)
     {
         try{ApplyFields();await _viewModel.AddToCadAsync(_viewModel.Model);}

@@ -55,6 +55,20 @@ namespace CAD
         public CAD_Component? BaseComponent { get; set; }
         public CAD_Component? MatingComponent { get; set; }
 
+        // Design and station identities also support interfaces between assemblies,
+        // which cannot be represented by CAD_Component references alone.
+        public string? BaseDesignId { get; set; }
+        public string? MatingDesignId { get; set; }
+        public string? BaseStationId { get; set; }
+        public string? MatingStationId { get; set; }
+        /// <summary>Interface frame in the base component's local coordinates, with its origin in millimetres.</summary>
+        public CoordinateSystem? BaseInterfaceFrame { get; set; }
+        /// <summary>Interface frame in the mating component's local coordinates, with its origin in millimetres.</summary>
+        public CoordinateSystem? MatingInterfaceFrame { get; set; }
+        public double? PositionToleranceMillimetres { get; set; }
+        public double? AngleToleranceDegrees { get; set; }
+        public List<CAD_InterfaceAttachment> AttachmentPairs { get; set; } = new();
+
         // -----------------------------
         // Helpers (optional)
         // -----------------------------
@@ -81,5 +95,13 @@ namespace CAD
         public string ToJson() => JsonConvert.SerializeObject(this, Formatting.Indented,
             new JsonSerializerSettings { ReferenceLoopHandling = ReferenceLoopHandling.Ignore });
         public static CAD_Interface? FromJson(string json) => JsonConvert.DeserializeObject<CAD_Interface>(json);
+    }
+
+    /// <summary>Paired attachment locations in their respective component-local Cartesian frames, in millimetres.</summary>
+    public sealed class CAD_InterfaceAttachment
+    {
+        public string? Name { get; set; }
+        public Mathematics.Point? BasePoint { get; set; }
+        public Mathematics.Point? MatingPoint { get; set; }
     }
 }
