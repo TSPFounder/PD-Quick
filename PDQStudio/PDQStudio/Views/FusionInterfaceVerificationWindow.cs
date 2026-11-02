@@ -17,6 +17,7 @@ internal sealed class FusionInterfaceVerificationWindow : Window
     private readonly Button place=new() { Content="Align Components",Margin=new Thickness(0,12,8,0) };
     private readonly Button sketches=new() { Content="Create Reference Sketches",Margin=new Thickness(0,12,8,0) };
     private readonly Button measure=new() { Content="Measure Selected Faces",Margin=new Thickness(0,12,8,0) };
+    private readonly Button holes=new() { Content="Create Blind Holes",Margin=new Thickness(0,12,8,0) };
     private readonly string project;
     private bool busy;
 
@@ -31,6 +32,7 @@ internal sealed class FusionInterfaceVerificationWindow : Window
         place.Style=(Style)Application.Current.FindResource("GhostButtonStyle");place.Click+=Place_Click;row.Children.Add(place);
         sketches.Style=(Style)Application.Current.FindResource("GhostButtonStyle");sketches.Click+=Sketches_Click;row.Children.Add(sketches);
         measure.Style=(Style)Application.Current.FindResource("GhostButtonStyle");measure.Click+=Measure_Click;row.Children.Add(measure);
+        holes.Style=(Style)Application.Current.FindResource("GhostButtonStyle");holes.Click+=Holes_Click;row.Children.Add(holes);
         join.Style=(Style)Application.Current.FindResource("GhostButtonStyle");join.Click+=Join_Click;row.Children.Add(join);
         var close=new Button { Content="Close",Margin=new Thickness(0,12,0,0),Style=(Style)Application.Current.FindResource("GhostButtonStyle") };
         close.Click+=(_,_)=>Close();row.Children.Add(close);bottom.Children.Add(status);Closing+=(_,e)=>{if(busy)e.Cancel=true;};
@@ -38,9 +40,10 @@ internal sealed class FusionInterfaceVerificationWindow : Window
         Add(body,"Verify Interface in Fusion",24);Add(body,$"Fusion project: {projectName}");
         Add(body,"Select a CAD_Interface from MyInterfaces. Enter the two design IDs, each local interface frame, paired local attachment points (millimetres), and tolerances in the interface properties first.");
         Add(body,"This checks the specified references transformed by the current Fusion occurrences. It does not measure actual holes, clearance, surfaces, or structural strength.");
-        Add(body,"Align Components moves a free mating component to its specified frame. Create Rigid Joint then connects the aligned components. Both require unique root-level components; save the Fusion design afterward.");
+        Add(body,"Align Components and Create Rigid Joint currently require unique components directly under the root assembly. Capture the moved position in Fusion before creating a joint or other features, then save the design.");
         Add(body,"Create Reference Sketches uses the two previously created station planes and attachment point pairs; it does not create holes or solid geometry.");
-        Add(body,"To measure geometry, select one face on each component in Fusion and click Measure Selected Faces. Cylindrical face diameters and minimum surface distance are reported; zero distance does not prove fit or rule out interference.");
+        Add(body,"For blind holes, enter a positive diameter and depth for each side in CAD_Interface and select one planar face on each component in Fusion. Holes extend opposite each sketch plane normal. Create holes before aligning or joining components.");
+        Add(body,"To measure geometry, select one face on each component in Fusion and click Measure Selected Faces. The selected faces and their solid bodies are measured; other bodies are not checked.");
         Add(body,"Interface");choices.ItemsSource=interfaces;body.Children.Add(choices);
         if(interfaces.Count==0)status.Text="No interfaces. Add an item in MyInterfaces in Edit Design first.";
         else status.Text="Open a saved Fusion design in this project, with each linked occurrence present once.";
@@ -49,6 +52,7 @@ internal sealed class FusionInterfaceVerificationWindow : Window
 
     private async void Verify_Click(object sender,RoutedEventArgs e)
     {
+        if(busy)return;
         if(choices.SelectedItem is not CAD_Interface item){status.Text="Select an interface.";return;}
         if(string.IsNullOrWhiteSpace(project) || project.StartsWith("local-design:",StringComparison.Ordinal)){status.Text="Link the design to a Fusion project first.";return;}
         busy=true;verify.IsEnabled=false;join.IsEnabled=false;place.IsEnabled=false;sketches.IsEnabled=false;measure.IsEnabled=false;status.Text="Inspecting the active Fusion assembly...";
@@ -77,6 +81,7 @@ print(json.dumps({'documentId':d.dataFile.id}))
 
     private async void Join_Click(object sender,RoutedEventArgs e)
     {
+        if(busy)return;
         if(choices.SelectedItem is not CAD_Interface item){status.Text="Select an interface.";return;}
         if(string.IsNullOrWhiteSpace(project) || project.StartsWith("local-design:",StringComparison.Ordinal)){status.Text="Link the design to a Fusion project first.";return;}
         busy=true;verify.IsEnabled=false;join.IsEnabled=false;place.IsEnabled=false;sketches.IsEnabled=false;measure.IsEnabled=false;status.Text="Verifying the interface before creating the joint...";
@@ -103,6 +108,7 @@ print(json.dumps({'documentId':d.dataFile.id}))
 
     private async void Place_Click(object sender,RoutedEventArgs e)
     {
+        if(busy)return;
         if(choices.SelectedItem is not CAD_Interface item){status.Text="Select an interface.";return;}
         if(string.IsNullOrWhiteSpace(project) || project.StartsWith("local-design:",StringComparison.Ordinal)){status.Text="Link the design to a Fusion project first.";return;}
         busy=true;verify.IsEnabled=false;join.IsEnabled=false;place.IsEnabled=false;sketches.IsEnabled=false;measure.IsEnabled=false;status.Text="Calculating and checking the placement...";
@@ -121,7 +127,7 @@ print(json.dumps({'documentId':d.dataFile.id}))
             using var json=JsonDocument.Parse(reply.Output??"{}");var document=json.RootElement.GetProperty("documentId").GetString();
             if(string.IsNullOrWhiteSpace(document))throw new InvalidOperationException("Save the Fusion design first.");
             var result=await new FusionInterfacePlacementService(runner).PlaceAsync(project,document,item);
-            status.Text=$"Component positioned; reference gap {result.OriginGapMillimetres:g6} mm, rotation {result.RotationDegrees:g6} degrees. Save the Fusion design to keep it.";
+            status.Text=$"Component positioned; reference gap {result.OriginGapMillimetres:g6} mm, rotation {result.RotationDegrees:g6} degrees. Capture Position in Fusion before creating features or a joint, then save the design.";
         }
         catch(Exception ex){status.Text="Could not position component: "+ex.Message;}
         finally{busy=false;verify.IsEnabled=true;join.IsEnabled=true;place.IsEnabled=true;sketches.IsEnabled=true;measure.IsEnabled=true;}
@@ -129,6 +135,7 @@ print(json.dumps({'documentId':d.dataFile.id}))
 
     private async void Sketches_Click(object sender,RoutedEventArgs e)
     {
+        if(busy)return;
         if(choices.SelectedItem is not CAD_Interface item){status.Text="Select an interface.";return;}
         if(string.IsNullOrWhiteSpace(project) || project.StartsWith("local-design:",StringComparison.Ordinal)){status.Text="Link the design to a Fusion project first.";return;}
         busy=true;verify.IsEnabled=false;join.IsEnabled=false;place.IsEnabled=false;sketches.IsEnabled=false;measure.IsEnabled=false;status.Text="Creating reference sketches...";
@@ -155,6 +162,7 @@ print(json.dumps({'documentId':d.dataFile.id}))
 
     private async void Measure_Click(object sender,RoutedEventArgs e)
     {
+        if(busy)return;
         if(choices.SelectedItem is not CAD_Interface item){status.Text="Select an interface.";return;}
         if(string.IsNullOrWhiteSpace(project) || project.StartsWith("local-design:",StringComparison.Ordinal)){status.Text="Link the design to a Fusion project first.";return;}
         busy=true;verify.IsEnabled=false;join.IsEnabled=false;place.IsEnabled=false;sketches.IsEnabled=false;measure.IsEnabled=false;status.Text="Measuring the selected faces...";
@@ -174,9 +182,36 @@ print(json.dumps({'documentId':d.dataFile.id}))
             if(string.IsNullOrWhiteSpace(document))throw new InvalidOperationException("Save the Fusion design first.");
             var result=await new FusionInterfaceMeasurementService(runner).MeasureSelectedFacesAsync(project,document,item);
             string Diameter(double? value)=>value is double d?$"{d:g6} mm":"not cylindrical";
-            status.Text=$"Minimum face-to-face distance: {result.MinimumDistanceMillimetres:g6} mm\nFirst selected face diameter: {Diameter(result.FirstCylinderDiameterMillimetres)}\nSecond selected face diameter: {Diameter(result.SecondCylinderDiameterMillimetres)}\nZero distance is not a signed clearance or an interference check.";
+            status.Text=$"Minimum face-to-face distance: {result.MinimumDistanceMillimetres:g6} mm\nFirst selected face diameter: {Diameter(result.FirstCylinderDiameterMillimetres)}\nSecond selected face diameter: {Diameter(result.SecondCylinderDiameterMillimetres)}\nSelected-body interference: {result.InterferenceCount} result(s), {result.InterferenceVolumeCubicMillimetres:g6} mm³. This does not check other bodies or establish a signed clearance.";
         }
         catch(Exception ex){status.Text="Could not measure selected faces: "+ex.Message;}
         finally{busy=false;verify.IsEnabled=true;join.IsEnabled=true;place.IsEnabled=true;sketches.IsEnabled=true;measure.IsEnabled=true;}
+    }
+
+    private async void Holes_Click(object sender,RoutedEventArgs e)
+    {
+        if(busy)return;
+        if(choices.SelectedItem is not CAD_Interface item){status.Text="Select an interface.";return;}
+        if(string.IsNullOrWhiteSpace(project) || project.StartsWith("local-design:",StringComparison.Ordinal)){status.Text="Link the design to a Fusion project first.";return;}
+        busy=true;verify.IsEnabled=false;join.IsEnabled=false;place.IsEnabled=false;sketches.IsEnabled=false;measure.IsEnabled=false;holes.IsEnabled=false;status.Text="Creating the specified blind holes...";
+        try
+        {
+            using var runner=new global::Fusion.Scripting.FusionPythonHttpRunner();
+            const string source="""
+import adsk.core, adsk.fusion, json
+a=adsk.core.Application.get(); d=a.activeDocument
+if d is None or d.dataFile is None or adsk.fusion.Design.cast(a.activeProduct) is None:
+    raise RuntimeError('Open the saved Fusion assembly design first.')
+print(json.dumps({'documentId':d.dataFile.id}))
+""";
+            var reply=await runner.ExecuteAsync(new GeneratedPackage {Language=ScriptLanguage.Python,Kind=ScriptKind.Script,Metadata=new ScriptMetadata {Name="PDQInterfaceActiveDocument"},EntryFile="context.py",Files=new Dictionary<string,string>{{"context.py",source}}});
+            if(!reply.Success)throw new InvalidOperationException(reply.Error??"Could not inspect Fusion.");
+            using var json=JsonDocument.Parse(reply.Output??"{}");var document=json.RootElement.GetProperty("documentId").GetString();
+            if(string.IsNullOrWhiteSpace(document))throw new InvalidOperationException("Save the Fusion design first.");
+            var result=await new FusionInterfaceHoleService(runner).CreateAsync(project,document,item);
+            status.Text=result.Existing?$"Hole features '{result.BaseFeature}' and '{result.MatingFeature}' already exist.":$"Created '{result.BaseFeature}' and '{result.MatingFeature}'. Save the Fusion design to keep them.";
+        }
+        catch(Exception ex){status.Text="Could not create holes: "+ex.Message;}
+        finally{busy=false;verify.IsEnabled=true;join.IsEnabled=true;place.IsEnabled=true;sketches.IsEnabled=true;measure.IsEnabled=true;holes.IsEnabled=true;}
     }
 }

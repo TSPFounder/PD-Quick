@@ -1,4 +1,4 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -8,6 +8,7 @@ namespace PDQStudio.ViewModels;
 public sealed partial class WorldDetailViewModel
 {
     private readonly AnalysesStore _analysesStore = new();
+    private readonly DatcomAnalysisCatalog _datcomAnalyses = new();
     public ObservableCollection<AnalysisModel> Analyses { get; } = new();
     public IReadOnlyList<AnalysisModelType> AnalysisTypes { get; } = Enum.GetValues<AnalysisModelType>();
     [ObservableProperty] private AnalysisModelType _selectedAnalysisType = AnalysisModelType.Simulink;
@@ -30,6 +31,18 @@ public sealed partial class WorldDetailViewModel
         if (SelectedAnalysis is not { } selected) return;
         try
         {
+            if (selected.ModelType == AnalysisModelType.Datcom)
+            {
+                var datcom = _datcomAnalyses.Find(World.WorldId.ToString(), selected.Id) ?? throw new InvalidOperationException("The DATCOM model is no longer in this project.");
+                var draft = DatcomModelSerialization.Clone(datcom);
+                var editor = new PDQStudio.Views.DatcomModelEditorWindow(draft) { Owner = Application.Current.MainWindow };
+                if (editor.ShowDialog() != true) return;
+                _datcomAnalyses.Save(World.WorldId.ToString(),draft);
+                RefreshAnalyses(); SelectedAnalysis=Analyses.FirstOrDefault(a=>a.Id==draft.ID && a.ModelType==AnalysisModelType.Datcom);
+                AnalysesStatus=$"Saved {draft.Name}.";return;
+            }
+            if (SelectedAnalysisType == AnalysisModelType.Datcom)
+                throw new InvalidOperationException("Select a DATCOM model to edit, or choose the selected analysis's model type.");
             var popup = new PDQStudio.Views.EditAnalysisWindow(selected, SelectedAnalysisType, _analysesStore)
                 { Owner = Application.Current.MainWindow };
             popup.ShowDialog();
@@ -47,12 +60,12 @@ public sealed partial class WorldDetailViewModel
         try
         {
             var id = SelectedAnalysis?.Id;
-            var models = _analysesStore.Load(World.WorldId);
+            var models = _analysesStore.Load(World.WorldId).Concat(_datcomAnalyses.Load(World.WorldId.ToString())).OrderBy(m=>m.Name,StringComparer.OrdinalIgnoreCase).ThenBy(m=>m.Id).ToArray();
             Analyses.Clear();
             foreach (var model in models) Analyses.Add(model);
             SelectedAnalysis = models.FirstOrDefault(m => m.Id == id);
-            AnalysesStatus = models.Count == 0 ? "No analysis models have been created for this project."
-                : $"{models.Count} analysis models in this project.";
+            AnalysesStatus = models.Length == 0 ? "No analysis models have been created for this project."
+                : $"{models.Length} analysis models in this project.";
         }
         catch (Exception ex) { AnalysesStatus = "Could not load analysis models: " + ex.Message; }
     }
@@ -64,6 +77,12 @@ public sealed partial class WorldDetailViewModel
         {
             var name = string.IsNullOrWhiteSpace(AnalysisName)
                 ? $"{World.Name} - {SelectedAnalysisType}" : AnalysisName.Trim();
+            if (SelectedAnalysisType == AnalysisModelType.Datcom)
+            {
+                var datcom=_datcomAnalyses.Create(World.WorldId.ToString(),name,AnalysisDescription);
+                RefreshAnalyses();SelectedAnalysis=Analyses.FirstOrDefault(m=>m.ModelType==AnalysisModelType.Datcom && m.Id==datcom.ID);
+                AnalysisName="";AnalysisDescription="";AnalysesStatus=$"Created {datcom.Name}.";return;
+            }
             var model = _analysesStore.Create(World.WorldId, name, AnalysisDescription, SelectedAnalysisType);
             // Update only after the database insert succeeds.
             Analyses.Add(model);
@@ -84,6 +103,11 @@ public sealed partial class WorldDetailViewModel
             "Remove Analysis", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
         try
         {
+            if (analysis.ModelType == AnalysisModelType.Datcom)
+            {
+                _datcomAnalyses.Remove(World.WorldId.ToString(),analysis.Id);
+                RefreshAnalyses();AnalysesStatus=$"Removed {analysis.Name}.";return;
+            }
             if (!_analysesStore.Remove(World.WorldId.ToString(), analysis.Id))
                 throw new InvalidOperationException("The selected analysis is no longer in this project.");
             RefreshAnalyses();

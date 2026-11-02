@@ -4,7 +4,7 @@ using Microsoft.Data.Sqlite;
 
 namespace PDQStudio.Services;
 
-public enum AnalysisModelType { Simulink, Mystran, FEMAP }
+public enum AnalysisModelType { Simulink, Mystran, FEMAP, Datcom }
 public sealed record AnalysisModel(string Id, string ProjectId, string Name,
     string Description, AnalysisModelType ModelType)
 {
@@ -122,6 +122,7 @@ public sealed class AnalysesStore
         ArgumentException.ThrowIfNullOrWhiteSpace(projectId);
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         if (!Enum.IsDefined(type)) throw new ArgumentException("Choose a valid analysis model type.", nameof(type));
+        if (type == AnalysisModelType.Datcom) throw new ArgumentException("DATCOM models are managed by DatcomAnalysisCatalog.", nameof(type));
         var model = new AnalysisModel(Guid.NewGuid().ToString(), projectId, name.Trim(), description ?? "", type);
         using var connection = Open();
         using var command = connection.CreateCommand();

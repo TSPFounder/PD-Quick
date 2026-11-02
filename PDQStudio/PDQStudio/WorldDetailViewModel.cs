@@ -196,11 +196,13 @@ namespace PDQStudio.ViewModels
                         Title = "Simulation / Unity 6.4",
                         AccentColor = tile.AccentColor,
                         Kind = ToolKind.BatchExecutable,
-                        Subtitle = "6000.4.0f1 — select a Unity project to open",
+                        Subtitle = "6000.4.0f1 ï¿½ select a Unity project to open",
                         ArtifactPath = Unity64Editor
                     });
                 }
             }
+            if (!Tiles.Any(tile => tile.ToolId == ToolRegistry.Datcom))
+                Tiles.Add(new ToolWorkspaceModel { ToolId=ToolRegistry.Datcom, StageId="datcom", Title="Analysis / Digital DATCOM", Subtitle="Manage this project's DATCOM models", AccentColor="#FBBF24", Kind=ToolKind.BatchExecutable });
         }
 
         /// <summary>
@@ -226,6 +228,13 @@ namespace PDQStudio.ViewModels
         private void OpenWorkspace(ToolWorkspaceModel? tile)
         {
             if (tile is null) return;
+            if (tile.ToolId == ToolRegistry.Datcom)
+            {
+                var datcomWorkspace = new DatcomWorkspaceWindow(World.WorldId.ToString(), World.Name) { Owner = Application.Current?.MainWindow };
+                datcomWorkspace.ModelsChanged += RefreshAnalyses;
+                datcomWorkspace.Show();
+                return;
+            }
             if (tile.ToolId == "unity64-launcher")
             {
                 LaunchUnity64();

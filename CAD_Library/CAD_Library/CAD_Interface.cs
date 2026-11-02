@@ -68,6 +68,11 @@ namespace CAD
         public double? PositionToleranceMillimetres { get; set; }
         public double? AngleToleranceDegrees { get; set; }
         public List<CAD_InterfaceAttachment> AttachmentPairs { get; set; } = new();
+        /// <summary>Explicit hole parameters; no holes are created while values are unset.</summary>
+        public double? BaseHoleDiameterMillimetres { get; set; }
+        public double? BaseHoleDepthMillimetres { get; set; }
+        public double? MatingHoleDiameterMillimetres { get; set; }
+        public double? MatingHoleDepthMillimetres { get; set; }
 
         // -----------------------------
         // Helpers (optional)

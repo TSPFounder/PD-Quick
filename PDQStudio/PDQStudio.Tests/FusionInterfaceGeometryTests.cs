@@ -26,9 +26,10 @@ public class FusionInterfaceGeometryTests
     [Fact]
     public async Task FaceMeasurementsPreserveUnknownDiameterAndRequireTwoDifferentComponents()
     {
-        var runner=new Runner("{\"distance\":2.5,\"diameter1\":10,\"diameter2\":null}");
+        var runner=new Runner("{\"distance\":2.5,\"diameter1\":10,\"diameter2\":null,\"interferenceCount\":1,\"interferenceVolume\":3}");
         var result=await new FusionInterfaceMeasurementService(runner).MeasureSelectedFacesAsync("project","document",Item());
         Assert.Equal(2.5,result.MinimumDistanceMillimetres);Assert.Equal(10,result.FirstCylinderDiameterMillimetres);Assert.Null(result.SecondCylinderDiameterMillimetres);
+        Assert.Equal(1,result.InterferenceCount);Assert.Equal(3,result.InterferenceVolumeCubicMillimetres);
         Assert.Contains("one face on each",runner.Calls[0].EntrySource);
     }
 }

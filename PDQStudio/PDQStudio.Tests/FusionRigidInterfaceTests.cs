@@ -27,6 +27,7 @@ public class FusionRigidInterfaceTests
         Assert.False(result.Existing);Assert.Equal(2,runner.Calls.Count);
         Assert.Contains("component moved after verification",runner.Calls[1].EntrySource);
         Assert.Contains("setAsRigidJointMotion",runner.Calls[1].EntrySource);
+        Assert.Contains("Fusion reverted or changed a component position",runner.Calls[1].EntrySource);
     }
     [Fact]
     public async Task RefusesToJoinWhenNoAttachmentPointsWereChecked()

@@ -52,6 +52,10 @@ else:
         if not inp or not inp.setAsRigidJointMotion(): raise RuntimeError('Fusion rejected the rigid joint input.')
         joint=root.asBuiltJoints.add(inp)
         if not joint or not joint.isValid: raise RuntimeError('Fusion did not create a valid rigid joint.')
+        for occ,expected in ((first,r['ma']),(second,r['mb'])):
+            m=occ.transform2
+            if any(abs(m.getCell(i//4,i%4)-expected[i])>1e-7 for i in range(16)):
+                raise RuntimeError('Fusion reverted or changed a component position while creating the joint. Capture the intended position in Fusion, verify it again, and retry.')
         joint.name=r['name']
         if not joint.attributes.add('PDQInterfaceJoint',r['identity'],r['definition']): raise RuntimeError('Could not record the interface identity.')
         existing=False

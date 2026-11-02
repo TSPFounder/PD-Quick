@@ -40,7 +40,8 @@ if doc.dataFile.id != r['documentId'] or doc.dataFile.parentProject.id != r['pro
 def matrix_for(key):
     matches=[]
     for occurrence in design.rootComponent.allOccurrences:
-        attribute=occurrence.attributes.itemByName('PDQDesign',key)
+        native=occurrence.nativeObject or occurrence
+        attribute=native.attributes.itemByName('PDQDesign',key)
         if attribute and occurrence.isValid:
             matches.append(occurrence)
     if len(matches)!=1:
