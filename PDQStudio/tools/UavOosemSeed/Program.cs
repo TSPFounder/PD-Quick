@@ -13,6 +13,7 @@ internal static class Program
         UavOosemSeed seed   --baseline <uav_baseline.json> --project <project id> [--database <PDQuick.db>]
         UavOosemSeed export --baseline <uav_baseline.json> --project <project id> --out <folder> [--database <PDQuick.db>]
         UavOosemSeed umodel --baseline <uav_baseline.json> --ump <SystemModel.ump> [--dry-run]
+        UavOosemSeed register --project <project id> --models <folder>[;<folder>...] [--database <PDQuick.db>]
 
         The database defaults to %APPDATA%\PD Quick\PDQuick.db. Close PD Quick before seed.
         """;
@@ -39,6 +40,7 @@ internal static class Program
                 case "projects": return Projects();
                 case "seed": return Seed(Need("--baseline"), Database(), Need("--project"));
                 case "export": return Export(Need("--baseline"), Database(), Need("--project"), Need("--out"));
+                case "register": return Register(Database(), Need("--project"), Need("--models"));
                 case "umodel": return UModel(Need("--baseline"), Need("--ump"), flags.Contains("--dry-run"));
                 default: Console.WriteLine(Usage); return 2;
             }
@@ -78,6 +80,14 @@ internal static class Program
     {
         foreach (var file in UavOosemSeeder.Export(baseline, database, project, output)) Console.WriteLine("  " + file);
         Console.WriteLine("EXPORT_OK");
+        return 0;
+    }
+
+    private static int Register(string database, string project, string folders)
+    {
+        var files = UavOosemSeeder.RegisterModels(database, project, folders.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+        foreach (var file in files) Console.WriteLine("  " + file);
+        Console.WriteLine("REGISTER_OK models=" + files.Count);
         return 0;
     }
 

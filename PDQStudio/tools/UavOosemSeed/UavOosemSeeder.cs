@@ -76,6 +76,27 @@ public static class UavOosemSeeder
         return files;
     }
 
+    /// <summary>
+    /// Registers every .mdl and .slx file in the given folders with the project, as the MATLAB workspace's
+    /// Add to DB does. A file already registered is updated in place, so this can be repeated.
+    /// </summary>
+    public static IReadOnlyList<string> RegisterModels(string databasePath, string projectId, IEnumerable<string> folders)
+    {
+        var store = new SimulinkModelStore(databasePath);
+        var registered = new List<string>();
+        foreach (var folder in folders)
+        {
+            if (!Directory.Exists(folder)) throw new DirectoryNotFoundException("Folder not found: " + folder);
+            foreach (var file in Directory.EnumerateFiles(folder).Order())
+            {
+                if (Path.GetExtension(file).ToLowerInvariant() is not (".mdl" or ".slx")) continue;
+                store.Register(projectId, file);
+                registered.Add(Path.GetFullPath(file));
+            }
+        }
+        return registered;
+    }
+
     /// <summary>Baseline number at the front of a stored title, e.g. "MR-T01" from "MR-T01 Actionable awareness".</summary>
     public static string Number(string title) => title.Split(' ', 2)[0];
 

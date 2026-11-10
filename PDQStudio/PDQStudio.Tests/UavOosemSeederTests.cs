@@ -126,4 +126,18 @@ public sealed class UavOosemSeederTests : IDisposable
         Assert.Equal(18, structure.Nodes.Count);
         Assert.Equal(17, structure.Links.Count(l => l.Kind == "Composition"));
     }
+
+    [Fact]
+    public void RegisterModelsAddsOnlyModelFilesAndCanBeRepeated()
+    {
+        var models = Path.Combine(directory, "models");
+        Directory.CreateDirectory(models);
+        foreach (var name in new[] { "a.mdl", "b.slx", "notes.txt", "result.mat" }) File.WriteAllText(Path.Combine(models, name), "");
+        Assert.Equal(2, UavOosemSeeder.RegisterModels(Database, "project", new[] { models }).Count);
+        Assert.Equal(2, UavOosemSeeder.RegisterModels(Database, "project", new[] { models }).Count);
+        var entries = new SimulinkModelStore(Database).Load("project");
+        Assert.Equal(new[] { "a", "b" }, entries.Select(e => e.Name).Order());
+        Assert.Empty(new SimulinkModelStore(Database).Load("other"));
+        Assert.Throws<DirectoryNotFoundException>(() => UavOosemSeeder.RegisterModels(Database, "project", new[] { Path.Combine(directory, "missing") }));
+    }
 }

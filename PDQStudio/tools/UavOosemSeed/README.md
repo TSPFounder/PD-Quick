@@ -21,8 +21,9 @@ dotnet run --project $tool -- umodel --baseline uav_baseline.json --ump <SystemM
 | `seed` | Adds missions, stakeholders with their needs statements, use cases, mission and system requirements, the system hierarchy, the WBS mapped to its system of interest, analysis records and a simulation record. Copies the database to `PDQuick.db.before-uav-seed-<time>` first. |
 | `export` | Writes `uav_<mission>.pdqreq` and `uav_<mission>.xlsx` with PD Quick's own exporter, and `requirement_ids.tsv` mapping each requirement number to its `RequirementID`. |
 | `umodel` | Creates native UModel diagrams with `SysmlDiagramCreator`: one requirement diagram per mission requirement (deriveReqt, satisfy, verify), a block definition diagram of the system hierarchy and a use case diagram per mission. `--dry-run` lists them without starting UModel. |
+| `register` | Registers every `.mdl` and `.slx` in the given folders (separate several with `;`) with the project, the same as **Add to DB** in the MATLAB workspace. Repeating it updates rather than duplicates. |
 
-`--database <path>` overrides the default `%APPDATA%\PD Quick\PDQuick.db` for `seed` and `export`.
+`--database <path>` overrides the default `%APPDATA%\PD Quick\PDQuick.db` for `seed`, `export` and `register`.
 
 ## Behaviour to know
 
@@ -36,6 +37,6 @@ dotnet run --project $tool -- umodel --baseline uav_baseline.json --ump <SystemM
 
 ## Verification
 
-`dotnet test PDQStudio/PDQStudio.Tests --filter FullyQualifiedName~UavOosemSeeder` runs five tests against a temporary database: record counts and content, second run adds nothing and keeps IDs, another project is untouched, the exported catalog, workbook and ID map agree, and every UModel diagram plan resolves its links.
+`dotnet test PDQStudio/PDQStudio.Tests --filter FullyQualifiedName~UavOosemSeeder` runs six tests against a temporary database: record counts and content, second run adds nothing and keeps IDs, another project is untouched, the exported catalog, workbook and ID map agree, and every UModel diagram plan resolves its links.
 
 Not run: the tool on Windows against a live `PDQuick.db`, and the `umodel` command against UModel. The `umodel` command uses the same `SysmlDiagramCreator.Create` call that `OosemTemplateSmoke` exercises.
