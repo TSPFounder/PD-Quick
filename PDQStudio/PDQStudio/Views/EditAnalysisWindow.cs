@@ -104,6 +104,11 @@ public sealed class EditAnalysisWindow : Window
                 break;
             case AnalysisModelType.Mystran:
                 PathField(properties, "InputDeckPath", "Input deck (.bdf / .dat / .nas)", settings.Mystran.InputDeckPath, "Nastran decks|*.bdf;*.dat;*.nas|All files|*.*");
+                AddFeaEditButton(properties, title =>
+                {
+                    var session = MystranTextFileSession.Open(fields["InputDeckPath"].Text);
+                    new MystranTextFileWindow(session, title) { Owner = this }.ShowDialog();
+                });
                 AddFeaCreateButton(properties, body);
                 properties.Children.Add(new TextBlock { Text = "Creates an empty SOL 101 starter deck. Add geometry, materials, constraints and loads before solving.",
                     TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) });
@@ -112,6 +117,14 @@ public sealed class EditAnalysisWindow : Window
                 break;
             case AnalysisModelType.FEMAP:
                 PathField(properties, "ModelPath", "FEMAP model file", settings.FEMAP.ModelPath, "FEMAP models|*.modfem;*.mod|All files|*.*");
+                AddFeaEditButton(properties, _ =>
+                {
+                    var path = FeaAnalysisModelCreator.Destination(fields["ModelPath"].Text, type);
+                    if (!File.Exists(path))
+                        throw new FileNotFoundException($"The selected FEMAP model does not exist: {path}", path);
+                    using var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path)
+                        { UseShellExecute = true });
+                });
                 AddFeaCreateButton(properties, body);
                 properties.Children.Add(new TextBlock { Text = "Creates a blank native FEMAP model with a linear-static MSC Nastran analysis set at the selected ID.",
                     TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) });
@@ -187,6 +200,20 @@ public sealed class EditAnalysisWindow : Window
             { var picker = new OpenFileDialog { Filter = filter }; if (picker.ShowDialog(this) == true) box.Text = picker.FileName; }
         };
     }
+    private void AddFeaEditButton(Panel parent, Action<string> openModel)
+    {
+        var title = $"Edit {type} Model";
+        var edit = new Button { Content = title, HorizontalAlignment = HorizontalAlignment.Left,
+            Padding = new Thickness(14, 7, 14, 7), Margin = new Thickness(0, 10, 0, 0) };
+        parent.Children.Add(edit);
+        edit.Click += (_, _) =>
+        {
+            status.Text = "";
+            try { openModel(title); }
+            catch (Exception ex) { status.Text = $"Could not open {type} model: {ex.Message}"; }
+        };
+    }
+
     private void AddFeaCreateButton(Panel parent, UIElement body)
     {
         var create = new Button { Content = $"Create {type} Model", HorizontalAlignment = HorizontalAlignment.Left,
