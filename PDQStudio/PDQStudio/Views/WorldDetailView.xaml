@@ -35,6 +35,14 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <DataTemplate x:Key="ProjectTabWithDocuments">
+            <DockPanel DataContext="{Binding DataContext, RelativeSource={RelativeSource AncestorType=TabControl}}">
+                <views:ProjectDocumentsView DockPanel.Dock="Bottom"
+                    ProjectId="{Binding World.WorldId}"
+                    Section="{Binding SelectedItem.Header, RelativeSource={RelativeSource AncestorType=TabControl}}"/>
+                <ContentPresenter Content="{Binding SelectedContent, RelativeSource={RelativeSource AncestorType=TabControl}}"/>
+            </DockPanel>
+        </DataTemplate>
     </UserControl.Resources>
     <Grid Margin="32 24">
         <Grid.RowDefinitions>
@@ -248,7 +256,7 @@
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
-            <TabItem Header="Missions">
+            <TabItem Header="Missions" ContentTemplate="{StaticResource ProjectTabWithDocuments}">
                 <Border Background="{StaticResource DwmCardBrush}" CornerRadius="6" Padding="20" Margin="0 16 0 0">
                     <DockPanel>
                         <StackPanel DockPanel.Dock="Top">
@@ -277,7 +285,7 @@
                     </DockPanel>
                 </Border>
             </TabItem>
-            <TabItem Header="Requirements">
+            <TabItem Header="Requirements" ContentTemplate="{StaticResource ProjectTabWithDocuments}">
                 <Border Background="{StaticResource DwmCardBrush}" CornerRadius="6" Padding="20" Margin="0 16 0 0">
                     <Grid>
                         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
@@ -336,7 +344,7 @@
                     </Grid>
                 </Border>
             </TabItem>
-            <TabItem Header="Systems">
+            <TabItem Header="Systems" ContentTemplate="{StaticResource ProjectTabWithDocuments}">
                 <Border Background="{StaticResource DwmCardBrush}" CornerRadius="6" Padding="20" Margin="0 16 0 0">
                     <StackPanel>
                         <TextBlock Text="Systems" Foreground="#E0E4EC" FontSize="18" FontWeight="SemiBold"/>
@@ -366,7 +374,7 @@
                     </StackPanel>
                 </Border>
             </TabItem>
-            <TabItem Header="Designs">
+            <TabItem Header="Designs" ContentTemplate="{StaticResource ProjectTabWithDocuments}">
                 <Border Background="{StaticResource DwmCardBrush}" CornerRadius="6" Padding="20" Margin="0 16 0 0">
                     <StackPanel>
                         <TextBlock Text="Designs" Foreground="#E0E4EC" FontSize="18" FontWeight="SemiBold"/>
@@ -398,7 +406,7 @@
                     </StackPanel>
                 </Border>
             </TabItem>
-            <TabItem Header="Analysis">
+            <TabItem Header="Analysis" ContentTemplate="{StaticResource ProjectTabWithDocuments}">
                 <Border Background="{StaticResource DwmCardBrush}" CornerRadius="6" Padding="20" Margin="0 16 0 0">
                     <StackPanel>
                         <TextBlock Text="Analysis" Foreground="#E0E4EC" FontSize="18" FontWeight="SemiBold"/>
@@ -428,7 +436,7 @@
                     </StackPanel>
                 </Border>
             </TabItem>
-            <TabItem Header="Simulations">
+            <TabItem Header="Simulations" ContentTemplate="{StaticResource ProjectTabWithDocuments}">
                 <Border Background="{StaticResource DwmCardBrush}" CornerRadius="6" Padding="20" Margin="0 16 0 0">
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
                         <StackPanel>
@@ -462,7 +470,7 @@
                     </ScrollViewer>
                 </Border>
             </TabItem>
-            <TabItem Header="SysML" Selector.Selected="SysMlTab_Selected">
+            <TabItem Header="SysML" ContentTemplate="{StaticResource ProjectTabWithDocuments}" Selector.Selected="SysMlTab_Selected">
                 <Border Background="{StaticResource DwmCardBrush}" CornerRadius="6" Padding="20" Margin="0 16 0 0">
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
                         <StackPanel>
@@ -514,7 +522,7 @@
                     </StackPanel>
                 </Border>
             </TabItem>
-            <TabItem Header="Make">
+            <TabItem Header="Make" ContentTemplate="{StaticResource ProjectTabWithDocuments}">
                 <Border Background="{StaticResource DwmCardBrush}" CornerRadius="6" Padding="20" Margin="0 16 0 0">
                     <StackPanel>
                         <TextBlock Text="Make" Foreground="#E0E4EC" FontSize="18" FontWeight="SemiBold"/><Button Content="Manufacturing Facility…" Click="OpenFacility_Click" HorizontalAlignment="Left" Margin="0 16 0 0" Padding="16 10"/>

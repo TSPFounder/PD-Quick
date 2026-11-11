@@ -56,6 +56,9 @@ internal static class PopupListSearch
         Grid.SetRow(wrapper, Grid.GetRow(list)); Grid.SetColumn(wrapper, Grid.GetColumn(list));
         Grid.SetRowSpan(wrapper, Grid.GetRowSpan(list)); Grid.SetColumnSpan(wrapper, Grid.GetColumnSpan(list));
         DockPanel.SetDock(wrapper, DockPanel.GetDock(list));
+        // A hidden list must hide its search bar too. Without this the bar of a collapsed list stays
+        // visible and, where several lists share one grid cell, covers the controls of the visible one.
+        wrapper.SetBinding(UIElement.VisibilityProperty, new System.Windows.Data.Binding(nameof(UIElement.Visibility)) { Source = list });
         var bar = new DockPanel { Margin = new Thickness(0, 0, 0, 5), LastChildFill = true };
         var search = new TextBox { MinWidth = 50, ToolTip = "Enter a name, code, or other visible item text." };
         AutomationProperties.SetName(search, "Search list");
