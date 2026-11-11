@@ -31,3 +31,6 @@ __pycache__/
 /artifacts/sharepoint-build/
 
 /artifacts/reporting-build/
+
+# Local Word document templates
+/Documents/Templates/*.dotx
