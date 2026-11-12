@@ -86,6 +86,22 @@ public sealed class RequirementsStore
         return new(missions, systems);
     }
 
+    internal IReadOnlyList<(string Id, string Title)> ListProjectIndex(string projectId)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT r.RequirementID, r.Title
+            FROM Requirements r JOIN Missions m ON m.MissionID = r.MissionID
+            WHERE m.ProjectId = $project ORDER BY r.Title COLLATE NOCASE, r.RequirementID;
+            """;
+        command.Parameters.AddWithValue("$project", projectId);
+        using var reader = command.ExecuteReader();
+        var requirements = new List<(string Id, string Title)>();
+        while (reader.Read()) requirements.Add((reader.GetString(0), reader.GetString(1)));
+        return requirements;
+    }
+
     /// <summary>Find a requirement by its RequirementID across every project; null when no row has that ID.</summary>
     public RequirementLocation? Locate(string requirementId)
     {

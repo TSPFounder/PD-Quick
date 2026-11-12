@@ -32,12 +32,23 @@ public sealed class AnalysisReportService
         if(request.Kind==AnalysisReportKind.SimulinkReport&&(request.SimulinkModelPath.Length==0||!Path.IsPathFullyQualified(request.SimulinkModelPath)||Path.GetExtension(request.SimulinkModelPath).ToLowerInvariant() is not (".slx" or ".mdl")))throw new ArgumentException("Choose a saved Simulink model in Edit Analysis first.");
         var paths=new[]{request.Settings.LiveScriptPath,request.Settings.PdfTemplatePath,
             request.Kind!=AnalysisReportKind.LiveScriptPdf?request.Settings.ResultsCsvPath:"",request.Kind!=AnalysisReportKind.LiveScriptPdf?request.Settings.FigurePath:"",request.Kind==AnalysisReportKind.SimulinkReport?request.SimulinkModelPath:""};
-        var sources=paths.Where(x=>x.Length>0).Distinct().Select(path=>
+        if (request.IncludeWord && request.Kind == AnalysisReportKind.LiveScriptPdf)
+            throw new ArgumentException("Word output is available for formal and Simulink reports.");
+        var artifacts = request.Artifacts ?? [];
+        if (artifacts.Count > 100)
+            throw new ArgumentException("A report can include up to 100 linked artifacts.");
+        var figures = artifacts
+            .Where(x => x.Kind == "UModel figure" && Path.GetExtension(x.SourcePath).Equals(".png", StringComparison.OrdinalIgnoreCase))
+            .Where(x => File.Exists(x.SourcePath))
+            .Select(x => x.SourcePath);
+        var sources=paths.Concat(figures).Where(x=>x.Length>0).Distinct().Select(path=>
         {if(!File.Exists(path))throw new FileNotFoundException("A report input does not exist.",path);if(new FileInfo(path).Length>(Path.GetExtension(path).Equals(".csv",StringComparison.OrdinalIgnoreCase)?2*1024*1024:100*1024*1024))throw new IOException("Report input exceeds the size limit (CSV 2 MiB; other inputs 100 MiB): "+path);return new ReportSource(path,ReportFiles.Hash(path));}).ToArray();
         var helper=Path.Combine(toolsDirectory,"pdqGenerateReport.m");if(!File.Exists(helper))throw new FileNotFoundException("The report MATLAB helper is missing.",helper);
         sources=[..sources,new(helper,ReportFiles.Hash(helper))];
         var id=Guid.NewGuid().ToString("N");var directory=Path.Combine(request.Settings.OutputDirectory,"Report_"+id);Directory.CreateDirectory(directory);
-        var run=new AnalysisReportRun(id,request.Object,request.Kind,"Running",directory,Path.Combine(directory,"report.pdf"),"",DateTimeOffset.UtcNow,installation.Release,"",request,sources);
+        var run=new AnalysisReportRun(id,request.Object,request.Kind,"Running",directory,Path.Combine(directory,"report.pdf"),"",DateTimeOffset.UtcNow,installation.Release,"",request,sources,
+            request.IncludeWord ? Path.Combine(directory,"report.docx") : "", ModelSnapshotPath:
+                request.Kind == AnalysisReportKind.SimulinkReport ? Path.Combine(directory, "model-snapshot.json") : "");
         store.Save(run);
         var acquired=false;
         try
@@ -54,8 +65,20 @@ public sealed class AnalysisReportService
             },ct);
             ct.ThrowIfCancellationRequested();ReportFiles.ValidatePdf(run.PdfPath);
             if(File.GetLastWriteTimeUtc(run.PdfPath)<run.StartedUtc.UtcDateTime.AddSeconds(-2))throw new IOException("MATLAB produced a stale PDF.");
+            if (request.IncludeWord) ReportFiles.ValidateWord(run.WordPath);
+            var snapshotHash = "";
+            if (request.Kind == AnalysisReportKind.SimulinkReport)
+            {
+                var snapshot = new FileInfo(run.ModelSnapshotPath);
+                if (!snapshot.Exists || snapshot.Length > 1024 * 1024)
+                    throw new IOException("MATLAB did not produce a valid model snapshot.");
+                using var json = System.Text.Json.JsonDocument.Parse(File.ReadAllBytes(run.ModelSnapshotPath));
+                if (json.RootElement.ValueKind != System.Text.Json.JsonValueKind.Object)
+                    throw new InvalidDataException("The model snapshot is invalid.");
+                snapshotHash = ReportFiles.Hash(run.ModelSnapshotPath);
+            }
             if(sources.Any(x=>!File.Exists(x.Path)||ReportFiles.Hash(x.Path)!=x.Sha256))throw new IOException("A report input changed during generation. Save the inputs and generate a new report.");
-            run=run with{State="Complete",PdfSha256=ReportFiles.Hash(run.PdfPath),Message=request.Kind==AnalysisReportKind.LiveScriptPdf?(request.Settings.RunLiveScript?"Live script executed during export.":"Exported saved outputs; the live script was not executed."):"Documentation generated; no simulation or engineering verification was performed."};
+            run=run with{State="Complete",PdfSha256=ReportFiles.Hash(run.PdfPath),WordSha256=request.IncludeWord?ReportFiles.Hash(run.WordPath):"",ModelSnapshotSha256=snapshotHash,Message=request.Kind==AnalysisReportKind.LiveScriptPdf?(request.Settings.RunLiveScript?"Live script executed during export.":"Exported saved outputs; the live script was not executed."):"Documentation generated; no simulation or engineering verification was performed."};
         }
         catch(Exception e){run=run with{State=e is OperationCanceledException?"Cancelled":"Error",Message=e.Message};store.Save(run);await File.WriteAllTextAsync(Path.Combine(directory,"result.json"),IntegrationJson.Serialize(run),CancellationToken.None);throw;}
         finally{if(acquired)Gate.Release();}

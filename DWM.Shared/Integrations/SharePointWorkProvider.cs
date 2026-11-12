@@ -16,7 +16,7 @@ public sealed record SharePointWorkDetails(string AppId,string ProjectId,string 
 }
 public sealed record SharePointBacklogItem(RemoteItem Item,string Description,string TodoistTaskId,string TodoistTaskUrl,string PublicationId="");
 
-public sealed class SharePointWorkProvider(HttpClient http,ISharePointTokenSource tokens) : RestWorkProvider(http)
+public sealed partial class SharePointWorkProvider(HttpClient http,ISharePointTokenSource tokens) : RestWorkProvider(http)
 {
     public override IntegrationProvider Kind=>IntegrationProvider.SharePoint;
     protected override Task<string> TokenAsync(CancellationToken ct)=>tokens.GetTokenAsync(false,ct);

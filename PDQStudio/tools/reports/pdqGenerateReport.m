@@ -14,6 +14,14 @@ if req.Kind == 0
     export(s.LiveScriptPath,run.PdfPath,Run=s.RunLiveScript,CatchError=false);
     return
 end
+writeReport(run,run.PdfPath,'pdf');
+if isfield(run,'WordPath') && ~isempty(run.WordPath)
+    writeReport(run,run.WordPath,'docx');
+end
+end
+
+function writeReport(run,outputPath,format)
+req = run.Request; s = req.Settings;
 if isempty(ver('rptgen'))
     error('pdqReport:toolbox','MATLAB Report Generator is not installed.');
 end
@@ -34,12 +42,12 @@ if isSimulink
         load_system(req.SimulinkModelPath);
         modelCleanup = onCleanup(@() close_system(model,0)); %#ok<NASGU>
     end
-    rpt = slreportgen.report.Report(run.PdfPath,'pdf');
+    rpt = slreportgen.report.Report(outputPath,format);
     rpt.CompileModelBeforeReporting = false;
 else
-    rpt = mlreportgen.report.Report(run.PdfPath,'pdf');
+    rpt = mlreportgen.report.Report(outputPath,format);
 end
-if ~isempty(s.PdfTemplatePath), rpt.TemplatePath = s.PdfTemplatePath; end
+if strcmp(format,'pdf') && ~isempty(s.PdfTemplatePath), rpt.TemplatePath = s.PdfTemplatePath; end
 try
     title = mlreportgen.report.TitlePage();
     title.Title = req.Object.Name;
@@ -60,6 +68,9 @@ try
         add(chapter,mlreportgen.dom.Paragraph('The associated notebook is recorded as a source reference. Its code and outputs are not embedded or executed by this formal/model report. Export the notebook separately to preserve its full calculation narrative.'));
     end
     add(rpt,chapter);
+    if isfield(req,'Artifacts') && ~isempty(req.Artifacts)
+        addArtifacts(rpt,req.Artifacts,run.Sources);
+    end
     addTextChapter(rpt,'Assumptions and method',s.Assumptions);
     chapter = mlreportgen.report.Chapter('Title','Results');
     add(chapter,mlreportgen.dom.Paragraph(nonempty(s.ResultsSummary)));
@@ -83,6 +94,9 @@ try
             'Stop time',get_param(model,'StopTime')}));
         blocks=find_system(model,'SearchDepth',2,'Type','Block');
         limit=min(numel(blocks),250); rows=cell(limit+1,2); rows(1,:)={'Block','Type'};
+        if strcmp(format,'pdf') && isfield(run,'ModelSnapshotPath') && ~isempty(run.ModelSnapshotPath)
+            writeModelSnapshot(run.ModelSnapshotPath,model,blocks(1:limit),numel(blocks));
+        end
         for i=1:limit, rows(i+1,:)={erase(blocks{i},[model '/']),get_param(blocks{i},'BlockType')}; end
         add(chapter,reportTable(rows));
         add(chapter,mlreportgen.dom.Paragraph(sprintf('Inventory covers two hierarchy levels, showing %d of %d discovered blocks. Model callbacks may run when the model is loaded; no simulation is requested.',limit,numel(blocks))));
@@ -99,6 +113,52 @@ catch ex
     rethrow(ex);
 end
 end
+function writeModelSnapshot(path,model,blocks,discoveredCount)
+snapshot = struct('Solver',get_param(model,'Solver'),'StartTime',get_param(model,'StartTime'), ...
+    'StopTime',get_param(model,'StopTime'),'DiscoveredBlocks',discoveredCount,'Blocks',[]);
+snapshot.Blocks = repmat(struct('Path','','Type','','SID','','PortCounts',[]),numel(blocks),1);
+for i = 1:numel(blocks)
+    block = blocks{i};
+    item = struct('Path',block,'Type',get_param(block,'BlockType'),'SID',Simulink.ID.getSID(block), ...
+        'PortCounts',get_param(block,'Ports'));
+    snapshot.Blocks(i) = item;
+end
+fid = fopen(path,'w','n','UTF-8');
+if fid == -1, error('pdqReport:snapshot','Could not write the model snapshot.'); end
+cleanup = onCleanup(@() fclose(fid)); %#ok<NASGU>
+fprintf(fid,'%s',jsonencode(snapshot));
+end
+
+function addArtifacts(rpt,artifacts,sources)
+chapter = mlreportgen.report.Chapter('Title','Linked engineering evidence');
+for i = 1:numel(artifacts)
+    item = artifacts(i);
+    add(chapter,mlreportgen.dom.Heading2([item.Kind ' — ' nonempty(item.Target)]));
+    add(chapter,reportTable({'Source',item.SourcePath;'Word section',nonempty(item.SectionAnchor); ...
+        'Requirement ID',nonempty(item.RequirementId);'Linked revision',nonempty(item.Revision); ...
+        'Linked SHA256',item.LinkedHash}));
+    if isfield(item,'DiagramId') && ~isempty(item.DiagramId)
+        add(chapter,reportTable({'OOSEM diagram ID',item.DiagramId; ...
+            'UModel element',nonempty(item.DiagramElement)}));
+    end
+    if ~isfile(item.SourcePath)
+        add(chapter,mlreportgen.dom.Paragraph('Evidence gap: linked source is missing.'));
+    elseif strcmp(item.Kind,'UModel figure')
+        match = find(strcmpi({sources.Path},item.SourcePath),1);
+        if isempty(match) || ~strcmp(sources(match).Sha256,item.LinkedHash)
+            add(chapter,mlreportgen.dom.Paragraph('Evidence gap: the linked image could not be verified against its recorded hash.'));
+        else
+            image = mlreportgen.dom.Image(item.SourcePath); image.Width = '6in';
+            add(chapter,image);
+            add(chapter,mlreportgen.dom.Paragraph(sprintf('Figure %d. %s',i,nonempty(item.Target))));
+        end
+    else
+        add(chapter,mlreportgen.dom.Paragraph('Source reference. Review the linked revision in the project.'));
+    end
+end
+add(rpt,chapter);
+end
+
 function addTextChapter(rpt,title,text)
 chapter=mlreportgen.report.Chapter('Title',title);
 add(chapter,mlreportgen.dom.Paragraph(nonempty(text)));add(rpt,chapter);

@@ -108,11 +108,13 @@ public sealed class RmiIntegrationTests : IDisposable
             $"quad:1\tquad/Thrust\tConstant\trmipdqlinktype\th.pdqreq\t@{systemReq}\tT/W",
             $"quad:1\tquad/Thrust\tConstant\tlinktype_rmi_excel\th.xlsx\t?{systemReq}\tT/W",
             $"quad:2\tquad/Mixer\tSubSystem\tlinktype_rmi_excel\th.xlsx\t?{systemReq}\tT/W",
+            $"quad:2\tquad/Mixer\tSubSystem\tlinktype_rmi_word\th.docx\t?{systemReq}\tT/W",
             "quad:3\tquad/Old\tSubSystem\trmipdqlinktype\th.pdqreq\t@deleted-id\tGone",
             "quad:4\tquad/Doc\tSubSystem\tlinktype_rmi_word\tspec.docx\t@bm\tWord"));
         var matrix=RmiTraceabilityMatrix.Build(store.Load("p",mission.MissionID),report);
         var system=matrix.Rows.Single(r=>r.RequirementId==systemReq);
         Assert.True(system.IsTraced);Assert.Single(system.PdqLinks);Assert.Equal(2,system.ExcelLinks.Count);Assert.Equal((1,2),(system.PdqCount,system.ExcelCount));
+        Assert.Equal(1, system.WordCount);
         Assert.Equal(new[]{"quad/Thrust","quad/Mixer"},system.Objects);   // Thrust linked both ways, listed once
         var mission1=matrix.Rows.Single(r=>r.RequirementId==missionReq);
         Assert.False(mission1.IsTraced);Assert.Equal("Untraced",mission1.Status);Assert.Equal("Mission",mission1.KindText);
@@ -130,10 +132,10 @@ public sealed class RmiIntegrationTests : IDisposable
         var path=Path.Combine(folder,"m.csv");
         RmiTraceabilityMatrix.Build(store.Load("p",mission.MissionID),report).SaveCsv(path);
         var lines=File.ReadAllLines(path);
-        Assert.Equal("Status,Kind,RequirementID,Title,PdqLinks,ExcelLinks,Objects",lines[0]);
+        Assert.Equal("Status,Kind,RequirementID,Title,PdqLinks,ExcelLinks,Objects,WordLinks",lines[0]);
         Assert.Contains(lines,l=>l.StartsWith("Untraced,Mission,")&&l.Contains("\"'=HYPERLINK(\"\"x\"\"), with comma\""));
-        Assert.Contains($"Traced,System,\"{systemReq}\",\"T/W >= 1.5\",1,0,\"quad/Thrust\"",lines);
-        Assert.Contains("Orphan link,\"Pdq\",\"gone\",\"Gone\",1,0,\"quad/Old\"",lines);
+        Assert.Contains($"Traced,System,\"{systemReq}\",\"T/W >= 1.5\",1,0,\"quad/Thrust\",0",lines);
+        Assert.Contains("Orphan link,\"Pdq\",\"gone\",\"Gone\",1,0,\"quad/Old\",0",lines);
     }
 
     // ---- Collecting links through MATLAB ----

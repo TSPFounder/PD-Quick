@@ -529,6 +529,9 @@
                     </StackPanel>
                 </Border>
             </TabItem>
+            <TabItem Header="Documents">
+                <views:ProjectDocumentLibraryView ProjectId="{Binding World.WorldId}"/>
+            </TabItem>
         </TabControl>
     </Grid>
 </UserControl>

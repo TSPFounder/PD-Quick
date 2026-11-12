@@ -20,6 +20,9 @@ public sealed class AnalysisReportsWindow : Window
     private readonly Dictionary<string,TextBox> fields=new();
     private readonly ComboBox template=new(){ItemsSource=Enum.GetValues<AnalysisReportTemplate>()};
     private readonly CheckBox execute=new(){Content=new TextBlock{Text="Run live script during export (executes its code; otherwise exports saved outputs)",Foreground=Brushes.White,TextWrapping=TextWrapping.Wrap},Margin=new Thickness(0,6,0,6)};
+    private readonly ComboBox evidenceDocument = new() { DisplayMemberPath = "Name" };
+    private readonly CheckBox includeWord = new() { Content = new TextBlock
+        { Text = "Also generate Word evidence (.docx)", Foreground = Brushes.White }, IsChecked = true };
     private readonly ListBox history=new(){Height=170};
     private readonly TextBlock status=new(){TextWrapping=TextWrapping.Wrap,Foreground=Brushes.Salmon};
     private readonly StackPanel form=new();
@@ -47,9 +50,16 @@ public sealed class AnalysisReportsWindow : Window
         PathField("ResultsCsvPath","Optional results table (.csv, maximum 1000 rows / 20 columns)",s.ResultsCsvPath,"CSV files|*.csv");
         PathField("FigurePath","Optional report figure (.png)",s.FigurePath,"PNG images|*.png");
         TextField("Assumptions","Assumptions and method",s.Assumptions,true);TextField("ResultsSummary","Results summary",s.ResultsSummary,true);TextField("Conclusions","Conclusions / review disposition and open actions",s.Conclusions,true);
+        Label("Project document with linked evidence (optional)");
+        evidenceDocument.ItemsSource = new[] { new EvidenceDocumentChoice("None", null) }
+            .Concat(new ProjectDocumentsStore(store.DatabasePath).ListProject(model.ProjectId)
+                .Select(document => new EvidenceDocumentChoice(document.Name, document.FilePath))).ToArray();
+        evidenceDocument.SelectedIndex = 0;
+        form.Children.Add(evidenceDocument);
+        form.Children.Add(includeWord);
         var actions=new WrapPanel();form.Children.Add(actions);
         Action(actions,"Save associations",Save);Action(actions,"Open in Live Editor",async()=>{await Save();AnalysisReportService.OpenNotebook(Settings().LiveScriptPath,new MatlabSelectionStore().Load(Record.ProjectId));});
-        Action(actions,"Export live script to PDF",()=>Generate(AnalysisReportKind.LiveScriptPdf));Action(actions,"Generate formal report",()=>Generate(AnalysisReportKind.FormalReport));
+        Action(actions,"Export live script to PDF",()=>Generate(AnalysisReportKind.LiveScriptPdf));Action(actions,"Generate Evidence",()=>Generate(AnalysisReportKind.FormalReport));
         Action(actions,"Import exported PDF…",async()=>
         {
             var picker=new OpenFileDialog{Title="Select the PDF exported in MATLAB",Filter="PDF files|*.pdf"};if(picker.ShowDialog(this)!=true)return;
@@ -60,6 +70,47 @@ public sealed class AnalysisReportsWindow : Window
         Help("Opening Live Editor starts MATLAB as an ordinary desktop process. Formal reports include the supplied sections, CSV, figure and provenance. Model reports add the saved model's diagram, solver settings and a bounded block inventory. Loading a model may execute its callbacks.");
         Label("Report history");ScrollViewer.SetVerticalScrollBarVisibility(history,ScrollBarVisibility.Visible);form.Children.Add(history);
         var reportActions=new WrapPanel();form.Children.Add(reportActions);Action(reportActions,"Preview PDF",()=>{var run=Selected();ReportFiles.ValidatePdf(run.PdfPath,run.PdfSha256);Process.Start(new ProcessStartInfo(run.PdfPath){UseShellExecute=true});return Task.CompletedTask;});
+        Action(reportActions,"Open Word evidence",()=>
+        {
+            var run = SelectedWord();
+            using var process = Process.Start(new ProcessStartInfo(run.WordPath) { UseShellExecute = true });
+            return Task.CompletedTask;
+        });
+        Action(reportActions,"HTML Preview…",()=>
+        {
+            var run = SelectedWord();
+            new ProjectHtmlPreviewWindow(new ProjectDocumentsStore(analyses.DatabasePath), Record.ProjectId, run.WordPath, Record.Name + " Evidence")
+                { Owner = this }.ShowDialog();
+            return Task.CompletedTask;
+        });
+        Action(reportActions,"Add Word evidence to Documents",()=>
+        {
+            var run = SelectedWord();
+            new ProjectDocumentsStore(analyses.DatabasePath).Add(Record.ProjectId, "Documents", [run.WordPath]);
+            return Task.CompletedTask;
+        });
+        Action(reportActions,"Export evidence package…",async()=>
+        {
+            var run = Selected();
+            var picker = new SaveFileDialog
+            {
+                Filter = "Evidence archives (*.zip)|*.zip", DefaultExt = ".zip",
+                AddExtension = true, OverwritePrompt = false, FileName = "Evidence-" + run.Id
+            };
+            if (picker.ShowDialog(this) != true) return;
+            await Task.Run(() => AnalysisEvidencePackage.Export(run, picker.FileName));
+            status.Text = "Saved " + picker.FileName;
+        });
+        Action(reportActions,"Compare Report Runs…",()=>
+        {
+            var run = Selected();
+            var candidates = reports.Load(Reference).Where(candidate => candidate.State == "Complete" &&
+                candidate.Kind == run.Kind && candidate.Id != run.Id).ToArray();
+            if (run.State != "Complete" || candidates.Length == 0)
+                throw new InvalidOperationException("Select a completed run with another completed run of the same report type.");
+            new ReportEvidenceComparisonWindow(run, candidates) { Owner = this }.ShowDialog();
+            return Task.CompletedTask;
+        });
         Action(reportActions,"Publish to Evernote…",()=>{var dialog=new ReportEvernoteWindow(Selected(),context){Owner=this};dialog.ShowDialog();return Task.CompletedTask;});
         Action(reportActions,"Refresh history",()=>{Reload();return Task.CompletedTask;});
         Closing+=(_,e)=>{if(operation!=null){operation.Cancel();e.Cancel=true;status.Text="Wait for the current operation to stop before closing.";}};
@@ -92,10 +143,28 @@ public sealed class AnalysisReportsWindow : Window
     private async Task Generate(AnalysisReportKind kind)
     {
         await Save();status.Text="Generating with MATLAB R2025b. Startup and PDF rendering can take a moment…";
-        var request=new AnalysisReportRequest(Reference,Record.Description,kind,Record.Settings.Reports,Record.Settings.Simulink.ModelPath);
+        var documentPath = (evidenceDocument.SelectedItem as EvidenceDocumentChoice)?.FilePath;
+        var artifacts = kind != AnalysisReportKind.LiveScriptPdf && documentPath is not null
+            ? new ProjectDocumentsStore(analyses.DatabasePath).ListArtifacts(Record.ProjectId, documentPath)
+                .Select(link => new ReportArtifact(link.Kind, link.SourcePath, link.Target, link.SectionAnchor,
+                    link.RequirementId, link.Revision, link.SourceHash, link.DiagramId, link.DiagramElement, link.Id)).ToArray()
+            : [];
+        var request=new AnalysisReportRequest(Reference,Record.Description,kind,Record.Settings.Reports,Record.Settings.Simulink.ModelPath,
+            kind != AnalysisReportKind.LiveScriptPdf && includeWord.IsChecked == true, artifacts);
         var run=await new AnalysisReportService().GenerateAsync(request,new MatlabSelectionStore().Load(Record.ProjectId),Path.Combine(AppContext.BaseDirectory,"tools","reports"),reports,operation!.Token);
-        status.Text="Created "+run.PdfPath+". "+run.Message;
+        status.Text="Created "+run.PdfPath+(string.IsNullOrEmpty(run.WordPath) ? "" : " and "+run.WordPath)+". "+run.Message;
     }
+    private sealed record EvidenceDocumentChoice(string Name, string? FilePath);
+
+    private AnalysisReportRun SelectedWord()
+    {
+        var run = Selected();
+        if (run.State != "Complete" || string.IsNullOrEmpty(run.WordPath) || string.IsNullOrEmpty(run.WordSha256))
+            throw new InvalidOperationException("Select a completed report run with Word evidence.");
+        ReportFiles.ValidateWord(run.WordPath, run.WordSha256);
+        return run;
+    }
+
     private sealed record Row(AnalysisReportRun Run){public override string ToString()=>Run.StartedUtc.ToLocalTime().ToString("g")+" | "+Run.Kind+" | "+Run.State+" | "+Run.Message;}
     private void Reload(){var id=(history.SelectedItem as Row)?.Run.Id;var rows=reports.Load(Reference).Select(x=>new Row(x)).ToArray();history.ItemsSource=rows;history.SelectedItem=rows.FirstOrDefault(x=>x.Run.Id==id)??rows.FirstOrDefault();}
     private AnalysisReportRun Selected()=>(history.SelectedItem as Row)?.Run??throw new InvalidOperationException("Select a report run.");
