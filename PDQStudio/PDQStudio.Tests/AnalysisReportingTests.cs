@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -76,6 +77,139 @@ public sealed class AnalysisReportingTests
     [Fact] public async Task WrongAppCannotPublishRun()
     {using var f=new Fixture();var run=await f.Generate();await Assert.ThrowsAsync<ArgumentException>(()=>f.Publish(run with{Object=run.Object with{AppId="RocketSim"}}));Assert.Equal(0,f.Cloud.Creates);}
 
+    [Fact]
+    public async Task WordAndPdfEvidenceArePersistedAndPackagedWithTheirHashes()
+    {
+        using var f = new Fixture();
+        var artifact = new ReportArtifact("MATLAB", f.Script, "input review", "Method", "REQ-1", "A",
+            ReportFiles.Hash(f.Script), "diagram-1", "Review");
+        var request = f.Request with
+        {
+            Kind = AnalysisReportKind.FormalReport,
+            IncludeWord = true,
+            Artifacts = [artifact]
+        };
+        var run = await f.Generate(request);
+        var stored = Assert.Single(f.Reports.Load(f.Object));
+        Assert.Equal(artifact, Assert.Single(stored.Request.Artifacts!));
+        Assert.Equal(ReportFiles.Hash(run.WordPath), stored.WordSha256);
+        var packagePath = Path.Combine(f.Root, "evidence.zip");
+        AnalysisEvidencePackage.Export(stored, packagePath);
+        using (var archive = ZipFile.OpenRead(packagePath))
+        {
+            Assert.Equal(new[] { "manifest.json", "report.docx", "report.pdf" },
+                archive.Entries.Select(entry => entry.FullName).OrderBy(name => name));
+            using var manifest = JsonDocument.Parse(archive.GetEntry("manifest.json")!.Open());
+            Assert.Equal(run.Id, manifest.RootElement.GetProperty("RunId").GetString());
+            Assert.Equal("diagram-1", manifest.RootElement.GetProperty("ArtifactLinks")[0].GetProperty("DiagramId").GetString());
+        }
+        File.AppendAllText(run.WordPath, "changed");
+        Assert.Throws<IOException>(() => AnalysisEvidencePackage.Export(stored, Path.Combine(f.Root, "changed.zip")));
+    }
+
+    [Fact]
+    public async Task SimulinkReportRetainsItsStructuredSnapshot()
+    {
+        using var f = new Fixture();
+        var model = Path.Combine(f.Root, "fixture.slx");
+        File.WriteAllText(model, "mock Simulink model");
+        var run = await f.Generate(f.Request with { Kind = AnalysisReportKind.SimulinkReport, SimulinkModelPath = model });
+        var stored = Assert.Single(f.Reports.Load(f.Object));
+        Assert.Equal(ReportFiles.Hash(run.ModelSnapshotPath), stored.ModelSnapshotSha256);
+
+        var archivePath = Path.Combine(f.Root, "simulink.zip");
+        AnalysisEvidencePackage.Export(stored, archivePath);
+        using var archive = ZipFile.OpenRead(archivePath);
+        Assert.NotNull(archive.GetEntry("model-snapshot.json"));
+    }
+
+    [Fact]
+    public async Task MissingWordOutputMarksTheRunAsAnError()
+    {
+        using var f = new Fixture();
+        f.Session.CreateWord = false;
+        await Assert.ThrowsAsync<IOException>(() => f.Generate(f.Request with
+            { Kind = AnalysisReportKind.FormalReport, IncludeWord = true }));
+        Assert.Equal("Error", Assert.Single(f.Reports.Load(f.Object)).State);
+    }
+
+    [Fact]
+    public void ArtifactLinksAreScopedToTheProjectAndRemovedWithTheDocument()
+    {
+        using var f = new Fixture();
+        var documents = new ProjectDocumentsStore(f.Database);
+        var documentPath = Path.Combine(f.Root, "description.docx");
+        documents.AddTemplated(f.Object.ProjectId, documentPath, "System Design");
+        documents.AddTemplated("other-project", documentPath, "System Design");
+        documents.AddArtifact(f.Object.ProjectId, documentPath, "MATLAB", f.Script,
+            "function", "Method", "REQ-1", "A", null, "");
+        var link = Assert.Single(new ProjectDocumentsStore(f.Database).ListArtifacts(f.Object.ProjectId, documentPath));
+        Assert.Equal(ReportFiles.Hash(f.Script), link.SourceHash);
+        Assert.Empty(documents.ListArtifacts("other-project", documentPath));
+
+        documents.RemoveFromProject(f.Object.ProjectId, documentPath);
+        Assert.Empty(documents.ListArtifacts(f.Object.ProjectId, documentPath));
+        Assert.Throws<InvalidOperationException>(() => documents.AddArtifact(f.Object.ProjectId,
+            documentPath, "MATLAB", f.Script, "", "", "", "", null, ""));
+        Assert.Single(documents.ListProject("other-project"));
+    }
+
+    [Theory]
+    [InlineData("SysMLStateMachineDiagram", ModelPairingKind.StateMachine)]
+    [InlineData("Internal Block", ModelPairingKind.InternalBlock)]
+    [InlineData("ClassDiagram", ModelPairingKind.Class)]
+    [InlineData("Sequence", ModelPairingKind.Sequence)]
+    public void PairingKindAcceptsStoredAndNativeNames(string nativeName, ModelPairingKind expected) =>
+        Assert.Equal(expected, ModelPairingInspector.Classify(nativeName));
+
+    [Fact]
+    public void PairingTargetResolvesAnExactIdAndRejectsAmbiguousPaths()
+    {
+        ModelPairingTarget[] targets = [new("first", "model:1", "model/State"), new("second", "model:2", "model/State")];
+        Assert.Equal(targets[0], ModelPairingInspector.Resolve(targets, "model:1"));
+        Assert.Null(ModelPairingInspector.Resolve(targets, "model/State"));
+        Assert.Null(ModelPairingInspector.Resolve(targets, "model:3"));
+    }
+
+    [Fact]
+    public void NativeDiagramRegistrationPreservesItsIdentityAndProjectScope()
+    {
+        using var f = new Fixture();
+        var documents = new ProjectDocumentsStore(f.Database);
+        var document = Path.Combine(f.Root, "design.docx");
+        var uModel = Path.Combine(f.Root, "design.ump");
+        documents.AddTemplated(f.Object.ProjectId, document, "Software Design");
+        var id = documents.RegisterPairingDiagram(f.Object.ProjectId, uModel, "native-diagram", "Classes", "ClassDiagram");
+        Assert.Equal(id, documents.RegisterPairingDiagram(f.Object.ProjectId, uModel, "native-diagram", "Updated", "ClassDiagram"));
+        var diagram = Assert.Single(documents.ListDiagramChoices(f.Object.ProjectId));
+        Assert.Equal("Updated", diagram.Title);
+        Assert.Equal("native-diagram", diagram.NativeId);
+        documents.AddArtifact(f.Object.ProjectId, document, "Simulink", f.Script,
+            "software/Monitor", "Design", "", "", diagram, "native-element");
+        var saved = Assert.Single(documents.ListArtifacts(f.Object.ProjectId, document));
+        Assert.Equal(id, saved.DiagramId);
+        Assert.Equal("native-element", saved.DiagramElement);
+        using (var connection = new Microsoft.Data.Sqlite.SqliteConnection(new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder
+            { DataSource = f.Database, Pooling = false }.ToString()))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = """
+                CREATE TABLE OOSEMCreatedDiagrams
+                (Id TEXT, Title TEXT, NativeType TEXT, UModelProjectPath TEXT, ProjectId TEXT, Status TEXT);
+                INSERT INTO OOSEMCreatedDiagrams VALUES ('oosem', 'State Model', 'State Machine', 'state.ump', 'project', 'Created');
+                """;
+            command.ExecuteNonQuery();
+        }
+        Assert.Contains(documents.ListDiagramChoices(f.Object.ProjectId), choice => choice.Id == "oosem");
+        Assert.Contains(documents.ListDiagramChoices(f.Object.ProjectId), choice => choice.Id == id);
+        Assert.Empty(documents.ListDiagramChoices("another-project"));
+        documents.AddTemplated("another-project", document, "Software Design");
+        Assert.Throws<InvalidOperationException>(() => documents.AddArtifact("another-project", document, "Simulink",
+            f.Script, "software/Monitor", "Design", "", "", diagram, "native-element"));
+        Assert.Empty(documents.ListArtifacts("another-project", document));
+    }
+
     private sealed class Fixture:IDisposable
     {
         public string Root=Path.Combine(Path.GetTempPath(),"pdq-report-"+Guid.NewGuid().ToString("N"));
@@ -93,12 +227,23 @@ public sealed class AnalysisReportingTests
     }
     private sealed class FakeMatlab:IMatlabSession
     {
-        public List<string> Commands=[];public bool CreatePdf=true,Stale;public string Error="";public Action? AfterGenerate;
+        public List<string> Commands=[];public bool CreatePdf=true,CreateWord=true,Stale;public string Error="";public Action? AfterGenerate;
         public bool IsAttachedToExistingInstance=>false;
         public string Execute(string command)
         {
             Commands.Add(command);var match=Regex.Match(command,"pdqGenerateReport\\('((?:''|[^'])*)'\\)");
-            if(match.Success){var run=IntegrationJson.Read<AnalysisReportRun>(File.ReadAllText(match.Groups[1].Value.Replace("''","'")));if(CreatePdf){File.WriteAllText(run.PdfPath,"%PDF-1.4\nreport fixture\n%%EOF");if(Stale)File.SetLastWriteTimeUtc(run.PdfPath,DateTime.UtcNow.AddDays(-1));}AfterGenerate?.Invoke();}return "";
+            if(match.Success){var run=IntegrationJson.Read<AnalysisReportRun>(File.ReadAllText(match.Groups[1].Value.Replace("''","'")));if(CreatePdf){File.WriteAllText(run.PdfPath,"%PDF-1.4\nreport fixture\n%%EOF");if(Stale)File.SetLastWriteTimeUtc(run.PdfPath,DateTime.UtcNow.AddDays(-1));}
+                if (CreateWord && !string.IsNullOrEmpty(run.WordPath))
+                {
+                    using var archive = ZipFile.Open(run.WordPath, ZipArchiveMode.Create);
+                    archive.CreateEntry("[Content_Types].xml");
+                    archive.CreateEntry("word/document.xml");
+                }
+                if (!string.IsNullOrEmpty(run.ModelSnapshotPath))
+                    File.WriteAllText(run.ModelSnapshotPath, """{"Solver":"FixedStepDiscrete","Blocks":[]}""");
+                AfterGenerate?.Invoke();
+            }
+            return "";
         }
         public string GetCharArray(string variableName)=>variableName==MatlabStageService.ErrorSentinel?Error:"2025b";
         public void Dispose(){}

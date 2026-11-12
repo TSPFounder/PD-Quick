@@ -17,7 +17,7 @@ public abstract class RestWorkProvider(HttpClient http) : IWorkProvider
         request.Headers.Authorization=new AuthenticationHeaderValue("Bearer",await TokenAsync(ct));
         if(requestId!=null) request.Headers.Add("X-Request-Id",requestId);
         if(headers!=null)foreach(var header in headers)request.Headers.Add(header.Key,header.Value);
-        if(body!=null) request.Content=JsonContent.Create(body);
+        if(body!=null) request.Content=body is HttpContent content ? content : JsonContent.Create(body);
         using var response=await Http.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,ct);
         if(response.StatusCode==HttpStatusCode.NotFound) throw new ProviderException("The linked item was deleted or is no longer accessible.",statusCode:404);
         if(response.StatusCode==HttpStatusCode.Unauthorized || response.StatusCode==HttpStatusCode.Forbidden) throw new ProviderException("Access expired or permission was denied. Reconnect the account and check destination permissions.",statusCode:(int)response.StatusCode);

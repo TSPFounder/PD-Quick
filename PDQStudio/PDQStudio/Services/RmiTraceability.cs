@@ -90,12 +90,13 @@ public static class RmiRequirementCatalog
     }
 }
 
-public enum RmiRoute { Pdq, Excel }
+public enum RmiRoute { Pdq, Excel, Word }
 
 /// <summary>One RMI link read from pdq_collect_links.m output.</summary>
 public sealed record RmiLink(string Sid, string ObjectPath, string ObjectType, string LinkType, string Document,
     string Location, string Description)
 {
+    public const string WordLinkType = "linktype_rmi_word";
     public const string ExcelLinkType = "linktype_rmi_excel";
 
     /// <summary>
@@ -106,6 +107,7 @@ public sealed record RmiLink(string Sid, string ObjectPath, string ObjectType, s
     public RmiRoute? Route =>
         LinkType == RmiRequirementCatalog.LinkType && HasId('@') ? RmiRoute.Pdq
         : IsExcel && HasId('?') ? RmiRoute.Excel
+        : LinkType == WordLinkType && HasId('?') && Guid.TryParseExact(Location[1..], "D", out _) ? RmiRoute.Word
         : null;
 
     /// <summary>The PD Quick RequirementID this link points at, by either route; null when Route is null.</summary>

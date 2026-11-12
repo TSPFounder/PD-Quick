@@ -16,6 +16,7 @@
          alone only reaches the executable, not a Window's title bar. -->
     <Resource Include="Resources\PDQStudio.ico" />
     <Resource Include="Resources\ComponentImages\*.png" />
+    <Content Include="../../Documents/Templates/*.dotx" Link="Documents/Templates/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />

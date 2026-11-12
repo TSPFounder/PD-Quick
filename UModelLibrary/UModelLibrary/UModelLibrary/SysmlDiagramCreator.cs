@@ -1,7 +1,10 @@
-﻿using UModelLib;
+using UModelLib;
 using System.Runtime.InteropServices;
 
 namespace SysML;
+
+public sealed record UModelDiagramReference(string Id, string Title, string Kind);
+public sealed record UModelElementReference(string Id, string Label);
 
 public sealed record SysmlDiagramKind(string Label, string ApiKind, string StoredKind);
 
@@ -172,6 +175,60 @@ public sealed class SysmlDiagramCreator : IDisposable
         if (!string.Equals((string)application!.ActiveDocument.FullName, projectPath, StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("UModel did not open the selected project.");
     }
+    public IReadOnlyList<UModelDiagramReference> ListSavedDiagrams(string projectPath)
+    {
+        OpenProject(projectPath);
+        dynamic diagrams = document!.GuiRoot.OwnedDiagrams;
+        var results = new List<UModelDiagramReference>();
+        for (var i = 1; i <= (int)diagrams.Count; i++)
+        {
+            dynamic diagram = diagrams.Item(i);
+            results.Add(new((string)diagram.UUID, (string)diagram.Name, (string)diagram.KindName));
+        }
+        return results;
+    }
+
+    public IReadOnlyList<UModelElementReference> ListDiagramElements(string projectPath, string title, string nativeId)
+    {
+        dynamic diagram = FindSavedDiagram(projectPath, title, nativeId);
+        dynamic links = diagram.GuiLinks;
+        var results = new Dictionary<string, UModelElementReference>(StringComparer.OrdinalIgnoreCase);
+        for (var i = 1; i <= (int)links.Count; i++)
+        {
+            dynamic link = links.Item(i);
+            if ((object)link is not IUMLGuiLink guiLink || guiLink.Element is not IUMLElement element) continue;
+            var label = element is IUMLNamedElement named ? named.Name : "";
+            var id = (string)element.UUID;
+            if (!string.IsNullOrEmpty(id))
+                results.TryAdd(id, new(id, $"{element.KindName} | {label}"));
+        }
+        return results.Values.ToArray();
+    }
+
+    public void OpenSavedDiagram(string projectPath, string title, string nativeId)
+    {
+        dynamic diagram = FindSavedDiagram(projectPath, title, nativeId);
+        document!.OpenDiagram(diagram);
+    }
+
+    private dynamic FindSavedDiagram(string projectPath, string title, string nativeId)
+    {
+        OpenProject(projectPath);
+        dynamic diagrams = document!.GuiRoot.OwnedDiagrams;
+        object? match = null;
+        for (var i = 1; i <= (int)diagrams.Count; i++)
+        {
+            dynamic diagram = diagrams.Item(i);
+            var same = string.IsNullOrEmpty(nativeId)
+                ? string.Equals((string)diagram.Name, title, StringComparison.Ordinal)
+                : string.Equals((string)diagram.UUID, nativeId, StringComparison.OrdinalIgnoreCase);
+            if (!same) continue;
+            if (match is not null) throw new InvalidOperationException("More than one native diagram matches the saved link.");
+            match = diagram;
+        }
+        return match ?? throw new InvalidOperationException("The linked diagram could not be found in its UModel project.");
+    }
+
     private void EnsureProject(string projectPath)
     {
         if (document is not null)

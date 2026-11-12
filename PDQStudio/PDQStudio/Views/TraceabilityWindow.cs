@@ -60,6 +60,7 @@ public sealed class TraceabilityWindow : Window
         AddColumn(_rows, "Requirement", nameof(RmiTraceRow.Title), 260);
         AddColumn(_rows, "pdq", nameof(RmiTraceRow.PdqCount), 45);
         AddColumn(_rows, "Excel", nameof(RmiTraceRow.ExcelCount), 50);
+        AddColumn(_rows, "Word", nameof(RmiTraceRow.WordCount), 50);
         AddColumn(_rows, "Linked objects", nameof(RmiTraceRow.ObjectsText), 330);
         AddColumn(_rows, "ID", nameof(RmiTraceRow.RequirementId), 120);
         var untraced = new DataTrigger { Binding = new Binding(nameof(RmiTraceRow.IsTraced)), Value = false };

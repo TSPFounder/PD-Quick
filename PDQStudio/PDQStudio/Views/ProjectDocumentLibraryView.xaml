@@ -1,0 +1,42 @@
+<UserControl x:Class="PDQStudio.Views.ProjectDocumentLibraryView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Border Background="{StaticResource DwmCardBrush}" CornerRadius="6" Padding="20" Margin="0 16 0 0">
+        <DockPanel>
+            <StackPanel DockPanel.Dock="Top">
+                <TextBlock Text="Documents" FontSize="18" FontWeight="SemiBold" Foreground="#E0E4EC"/>
+                <TextBlock Text="Template type" Style="{StaticResource MutedLabelStyle}" Margin="0 12 0 4"/>
+                <ComboBox x:Name="TemplateType" DisplayMemberPath="Name" SelectionChanged="TemplateType_SelectionChanged"
+                          AutomationProperties.Name="Document template type" MaxWidth="430" HorizontalAlignment="Stretch"/>
+                <WrapPanel Margin="0 12 0 12">
+                    <Button x:Name="AddDocument" Content="Add" Click="Add_Click" Style="{StaticResource PrimaryButtonStyle}"
+                            IsEnabled="False" Margin="0 0 8 0" ToolTip="Create a Word document from the selected template"/>
+                    <Button x:Name="OpenDocument" Content="Open" Click="Open_Click" Style="{StaticResource GhostButtonStyle}"
+                            IsEnabled="False" Margin="0 0 8 0"/>
+                    <Button x:Name="PreviewHtml" Content="HTML Preview…" Click="PreviewHtml_Click"
+                            Style="{StaticResource GhostButtonStyle}" IsEnabled="False" Margin="0 0 8 0"/>
+                    <Button x:Name="LinkedArtifacts" Content="Linked Artifacts…" Click="LinkedArtifacts_Click"
+                            Style="{StaticResource GhostButtonStyle}" IsEnabled="False" Margin="0 0 8 0"/>
+                    <Button Content="Evidence Coverage…" Click="EvidenceCoverage_Click"
+                            Style="{StaticResource GhostButtonStyle}" Margin="0 0 8 0"/>
+                    <Button x:Name="RemoveDocument" Content="Remove" Click="Remove_Click" Style="{StaticResource GhostButtonStyle}"
+                            IsEnabled="False" ToolTip="Remove the document's links from this project and keep the file"/>
+                </WrapPanel>
+            </StackPanel>
+            <TextBlock DockPanel.Dock="Bottom" x:Name="Status" Style="{StaticResource MutedLabelStyle}"
+                       TextWrapping="Wrap" Margin="0 8 0 0"/>
+            <ListBox x:Name="Documents" AutomationProperties.Name="Project documents"
+                     SelectionChanged="Documents_SelectionChanged" HorizontalContentAlignment="Stretch"
+                     Background="Transparent" Foreground="#E0E4EC">
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <StackPanel Margin="8" ToolTip="{Binding FilePath}">
+                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                            <TextBlock Text="{Binding TemplateName, TargetNullValue='Linked file'}" Style="{StaticResource MutedLabelStyle}"/>
+                        </StackPanel>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </DockPanel>
+    </Border>
+</UserControl>

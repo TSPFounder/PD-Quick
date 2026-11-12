@@ -77,4 +77,11 @@
     <Compile Include="..\tools\UavOosemSeed\UavUModelDiagrams.cs" Link="UavUModelDiagrams.cs" />
     <None Include="Fixtures\uav_baseline.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../PDQStudio/Services/ProjectDocumentsStore.cs" Link="ProjectDocumentsStore.cs" />
+    <Compile Include="../PDQStudio/Services/ProjectDocumentArtifacts.cs" Link="ProjectDocumentArtifacts.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../PDQStudio/Services/ProjectHtmlPublications.cs" Link="ProjectHtmlPublications.cs" />
+  </ItemGroup>
 </Project>
