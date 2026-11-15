@@ -5,9 +5,9 @@ namespace PDQStudio.Services;
 
 internal sealed record ProjectDocumentArtifact(string Id, string Kind, string SourcePath, string Target,
     string SectionAnchor, string RequirementId, string Revision, string SourceHash,
-    string DiagramId, string DiagramElement)
+    string DiagramId, string DiagramElement, bool IsNative = false)
 {
-    public string Label => $"{Kind} · {Path.GetFileName(SourcePath)}";
+    public string Label => IsNative ? $"{Kind} · {Target}" : $"{Kind} · {Path.GetFileName(SourcePath)}";
 }
 
 internal sealed partial class ProjectDocumentsStore
@@ -17,10 +17,13 @@ internal sealed partial class ProjectDocumentsStore
         using var connection = Open();
         using var command = connection.CreateCommand();
         command.CommandText = """
-            SELECT a.Id, a.Kind, a.SourcePath, a.Target, a.SectionAnchor, a.RequirementId, a.Revision,
-                a.SourceHash, COALESCE(d.DiagramId, ''), COALESCE(d.DiagramElement, '')
+            SELECT a.Id, a.Kind, CASE WHEN a.Revision = '' THEN COALESCE(t.Locator, a.SourcePath) ELSE a.SourcePath END,
+                COALESCE(t.Name, a.Target), a.SectionAnchor, a.RequirementId, a.Revision,
+                a.SourceHash, COALESCE(d.DiagramId, ''), COALESCE(d.DiagramElement, ''), t.Id IS NOT NULL
             FROM ProjectDocumentArtifacts a
             LEFT JOIN ProjectDocumentDiagramLinks d ON a.Id = d.ArtifactId
+            LEFT JOIN ProjectNativeDocumentLinks n ON a.Id = n.ArtifactId
+            LEFT JOIN ProjectNativeDocumentTargets t ON t.Id = n.TargetId
             WHERE a.ProjectId = $project AND a.DocumentPath = $document
             ORDER BY a.Kind, a.SourcePath COLLATE NOCASE, a.Target;
             """;
@@ -31,7 +34,7 @@ internal sealed partial class ProjectDocumentsStore
         while (reader.Read())
             results.Add(new(reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetString(3),
                 reader.GetString(4), reader.GetString(5), reader.GetString(6), reader.GetString(7),
-                reader.GetString(8), reader.GetString(9)));
+                reader.GetString(8), reader.GetString(9), reader.GetBoolean(10)));
         return results;
     }
 

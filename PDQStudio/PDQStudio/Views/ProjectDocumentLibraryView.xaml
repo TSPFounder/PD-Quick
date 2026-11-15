@@ -13,6 +13,8 @@
                             IsEnabled="False" Margin="0 0 8 0" ToolTip="Create a Word document from the selected template"/>
                     <Button x:Name="OpenDocument" Content="Open" Click="Open_Click" Style="{StaticResource GhostButtonStyle}"
                             IsEnabled="False" Margin="0 0 8 0"/>
+                    <Button x:Name="RenameDocument" Content="Rename…" Click="Rename_Click"
+                            Style="{StaticResource GhostButtonStyle}" IsEnabled="False" Margin="0 0 8 0"/>
                     <Button x:Name="PreviewHtml" Content="HTML Preview…" Click="PreviewHtml_Click"
                             Style="{StaticResource GhostButtonStyle}" IsEnabled="False" Margin="0 0 8 0"/>
                     <Button x:Name="LinkedArtifacts" Content="Linked Artifacts…" Click="LinkedArtifacts_Click"

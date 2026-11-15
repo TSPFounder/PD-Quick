@@ -30,7 +30,8 @@ internal sealed class ProjectDocumentArtifactsWindow : Window
         panel.Children.Add(artifacts);
         var details = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 8) };
         form.Children.Add(details);
-        var kinds = new ComboBox { ItemsSource = new[] { "MATLAB", "Simulink", "Simscape", "UModel", "UModel figure" }, SelectedIndex = 0 };
+        var kinds = new ComboBox { ItemsSource = new[] { "MATLAB", "Simulink", "Simscape", "UModel", "UModel figure" }
+            .Concat(NativeDocumentTarget.Kinds).ToArray(), SelectedIndex = 0 };
         form.Children.Add(new TextBlock { Text = "Artifact type" });
         form.Children.Add(kinds);
         var diagrams = store.ListDiagramChoices(projectId);
@@ -50,7 +51,7 @@ internal sealed class ProjectDocumentArtifactsWindow : Window
         var section = Field("Word section or bookmark");
         var target = Field("Model element, function, run ID, or diagram ID");
         var requirement = Field("Requirement ID");
-        var revision = Field("Source revision");
+        var revision = Field("Source revision (blank for a live Fusion or Unreal link)");
         var buttons = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
         form.Children.Add(buttons);
         var status = new TextBlock { TextWrapping = TextWrapping.Wrap };
@@ -133,6 +134,20 @@ internal sealed class ProjectDocumentArtifactsWindow : Window
         Button("Add Link…", () =>
         {
             var kind = (string)kinds.SelectedItem;
+            if (NativeDocumentTarget.Kinds.Contains(kind))
+            {
+                var nativePicker = new OpenFileDialog { Title = "Select a target exported from the editor", Filter = "Editor target|*.dwm-target.json" };
+                if (nativePicker.ShowDialog(this) != true) return;
+                var nativeTarget = NativeDocumentTarget.Read(nativePicker.FileName, kind);
+                var sourceRevision = revision.Text.Trim();
+                if (sourceRevision.Length > 0 && kind == "Fusion Design or Drawing")
+                    sourceRevision = nativeTarget.Revision.Length > 0
+                        ? nativeTarget.Revision : throw new InvalidOperationException("Save and export a versioned Fusion target first.");
+                store.AddNativeArtifact(projectId, document.FilePath, nativeTarget,
+                    section.Text.Trim(), requirement.Text.Trim(), sourceRevision);
+                Reload();
+                return;
+            }
             var diagram = diagramPicker.SelectedItem as ProjectDiagramChoice;
             if (diagram?.Id == "") diagram = null;
             var picker = new OpenFileDialog
@@ -159,9 +174,21 @@ internal sealed class ProjectDocumentArtifactsWindow : Window
                 requirement.Text.Trim(), revision.Text.Trim(), diagram, diagramElement.Text.Trim());
             Reload();
         });
+        Button("Drawing Views…", () =>
+        {
+            var artifact = Selected();
+            if (!artifact.IsNative || artifact.Kind != "Fusion Design or Drawing")
+                throw new InvalidOperationException("Select a Fusion drawing link first.");
+            new FusionDrawingViewsWindow(store, projectId, document, artifact) { Owner = this }.ShowDialog();
+        });
         Button("Open Source", () =>
         {
             var artifact = Selected();
+            if (artifact.IsNative)
+            {
+                NativeDocumentTarget.Open(artifact.Kind, artifact.SourcePath);
+                return;
+            }
             if (!File.Exists(artifact.SourcePath))
                 throw new FileNotFoundException("The linked source is missing.", artifact.SourcePath);
             using var process = Process.Start(new ProcessStartInfo(artifact.SourcePath) { UseShellExecute = true });
@@ -186,7 +213,8 @@ internal sealed class ProjectDocumentArtifactsWindow : Window
                 details.Text = "";
                 return;
             }
-            var state = !File.Exists(artifact.SourcePath) ? "Missing" :
+            var state = artifact.IsNative ? (artifact.Revision.Length == 0 ? "Live link" : "Recorded revision") :
+                !File.Exists(artifact.SourcePath) ? "Missing" :
                 ReportFiles.Hash(artifact.SourcePath) == artifact.SourceHash ? "Matches linked version" : "Changed since linked";
             details.Text = $"{state} — {artifact.SourcePath}\n" +
                 $"Target {artifact.Target} | Word section {artifact.SectionAnchor} | Requirement {artifact.RequirementId} | Revision {artifact.Revision}\n" +

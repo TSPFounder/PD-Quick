@@ -210,6 +210,90 @@ public sealed class AnalysisReportingTests
         Assert.Empty(documents.ListArtifacts("another-project", document));
     }
 
+    [Theory]
+    [InlineData("Analysis Notebook", "Analysis")]
+    [InlineData("Analysis Report", "Analysis")]
+    [InlineData("Mission Needs Analysis", "Missions")]
+    [InlineData("System Requirements Specification", "Requirements")]
+    [InlineData("As-Is System Analysis", "Systems")]
+    [InlineData("Software Design Description", "Designs")]
+    [InlineData("Verification & Validation Report", "Simulations")]
+    [InlineData("Production Report", "Make")]
+    [InlineData("Communications Plan", null)]
+    public void DocumentsCreatedFromTemplatesAppearOnTheAssociatedTab(string template, string? section)
+    {
+        using var f = new Fixture();
+        var store = new ProjectDocumentsStore(f.Database);
+        var path = Path.Combine(f.Root, "Custom document name.docx");
+        store.AddTemplated("project", path, template);
+        Assert.Equal(template, Assert.Single(store.ListProject("project")).TemplateName);
+        if (section is null)
+            Assert.Empty(store.List("project", "Analysis"));
+        else
+        {
+            Assert.Equal(path, Assert.Single(store.List("project", section)).FilePath);
+            store.Add("project", section, [path]);
+            Assert.Single(store.List("project", section));
+            Assert.Empty(store.List("other-project", section));
+            store.Remove("project", section, path);
+            Assert.Empty(store.List("project", section));
+            Assert.Single(store.ListProject("project"));
+        }
+    }
+
+    [Fact]
+    public void ExistingAnalysisNotebooksAreBackfilledOnceWithoutOverridingTabRemoval()
+    {
+        using var f = new Fixture();
+        var path = Path.Combine(f.Root, "Existing notebook.docx");
+        using (var connection = new Microsoft.Data.Sqlite.SqliteConnection(new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder
+            { DataSource = f.Database, Pooling = false }.ToString()))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = """
+                CREATE TABLE ProjectDocuments (ProjectId TEXT NOT NULL, Section TEXT NOT NULL,
+                    FilePath TEXT NOT NULL COLLATE NOCASE, PRIMARY KEY (ProjectId, Section, FilePath));
+                CREATE TABLE ProjectDocumentTypes (ProjectId TEXT NOT NULL, FilePath TEXT NOT NULL COLLATE NOCASE,
+                    TemplateName TEXT NOT NULL, PRIMARY KEY (ProjectId, FilePath));
+                INSERT INTO ProjectDocuments VALUES ('project', 'Documents', $path), ('project', 'Missions', $path);
+                INSERT INTO ProjectDocumentTypes VALUES ('project', $path, 'analysis notebook');
+                """;
+            command.Parameters.AddWithValue("$path", path);
+            command.ExecuteNonQuery();
+        }
+
+        var store = new ProjectDocumentsStore(f.Database);
+        Assert.Equal(path, Assert.Single(store.List("project", "Analysis")).FilePath);
+        Assert.Single(store.List("project", "Missions"));
+        Assert.Single(store.ListProject("project"));
+        store.Remove("project", "Analysis", path);
+        Assert.Empty(new ProjectDocumentsStore(f.Database).List("project", "Analysis"));
+        Assert.Single(store.ListProject("project"));
+    }
+
+    [Fact]
+    public void WordEvidenceIsLinkedToAnalysisAndNotifiesAfterSaving()
+    {
+        using var f = new Fixture();
+        var store = new ProjectDocumentsStore(f.Database);
+        var path = Path.Combine(f.Root, "report.docx");
+        var notifications = 0;
+        ProjectDocumentsStore.LinksChanged += Observe;
+        try { store.AddAnalysisEvidence("project", path); }
+        finally { ProjectDocumentsStore.LinksChanged -= Observe; }
+
+        Assert.Equal(1, notifications);
+        Assert.Equal(path, Assert.Single(store.ListProject("project")).FilePath);
+
+        void Observe(string database, string project)
+        {
+            if (database != f.Database || project != "project") return;
+            notifications++;
+            Assert.Equal(path, Assert.Single(new ProjectDocumentsStore(database).List(project, "Analysis")).FilePath);
+        }
+    }
+
     private sealed class Fixture:IDisposable
     {
         public string Root=Path.Combine(Path.GetTempPath(),"pdq-report-"+Guid.NewGuid().ToString("N"));

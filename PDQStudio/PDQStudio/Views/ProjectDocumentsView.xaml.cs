@@ -32,7 +32,12 @@ public partial class ProjectDocumentsView : UserControl
     public ProjectDocumentsView()
     {
         InitializeComponent();
-        Loaded += (_, _) => Reload();
+        Loaded += (_, _) =>
+        {
+            ProjectDocumentsStore.LinksChanged += RefreshLinks;
+            Reload();
+        };
+        Unloaded += (_, _) => ProjectDocumentsStore.LinksChanged -= RefreshLinks;
     }
 
     private static void ScopeChanged(DependencyObject sender, DependencyPropertyChangedEventArgs e)
@@ -43,14 +48,27 @@ public partial class ProjectDocumentsView : UserControl
 
     private bool HasScope => !string.IsNullOrWhiteSpace(ProjectId) && !string.IsNullOrWhiteSpace(Section);
 
+    private void RefreshLinks(string database, string project)
+    {
+        if (!string.Equals(database, store.DatabasePath, StringComparison.OrdinalIgnoreCase)) return;
+        _ = Dispatcher.InvokeAsync(() =>
+        {
+            if (IsLoaded && project == ProjectId) Reload();
+        });
+    }
+
     private void Reload()
     {
+        var selectedPath = (DocumentList.SelectedItem as ProjectDocument)?.FilePath;
         DocumentList.ItemsSource = null;
         Run(() =>
         {
-            if (HasScope)
-                DocumentList.ItemsSource = store.List(ProjectId, Section)
-                    .OrderBy(document => document.Name, StringComparer.OrdinalIgnoreCase).ToArray();
+            if (!HasScope) return;
+            var documents = store.List(ProjectId, Section)
+                .OrderBy(document => document.Name, StringComparer.OrdinalIgnoreCase).ToArray();
+            DocumentList.ItemsSource = documents;
+            DocumentList.SelectedItem = documents.FirstOrDefault(document =>
+                string.Equals(document.FilePath, selectedPath, StringComparison.OrdinalIgnoreCase));
         });
     }
 
@@ -62,7 +80,6 @@ public partial class ProjectDocumentsView : UserControl
             var picker = new OpenFileDialog { Title = "Select documents", Multiselect = true, CheckFileExists = true };
             if (picker.ShowDialog(Window.GetWindow(this)) != true) return;
             store.Add(ProjectId, Section, picker.FileNames);
-            Reload();
         });
     }
 
@@ -83,7 +100,6 @@ public partial class ProjectDocumentsView : UserControl
         Run(() =>
         {
             store.Remove(ProjectId, Section, document.FilePath);
-            Reload();
         });
     }
 

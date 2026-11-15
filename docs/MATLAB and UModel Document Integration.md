@@ -96,3 +96,41 @@ Add **Publish to SharePoint** in the preview. Reuse the app's connected Microsof
 1. **Link and navigate.** Pilot the System & Subsystem Design Description, Analysis Report, and V&V Report. Add links from their Documents tab entries to one subsystem, one MATLAB source, one saved Simscape run, and one UModel figure. Verify that links resolve after moving a project and that an unresolved target is visible.
 2. **Publish and refresh.** Generate a Word evidence appendix and a PDF from the same approved snapshot in both applications. Check diagram readability, captions, units, requirement links, and preservation of manual edits. Confirm that the archived report still opens after a source changes.
 3. **Check legacy and automation paths.** Import R2011a trace data and confirm the original model hash is unchanged. Test behavior with a missing toolbox or image. Add UModel export automation only after it can associate each exported image with the correct source diagram.
+
+## Fusion and Unreal document links
+
+Use **Documents → Linked Artifacts** to link a document to a Fusion project, design or drawing, or an Unreal project, asset or level. Both editors read the links from the app's SQLite project database. A document can link to several targets, and each target can have several documents.
+
+1. In Fusion, install the add-in from **tools/Fusion/DWMDocumentLinks** in **Scripts and Add-Ins**. Run it and use **Export Project Document Target** or **Export Design Document Target** in the Design workspace. Save the design or drawing before exporting it.
+2. In Unreal, enable the supplied **PDQuickFacility** editor bridge. In the **Tools** menu, choose **Export Project Document Target** or select a single asset or level in the Content Browser and choose **Export Selected Asset Document Target**. The Output Log shows the exported file location.
+3. In RocketSim or PD Quick, select a document and open **Linked Artifacts**. Choose the matching target type and select the exported file with **Add Link**. The exported file transfers the target identity. SQLite stores the relationship, optional Word bookmark or section, and requirement ID.
+4. In either editor, use **Project Linked Documents** or the design or selected-asset **Linked Documents** command. The browser lists the documents from both default app databases, including their current local paths. File links follow the browser's settings. To use a custom database, start the editor with **DWM_DOCUMENT_DATABASES** set to the semicolon-separated absolute database paths.
+
+### Identity and revision handling
+
+- Fusion uses the hub and project IDs plus the DataFile lineage ID for designs and drawings. Leave **Source Revision** blank for a live link. Enter a value when adding a pinned Fusion design link to use the exact version from the export. The editor shows pinned links in the corresponding version context. The desktop Open Source action uses the exported Autodesk web link when one is available. Open the version from Fusion's version history if the web link opens the current design.
+- Unreal uses a project UUID saved in **Config/DWMDocumentProjectId.txt** and a UUID in the asset metadata. Commit the identity file and saved assets so checkouts resolve the same links. Give independent forks a new project UUID. Clear inherited **DWM.DocumentTargetId** metadata on a duplicate before registering it separately. An asset retains its link when moved. Re-import the target to refresh its last known locator. An Unreal revision records provenance for a later source-control lookup.
+- A document receives a stable ID when it first gets a native link. The existing rename transaction updates its database path. Re-importing a target refreshes its live locator without adding a duplicate relationship. Removing the link in either desktop app removes it from that app's editor results.
+- The Documents tab provides HTML preview and SharePoint publication. A later team deployment could serve the catalog over an authenticated API, add a Fusion palette and Unreal docked tab, and resolve the authorized SharePoint publication directly.
+
+For acceptance testing, link a System & Subsystem Design Description to a Fusion design and an Unreal level, then rename the Word document. Check that both editor lists show the renamed file. Move the Unreal level and save a new Fusion version. The Unreal link should resolve from its UUID, and the Fusion view should show live links plus pinned links for the selected version.
+
+- [Fusion file and version IDs](https://help.autodesk.com/cloudhelp/ENU/Fusion-360-API/files/core_DataFile.htm)
+- [Fusion project IDs](https://help.autodesk.com/cloudhelp/ENU/Fusion-360-API/files/core_DataProject_id.htm)
+- [Unreal asset metadata](https://dev.epicgames.com/documentation/en-us/unreal-engine/asset-metadata-in-unreal-engine)
+
+## Insert Fusion drawing views in Word, PDF, and HTML
+
+Use a saved Fusion drawing as the source for the assembly views, sections, and details in project documents. Pilot the workflow with an assembly overview and one dimensioned section in the System & Subsystem Design Description.
+
+1. Open and save the drawing in Fusion. Select the sheet and run **Export Drawing Sheet for Documents** from the drawing add-in. Keep the PDF, drawing link JSON, and sheet manifest together. The PDF retains the full sheet and its line weights. [Fusion PDF export](https://help.autodesk.com/cloudhelp/ENU/Fusion-360-API/files/ExportPDFSample_Sample.htm)
+2. In RocketSim or PD Quick, open **Documents → Linked Artifacts** and add the exported drawing target if it is new. Use **Fusion Design or Drawing** and select the target JSON. Select that link and open **Drawing Views**. Load the sheet manifest, drag a crop or choose the full sheet, and preview the result. Check the callouts, units, and tolerances before inserting.
+3. Specify a Word bookmark at the top level of the document or leave the bookmark blank to append the figure. Enter the caption and alt text. For a clickable **Open Full Drawing** link in every format, supply the HTTPS URL of the archived, revision-specific full-sheet PDF in SharePoint or another authorized document library.
+4. Open **HTML Preview** to review the embedded drawing. Use **Enlarge drawing** to see the full-resolution crop in modern browsers, including on the iPad. The HTML snapshot can be saved or published through the existing SharePoint workflow.
+5. Use **Export Document PDF** for the PDF reading copy. This requires desktop Microsoft Word. To include the original sheets as full-size appendix pages, install qpdf on PATH or set DWM_QPDF_PATH to its executable. The optional published full-sheet URL remains the caption link. [qpdf page selection](https://qpdf.readthedocs.io/en/stable/cli.html#page-selection)
+
+### Refresh a drawing view
+
+Select an inserted figure in **Drawing Views**, load the replacement sheet, and compare the inserted and replacement version labels. The saved crop is applied to the replacement sheet as a starting point. Preview and adjust it if the layout moved, then use **Insert / Refresh**. A link pinned to a Fusion revision accepts that revision only. Use a live source link for a working document that needs to advance to newer Fusion revisions.
+
+SQLite stores the drawing link, version, sheet name, crop, caption, alt text, Word anchor, optional publication URL, and file hashes. Full-sheet PDFs and PNGs are stored by content hash under **DocumentEvidence/Fusion** beside the database. Project backups should include that folder. Refresh replaces the tagged figure block in the editable DOCX and records a new capture. Save released DOCX, PDF, and HTML copies under versioned names before refreshing the working document. The saved copies carry their embedded figures and the associated full-sheet URL.

@@ -1,0 +1,10 @@
+{
+  "autodeskProduct": "Fusion360",
+  "type": "addin",
+  "id": "c8ff1698-2d9a-4d88-8037-f64edf163480",
+  "author": "DWM",
+  "description": {"": "Database-backed Fusion project and design document links"},
+  "version": "1.0.0",
+  "runOnStartup": false,
+  "supportedOS": "windows"
+}

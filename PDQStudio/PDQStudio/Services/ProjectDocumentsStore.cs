@@ -12,6 +12,21 @@ internal sealed partial class ProjectDocumentsStore(string? databasePath = null)
 {
     private readonly string database = Path.GetFullPath(databasePath ?? SystemsLibraryStore.DefaultPath);
     internal string DatabasePath => database;
+    internal static event Action<string, string>? LinksChanged;
+
+    private static readonly (string Section, string[] Templates)[] TemplateSections =
+    [
+        ("Missions", ["Mission Needs Analysis", "Stakeholder Analysis", "Concept of Operations"]),
+        ("Requirements", ["Business Process Requirements", "Mission Requirements Specification",
+            "System Requirements Specification", "Interface Requirements Specification", "Requirements Analysis", "SRR"]),
+        ("Systems", ["As-Is System Analysis", "Operations Manual"]),
+        ("Designs", ["System & Subsystem Design Description", "Software Design Description", "Database Design Description",
+            "Interface Design Description", "Design Notebook", "Design Report", "PDR", "CDR"]),
+        ("Analysis", ["Analysis Notebook", "Analysis Report", "Analysis & Optimization Plan", "Analysis of Alternatives",
+            "Risk Analysis", "Change Impact Analysis"]),
+        ("Simulations", ["Verification & Validation Plan", "Verification & Validation Report"]),
+        ("Make", ["Concept of Manufacture", "Production Report", "Inspection Instructions", "Inspection Report"])
+    ];
 
     public IReadOnlyList<ProjectDocument> List(string projectId, string section)
     {
@@ -52,9 +67,14 @@ internal sealed partial class ProjectDocumentsStore(string? databasePath = null)
         AddLinks(projectId, section, files, null);
 
     public void AddTemplated(string projectId, string file, string templateName) =>
-        AddLinks(projectId, "Documents", [file], templateName);
+        AddLinks(projectId, "Documents", [file], templateName, TemplateSections.FirstOrDefault(route =>
+            route.Templates.Contains(templateName, StringComparer.OrdinalIgnoreCase)).Section);
 
-    private void AddLinks(string projectId, string section, IEnumerable<string> files, string? templateName)
+    public void AddAnalysisEvidence(string projectId, string file) =>
+        AddLinks(projectId, "Documents", [file], null, "Analysis");
+
+    private void AddLinks(string projectId, string section, IEnumerable<string> files, string? templateName,
+        string? associatedSection = null)
     {
         var paths = files.Select(Path.GetFullPath).ToArray();
         using var connection = Open();
@@ -71,7 +91,13 @@ internal sealed partial class ProjectDocumentsStore(string? databasePath = null)
         foreach (var file in paths)
         {
             path.Value = file;
+            command.Parameters["$section"].Value = section;
             command.ExecuteNonQuery();
+            if (associatedSection is not null)
+            {
+                command.Parameters["$section"].Value = associatedSection;
+                command.ExecuteNonQuery();
+            }
         }
         if (templateName is not null)
         {
@@ -85,6 +111,7 @@ internal sealed partial class ProjectDocumentsStore(string? databasePath = null)
             command.ExecuteNonQuery();
         }
         transaction.Commit();
+        LinksChanged?.Invoke(database, projectId);
     }
 
     public void Remove(string projectId, string section, string file)
@@ -97,7 +124,8 @@ internal sealed partial class ProjectDocumentsStore(string? databasePath = null)
             """;
         BindScope(command, projectId, section);
         command.Parameters.AddWithValue("$path", file);
-        command.ExecuteNonQuery();
+        if (command.ExecuteNonQuery() > 0)
+            LinksChanged?.Invoke(database, projectId);
     }
 
     public void RemoveFromProject(string projectId, string file)
@@ -112,11 +140,13 @@ internal sealed partial class ProjectDocumentsStore(string? databasePath = null)
             DELETE FROM ProjectDocumentDiagramLinks WHERE ArtifactId IN
                 (SELECT Id FROM ProjectDocumentArtifacts WHERE ProjectId = $project AND DocumentPath = $path);
             DELETE FROM ProjectDocumentArtifacts WHERE ProjectId = $project AND DocumentPath = $path;
+            DELETE FROM ProjectDocumentIdentities WHERE ProjectId = $project AND FilePath = $path;
             """;
         command.Parameters.AddWithValue("$project", projectId);
         command.Parameters.AddWithValue("$path", file);
         command.ExecuteNonQuery();
         transaction.Commit();
+        LinksChanged?.Invoke(database, projectId);
     }
 
     private SqliteConnection Open()
@@ -175,6 +205,7 @@ internal sealed partial class ProjectDocumentsStore(string? databasePath = null)
                     PublishedUtc TEXT NOT NULL,
                     PRIMARY KEY (ProjectId, DocumentPath, AccountId, LibraryId, HtmlHash)
                 );
+                CREATE TABLE IF NOT EXISTS ProjectDocumentMigrations (Name TEXT PRIMARY KEY);
                 CREATE TABLE IF NOT EXISTS ProjectDocumentTypes (
                     ProjectId TEXT NOT NULL,
                     FilePath TEXT NOT NULL COLLATE NOCASE,
@@ -183,6 +214,9 @@ internal sealed partial class ProjectDocumentsStore(string? databasePath = null)
                 );
                 """;
             command.ExecuteNonQuery();
+            command.CommandText = NativeLinkSchema;
+            command.ExecuteNonQuery();
+            AssignExistingTemplates(connection);
             return connection;
         }
         catch
@@ -190,6 +224,35 @@ internal sealed partial class ProjectDocumentsStore(string? databasePath = null)
             connection.Dispose();
             throw;
         }
+    }
+
+    private static void AssignExistingTemplates(SqliteConnection connection)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT 1 FROM ProjectDocumentMigrations WHERE Name = 'TemplateSectionsV1';";
+        if (command.ExecuteScalar() is not null) return;
+
+        using var transaction = connection.BeginTransaction();
+        command.Transaction = transaction;
+        command.CommandText = "INSERT OR IGNORE INTO ProjectDocumentMigrations (Name) VALUES ('TemplateSectionsV1');";
+        if (command.ExecuteNonQuery() > 0)
+        {
+            foreach (var (section, templates) in TemplateSections)
+            {
+                command.Parameters.Clear();
+                command.Parameters.AddWithValue("$section", section);
+                var names = templates.Select((template, index) => command.Parameters.AddWithValue("$template" + index, template).ParameterName);
+                command.CommandText = $"""
+                    INSERT OR IGNORE INTO ProjectDocuments (ProjectId, Section, FilePath)
+                    SELECT d.ProjectId, $section, d.FilePath
+                    FROM ProjectDocuments d
+                    JOIN ProjectDocumentTypes t ON t.ProjectId = d.ProjectId AND t.FilePath = d.FilePath
+                    WHERE d.Section = 'Documents' AND t.TemplateName COLLATE NOCASE IN ({string.Join(", ", names)});
+                    """;
+                command.ExecuteNonQuery();
+            }
+        }
+        transaction.Commit();
     }
 
     private static void BindScope(SqliteCommand command, string projectId, string section)

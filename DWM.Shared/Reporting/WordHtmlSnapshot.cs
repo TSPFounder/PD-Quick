@@ -59,6 +59,7 @@ public sealed record WordHtmlSnapshot(string Title, string SourceHash, string Ht
                 .Append("h1,h2,h3,h4,h5,h6{line-height:1.24;color:#143751}p{margin:.65em 0}")
                 .Append("table{border-collapse:collapse;width:100%;margin:1em 0}td,th{border:1px solid #aebdca;padding:.45em .6em;text-align:left;vertical-align:top}th{background:#eaf1f7}")
                 .Append("img{max-width:100%;height:auto}a{color:#075b9c}footer{font-size:.8em;color:#4a5965;border-top:1px solid #bcc7cf;margin-top:2em;padding-top:1em}")
+                .Append(".drawing-view{overflow:auto}.drawing-view details[open]+img{max-width:none}.drawing-view summary{cursor:pointer}")
                 .Append("@media print{body,main{background:white}main{padding:0}}</style></head><body><main>");
             Blocks(body);
             html.Append("<footer>Source document · ").Append(Encode(title))
@@ -161,7 +162,9 @@ public sealed record WordHtmlSnapshot(string Title, string SourceHash, string Ht
         private void Image(XElement drawing)
         {
             var id = (string?)drawing.Descendants(A + "blip").FirstOrDefault()?.Attribute(R + "embed");
-            var alt = (string?)drawing.Descendants(WP + "docPr").FirstOrDefault()?.Attribute("descr") ?? "Document figure";
+            var properties = drawing.Descendants(WP + "docPr").FirstOrDefault();
+            var alt = (string?)properties?.Attribute("descr") ?? "Document figure";
+            var fusionView = (string?)properties?.Attribute("name") == "Fusion drawing view";
             if (id is not null && relationships.TryGetValue(id, out var rel) &&
                 !string.Equals((string?)rel.Attribute("TargetMode"), "External", StringComparison.OrdinalIgnoreCase) &&
                 (string?)rel.Attribute("Target") is { } target &&
@@ -181,8 +184,10 @@ public sealed record WordHtmlSnapshot(string Title, string SourceHash, string Ht
                     var bytes = new byte[(int)entry.Length];
                     input.ReadExactly(bytes);
                     imageBytes += bytes.Length;
+                    if (fusionView) html.Append("<span class=\"drawing-view\" style=\"display:block\"><details><summary>Enlarge drawing</summary></details>");
                     html.Append("<img alt=\"").Append(Encode(alt)).Append("\" src=\"data:")
                         .Append(mime).Append(";base64,").Append(Convert.ToBase64String(bytes)).Append("\">");
+                    if (fusionView) html.Append("</span>");
                     return;
                 }
             }

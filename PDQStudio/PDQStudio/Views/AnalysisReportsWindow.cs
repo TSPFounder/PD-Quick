@@ -86,7 +86,7 @@ public sealed class AnalysisReportsWindow : Window
         Action(reportActions,"Add Word evidence to Documents",()=>
         {
             var run = SelectedWord();
-            new ProjectDocumentsStore(analyses.DatabasePath).Add(Record.ProjectId, "Documents", [run.WordPath]);
+            new ProjectDocumentsStore(analyses.DatabasePath).AddAnalysisEvidence(Record.ProjectId, run.WordPath);
             return Task.CompletedTask;
         });
         Action(reportActions,"Export evidence package…",async()=>
