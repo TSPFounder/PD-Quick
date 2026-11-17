@@ -12,6 +12,7 @@ public partial class MissionWindow : Window
     private readonly string? _existingId;
     private readonly Mission _mission;
     private ComboBox _currentElement = null!, _currentGoal = null!, _currentRequirement = null!;
+    public bool HasElementChanges { get; private set; }
     public string? SavedMissionId { get; private set; }
 
     private void OpenObjectLinkedWork_Click(object sender, RoutedEventArgs e) => LinkedWorkLauncher.Show(this, _projectId, "Mission", _existingId, NameInput.Text);
@@ -37,7 +38,7 @@ public partial class MissionWindow : Window
             ThemeInput.Text = mission.Theme;
             NarrativeInput.Text = mission.Narrative;
         }
-        _currentElement = AddCollection("Elements", "CurrentElement", _mission.Elements.Cast<object>().ToList(), _mission.CurrentElement, "Name");
+        _currentElement = AddCollection("Elements", "CurrentElement", _mission.Elements.Cast<object>().ToList(), _mission.CurrentElement, "Name", canAddElements: _existingId is not null);
         _currentGoal = AddCollection("Goals", "CurrentGoal", _mission.Goals.Cast<object>().ToList(), _mission.CurrentGoal, "Name");
         var selectedRequirement = _mission.MissionRequirements.FirstOrDefault(r => r.ID == _mission.CurrentMissionRequirement?.ID) ?? _mission.CurrentMissionRequirement;
         _currentRequirement = AddCollection("MissionRequirements", "CurrentMissionRequirement", _mission.MissionRequirements.Cast<object>().ToList(), selectedRequirement, "Title");
@@ -48,17 +49,20 @@ public partial class MissionWindow : Window
         _currentElement.SelectedItem = _mission.Elements.FirstOrDefault(x => x.MissionElementID == id);
     }
 
-    private ComboBox AddCollection(string name, string currentName, List<object> items, object? current, string displayProperty)
+    private ComboBox AddCollection(string name, string currentName, List<object> items, object? current, string displayProperty, bool canAddElements = false)
     {
         var panel = new StackPanel();
         RelatedProperties.Children.Add(new Border { Child = panel, BorderBrush = Brushes.SlateGray, BorderThickness = new Thickness(1), Padding = new Thickness(12), Margin = new Thickness(0, 16, 0, 0) });
-        panel.Children.Add(new TextBlock { Text = $"{name} ({items.Count})", Foreground = Brushes.White, FontSize = 18 });
+        var heading = new TextBlock { Text = $"{name} ({items.Count})", Foreground = Brushes.White, FontSize = 18 };
+        panel.Children.Add(heading);
         var list = new ListBox { ItemsSource = items, DisplayMemberPath = displayProperty, MinHeight = 85, MaxHeight = 180, Background = Brushes.Transparent, Foreground = Brushes.White, Margin = new Thickness(0, 8, 0, 8) };
         panel.Children.Add(list);
         var open = new Button { Content = "Open Selected", IsEnabled = false, HorizontalAlignment = HorizontalAlignment.Left, Style = (Style)FindResource("PrimaryButtonStyle") };
         open.Click += (_, _) => { if (list.SelectedItem is { } selected) new MissionPropertyDetailsWindow(name + " — " + (selected.GetType().GetProperty(displayProperty)?.GetValue(selected) ?? "Details"), selected) { Owner = this }.ShowDialog(); };
         list.SelectionChanged += (_, _) => open.IsEnabled = list.SelectedItem is not null;
-        panel.Children.Add(open);
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal };
+        buttons.Children.Add(open);
+        panel.Children.Add(buttons);
         if (items.Count > 0) list.SelectedIndex = 0;
         panel.Children.Add(new TextBlock { Text = currentName, Foreground = Brushes.LightGray, Margin = new Thickness(0, 12, 0, 5) });
         var options = new List<object>(items);
@@ -68,6 +72,36 @@ public partial class MissionWindow : Window
         var clear = new Button { Content = "Clear current selection", HorizontalAlignment = HorizontalAlignment.Left, Style = (Style)FindResource("GhostButtonStyle"), Margin = new Thickness(0, 6, 0, 0) };
         clear.Click += (_, _) => selector.SelectedIndex = -1;
         panel.Children.Add(clear);
+        if (canAddElements)
+        {
+            var add = new Button { Content = "Add Element", Style = (Style)FindResource("GhostButtonStyle"), Margin = new Thickness(8, 0, 0, 0) };
+            add.Click += (_, _) =>
+            {
+                try
+                {
+                    var selectedId = (selector.SelectedItem as MissionElement)?.MissionElementID;
+                    var popup = new MissionElementWindow(_store, _projectId, _mission) { Owner = this };
+                    popup.ShowDialog();
+                    if (!popup.HasChanges) return;
+                    HasElementChanges = true;
+
+                    var refreshed = _store.Load(_projectId).Single(m => m.MissionID == _existingId);
+                    _mission.Elements.Clear();
+                    _mission.Elements.AddRange(refreshed.Elements);
+                    foreach (var element in _mission.Elements) element.MyMission = _mission;
+                    var elements = _mission.Elements.ToList();
+                    heading.Text = $"Elements ({elements.Count})";
+                    list.ItemsSource = elements;
+                    selector.ItemsSource = elements;
+                    selector.SelectedItem = elements.FirstOrDefault(element =>
+                        element.MissionElementID == (popup.SavedElement?.MissionElementID ?? selectedId));
+                    list.SelectedItem = selector.SelectedItem ?? elements.FirstOrDefault();
+                    ErrorText.Text = "";
+                }
+                catch (Exception ex) { ErrorText.Text = "Could not manage mission elements: " + ex.Message; }
+            };
+            buttons.Children.Add(add);
+        }
         return selector;
     }
 

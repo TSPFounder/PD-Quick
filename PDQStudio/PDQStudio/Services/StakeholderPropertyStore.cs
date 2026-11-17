@@ -171,10 +171,11 @@ public sealed class StakeholderPropertyStore
     private void ValidateOwner(string projectId, string stakeholderElementId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(projectId); ArgumentException.ThrowIfNullOrWhiteSpace(stakeholderElementId);
+        new MissionsStore(DatabasePath).EnsureSchema();
         using var db = Open(); using var cmd = db.CreateCommand();
         cmd.CommandText = """
-            SELECT COUNT(*) FROM MissionElement e JOIN Missions m ON m.MissionID=e.MissionID
-            WHERE m.ProjectId=$project AND e.MissionElementID=$owner AND e.MyType=$type;
+            SELECT COUNT(*) FROM MissionElement e
+            WHERE e.ProjectId=$project AND e.MissionElementID=$owner AND e.MyType=$type;
             """;
         Add(cmd, "$project", projectId); Add(cmd, "$owner", stakeholderElementId);
         Add(cmd, "$type", (int)SE_Library.MissionElement.ElementTypeEnum.Stakeholder);

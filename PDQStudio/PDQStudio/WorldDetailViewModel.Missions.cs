@@ -14,7 +14,6 @@ public sealed partial class WorldDetailViewModel
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(EditMissionCommand))]
     [NotifyCanExecuteChangedFor(nameof(FlightPlanCommand))]
-    [NotifyCanExecuteChangedFor(nameof(AddMissionElementCommand))]
     [NotifyCanExecuteChangedFor(nameof(RemoveMissionCommand))]
     private Mission? _selectedMission;
     [ObservableProperty] private string _missionsStatus = "";
@@ -53,31 +52,29 @@ public sealed partial class WorldDetailViewModel
         if (SelectedMission is { } mission) ShowMissionPopup(mission);
     }
 
-    [RelayCommand(CanExecute = nameof(HasSelectedMission))]
+    [RelayCommand]
     private void AddMissionElement()
     {
-        var mission = SelectedMission;
-        if (mission is null) return;
-        var popup = new MissionElementWindow(_missionsStore, World.WorldId, mission)
+        var popup = new MissionElementWindow(_missionsStore, World.WorldId)
             { Owner = Application.Current?.MainWindow };
-        if (popup.ShowDialog() != true) return;
-        var id = mission.MissionID;
+        popup.ShowDialog();
+        if (!popup.HasChanges) return;
         RefreshMissions();
-        SelectedMission = ProjectMissions.FirstOrDefault(m => m.MissionID == id);
-        if (SelectedMission is { } selected)
-            selected.CurrentElement = selected.Elements.FirstOrDefault(e =>
-                e.MissionElementID == popup.SavedElement?.MissionElementID);
         RefreshProjectSystems();
-        MissionsStatus = $"Added {popup.SavedElement?.Name} to {mission.MissionName}.";
+        if (popup.SavedElement is { } saved)
+            MissionsStatus = $"Added {saved.Name} to the project element pool.";
     }
+
     private void ShowMissionPopup(Mission? mission, string? elementId = null)
     {
         var popup = new MissionWindow(_missionsStore, World.WorldId, mission)
             { Owner = Application.Current?.MainWindow };
         if (elementId is not null) popup.SelectElement(elementId);
-        if (popup.ShowDialog() != true) return;
+        var saved = popup.ShowDialog() == true;
+        if (!saved && !popup.HasElementChanges) return;
         RefreshMissions();
-        SelectedMission = ProjectMissions.FirstOrDefault(m => m.MissionID == popup.SavedMissionId);
+        if (popup.HasElementChanges) RefreshProjectSystems();
+        if (saved) SelectedMission = ProjectMissions.FirstOrDefault(m => m.MissionID == popup.SavedMissionId);
     }
 
     [RelayCommand(CanExecute = nameof(HasSelectedMission))]
@@ -85,7 +82,7 @@ public sealed partial class WorldDetailViewModel
     {
         var mission = SelectedMission;
         if (mission is null) return;
-        if (MessageBox.Show($"Remove '{mission.MissionName}' and its mission elements and requirements from this project?",
+        if (MessageBox.Show($"Remove '{mission.MissionName}' and its requirements? Linked elements will remain in the project pool.",
             "Remove Mission", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
             return;
         try

@@ -75,7 +75,7 @@ public sealed partial class SharePointWorkProvider(HttpClient http,ISharePointTo
     {
         var site=await SiteAsync(ct);
         var rows=await PagesAsync(Root+"sites/"+E(site)+"/lists?$select=id,displayName,list&$top=200",ct);
-        return rows.Where(x=>!x.TryGetProperty("list",out var list)||list.Text("template")=="genericList")
+        return rows.Where(x=>!x.TryGetProperty("list",out var list)||list.Text("template") is "genericList" or "customGrid")
             .Where(x=>Guid.TryParse(x.Text("id"),out _)).Select(x=>new Destination(Container(site,x.Text("id")),x.Text("displayName"))).ToArray();
     }
     private static SharePointBacklogItem Item(JsonElement j,string container)

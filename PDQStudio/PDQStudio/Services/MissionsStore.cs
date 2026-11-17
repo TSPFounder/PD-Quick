@@ -177,13 +177,12 @@ public sealed class MissionsStore
                 CREATE INDEX IF NOT EXISTS IX_Missions_ProjectId ON Missions(ProjectId);
                 CREATE TABLE IF NOT EXISTS MissionElement (
                     MissionElementID TEXT NOT NULL PRIMARY KEY,
-                    MissionID TEXT NOT NULL REFERENCES Missions(MissionID) ON DELETE CASCADE,
+                    ProjectId TEXT NOT NULL,
                     Name TEXT NOT NULL CHECK(length(trim(Name)) > 0),
                     Description TEXT NOT NULL DEFAULT '',
                     MyType INTEGER NOT NULL,
                     DetailsJson TEXT NOT NULL DEFAULT '{}'
                 );
-                CREATE INDEX IF NOT EXISTS IX_MissionElement_MissionID ON MissionElement(MissionID);
                 CREATE TABLE IF NOT EXISTS SysML_UseCase (
                     MissionElementID TEXT NOT NULL PRIMARY KEY REFERENCES MissionElement(MissionElementID) ON DELETE CASCADE,
                     Id TEXT NOT NULL UNIQUE,
@@ -200,19 +199,70 @@ public sealed class MissionsStore
                     MissionID TEXT NOT NULL REFERENCES Missions(MissionID) ON DELETE CASCADE,
                     MissionElementID TEXT NOT NULL REFERENCES MissionElement(MissionElementID) ON DELETE CASCADE,
                     PRIMARY KEY(MissionID,MissionElementID));
-                INSERT OR IGNORE INTO MissionElementMembership SELECT MissionID,MissionElementID FROM MissionElement;
                 CREATE TABLE IF NOT EXISTS MissionElementSystem (
                     MissionElementID TEXT NOT NULL PRIMARY KEY REFERENCES MissionElement(MissionElementID) ON DELETE CASCADE,
                     SystemId TEXT NOT NULL REFERENCES SE_System(ID));
-                CREATE UNIQUE INDEX IF NOT EXISTS IX_MissionElementSystem_SystemId
-                    ON MissionElementSystem(SystemId);
                 """;
             command.ExecuteNonQuery();
             EnsureColumn(connection, "MissionElement", "DetailsJson", "TEXT NOT NULL DEFAULT '{}'");
+            MigrateMissionElementOwnership(connection);
+            command.CommandText = """
+                CREATE INDEX IF NOT EXISTS IX_MissionElement_ProjectId ON MissionElement(ProjectId);
+                CREATE INDEX IF NOT EXISTS IX_MissionElementMembership_ElementId ON MissionElementMembership(MissionElementID);
+                CREATE INDEX IF NOT EXISTS IX_MissionElementSystem_SystemLookup ON MissionElementSystem(SystemId);
+                DROP INDEX IF EXISTS IX_MissionElementSystem_SystemId;
+                """;
+            command.ExecuteNonQuery();
             ObjectPropertyColumns.Ensure(connection, "Missions", typeof(Mission), Mapped);
             return connection;
         }
         catch { connection.Dispose(); throw; }
+    }
+
+    private static void MigrateMissionElementOwnership(SqliteConnection connection)
+    {
+        using var command = connection.CreateCommand();
+        const string hasProject = "SELECT COUNT(*) FROM pragma_table_info('MissionElement') WHERE name='ProjectId'";
+        command.CommandText = hasProject;
+        if ((long)command.ExecuteScalar()! != 0) return;
+
+        // Keep child rows intact during the table replacement. The migration is rerunnable
+        // and backfills old owner links once, so removing a link remains permanent.
+        command.CommandText = "PRAGMA foreign_keys=OFF";
+        command.ExecuteNonQuery();
+        try
+        {
+            using var transaction = connection.BeginTransaction();
+            command.Transaction = transaction;
+            command.CommandText = hasProject;
+            if ((long)command.ExecuteScalar()! != 0) return;
+
+            command.CommandText = """
+                INSERT OR IGNORE INTO MissionElementMembership(MissionID,MissionElementID)
+                    SELECT MissionID,MissionElementID FROM MissionElement;
+                CREATE TABLE MissionElement_ProjectOwned (
+                    MissionElementID TEXT NOT NULL PRIMARY KEY,
+                    ProjectId TEXT NOT NULL,
+                    Name TEXT NOT NULL CHECK(length(trim(Name)) > 0),
+                    Description TEXT NOT NULL DEFAULT '',
+                    MyType INTEGER NOT NULL,
+                    DetailsJson TEXT NOT NULL DEFAULT '{}'
+                );
+                INSERT INTO MissionElement_ProjectOwned(MissionElementID,ProjectId,Name,Description,MyType,DetailsJson)
+                    SELECT e.MissionElementID,m.ProjectId,e.Name,e.Description,e.MyType,e.DetailsJson
+                    FROM MissionElement e LEFT JOIN Missions m ON m.MissionID=e.MissionID;
+                DROP TABLE MissionElement;
+                ALTER TABLE MissionElement_ProjectOwned RENAME TO MissionElement;
+                """;
+            command.ExecuteNonQuery();
+            transaction.Commit();
+        }
+        finally
+        {
+            command.Transaction = null;
+            command.CommandText = "PRAGMA foreign_keys=ON";
+            command.ExecuteNonQuery();
+        }
     }
 
     private static void EnsureColumn(SqliteConnection connection, string table, string column, string definition)
@@ -317,13 +367,12 @@ public sealed class MissionsStore
         mission.MissionName = mission.MissionName.Trim();
     }
 
-    public void AddElement(string projectId, Mission mission, MissionElement element,
+    public void AddElement(string projectId, Mission? mission, MissionElement element,
         IReadOnlyDictionary<string, string>? details = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(projectId);
-        ArgumentNullException.ThrowIfNull(mission);
         ArgumentNullException.ThrowIfNull(element);
-        ArgumentException.ThrowIfNullOrWhiteSpace(mission.MissionID);
+        if (mission is not null) ArgumentException.ThrowIfNullOrWhiteSpace(mission.MissionID);
         if (string.IsNullOrWhiteSpace(element.Name)) throw new ArgumentException("Enter an element name.");
         if (!Enum.IsDefined(element.MyType)) throw new ArgumentException("Choose a valid element type.");
         var id = Guid.NewGuid().ToString();
@@ -333,12 +382,12 @@ public sealed class MissionsStore
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = """
-            INSERT INTO MissionElement(MissionElementID,MissionID,Name,Description,MyType,DetailsJson)
-            SELECT $id,MissionID,$name,$description,$type,$details FROM Missions
-            WHERE MissionID=$mission AND ProjectId=$project;
+            INSERT INTO MissionElement(MissionElementID,ProjectId,Name,Description,MyType,DetailsJson)
+            SELECT $id,$project,$name,$description,$type,$details
+            WHERE $mission IS NULL OR EXISTS(SELECT 1 FROM Missions WHERE MissionID=$mission AND ProjectId=$project);
             """;
         command.Parameters.AddWithValue("$id", id);
-        command.Parameters.AddWithValue("$mission", mission.MissionID);
+        command.Parameters.AddWithValue("$mission", (object?)mission?.MissionID ?? DBNull.Value);
         command.Parameters.AddWithValue("$project", projectId);
         command.Parameters.AddWithValue("$name", element.Name.Trim());
         command.Parameters.AddWithValue("$description", element.Description ?? "");
@@ -348,18 +397,23 @@ public sealed class MissionsStore
             throw new InvalidOperationException("The selected mission is no longer in this project. Refresh the mission list.");
         if (element.MyType == MissionElement.ElementTypeEnum.UseCase)
             SaveUseCase(connection, transaction, id, element.Name.Trim(), element.Description ?? "", details ?? new Dictionary<string, string>());
-        LinkElement(connection, transaction, mission.MissionID, id);
+        if (mission is not null) LinkElement(connection, transaction, mission.MissionID, id);
         EnsureElementSystem(connection, transaction, projectId, id, element.Name.Trim(), element.Description ?? "", element.MyType);
         transaction.Commit();
         element.MissionElementID = id;
         element.Name = element.Name.Trim();
         element.MyMission = mission;
-        mission.Elements.Add(element);
-        mission.CurrentElement = element;
+        if (mission is not null)
+        {
+            mission.Elements.Add(element);
+            mission.CurrentElement = element;
+        }
     }
     public IReadOnlyList<MissionElement> LoadProjectElements(string projectId, MissionElement.ElementTypeEnum type) =>
-        Load(projectId).SelectMany(m => m.Elements).Where(e => e.MyType == type)
-            .DistinctBy(e => e.MissionElementID).OrderBy(e => e.Name).ToList();
+        LoadExistingChoices(projectId, type).Where(choice => !choice.IsSystem).Select(choice => new MissionElement
+        {
+            MissionElementID = choice.Id, Name = choice.Name, Description = choice.Description, MyType = choice.Type
+        }).ToList();
 
     public IReadOnlyList<MissionElementChoice> LoadExistingChoices(
         string projectId, MissionElement.ElementTypeEnum type)
@@ -369,9 +423,7 @@ public sealed class MissionsStore
         elementCommand.CommandText = """
             SELECT DISTINCT e.MissionElementID,e.Name,e.Description,e.MyType,e.DetailsJson
             FROM MissionElement e
-            JOIN MissionElementMembership link ON link.MissionElementID=e.MissionElementID
-            JOIN Missions m ON m.MissionID=link.MissionID
-            WHERE m.ProjectId=$project AND e.MyType=$type;
+            WHERE e.ProjectId=$project AND e.MyType=$type ORDER BY e.Name COLLATE NOCASE;
             """;
         elementCommand.Parameters.AddWithValue("$project", projectId);
         elementCommand.Parameters.AddWithValue("$type", (int)type);
@@ -389,8 +441,7 @@ public sealed class MissionsStore
         mappedCommand.CommandText = """
             SELECT mes.SystemId FROM MissionElementSystem mes
             JOIN MissionElement e ON e.MissionElementID=mes.MissionElementID
-            JOIN Missions m ON m.MissionID=e.MissionID
-            WHERE m.ProjectId=$project;
+            WHERE e.ProjectId=$project;
             """;
         mappedCommand.Parameters.AddWithValue("$project", projectId);
         using var reader = mappedCommand.ExecuteReader();
@@ -417,7 +468,7 @@ public sealed class MissionsStore
     {
         using var connection = Open();
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT e.DetailsJson FROM MissionElement e JOIN Missions m ON m.MissionID=e.MissionID WHERE m.ProjectId=$project AND e.MissionElementID=$element";
+        command.CommandText = "SELECT e.DetailsJson FROM MissionElement e WHERE e.ProjectId=$project AND e.MissionElementID=$element";
         command.Parameters.AddWithValue("$project", projectId);
         command.Parameters.AddWithValue("$element", elementId);
         var json = command.ExecuteScalar() as string
@@ -427,8 +478,7 @@ public sealed class MissionsStore
         useCase.CommandText = """
             SELECT u.Id,u.CreatedOn,u.LastUpdatedOn,u.TagsJson,u.MetadataJson,u.StepsJson,u.AssociatedRequirementsJson
             FROM SysML_UseCase u JOIN MissionElement e ON e.MissionElementID=u.MissionElementID
-            JOIN Missions m ON m.MissionID=e.MissionID
-            WHERE m.ProjectId=$project AND u.MissionElementID=$element;
+            WHERE e.ProjectId=$project AND u.MissionElementID=$element;
             """;
         useCase.Parameters.AddWithValue("$project", projectId);
         useCase.Parameters.AddWithValue("$element", elementId);
@@ -458,9 +508,7 @@ public sealed class MissionsStore
         command.Transaction = transaction;
         command.CommandText = """
             UPDATE MissionElement SET Name=$name,Description=$description,DetailsJson=$details
-            WHERE MissionElementID=$element AND EXISTS(
-                SELECT 1 FROM Missions m JOIN MissionElementMembership link ON link.MissionID=m.MissionID
-                WHERE m.ProjectId=$project AND link.MissionElementID=$element);
+            WHERE MissionElementID=$element AND ProjectId=$project;
             """;
         command.Parameters.AddWithValue("$name", name.Trim());
         command.Parameters.AddWithValue("$description", description ?? "");
@@ -549,15 +597,15 @@ public sealed class MissionsStore
         command.ExecuteNonQuery();
     }
 
-    public MissionElement AddExistingElement(string projectId, Mission mission, string elementId)
+    public MissionElement AddExistingElement(string projectId, Mission? mission, string elementId)
     {
         new SystemsLibraryStore(DatabasePath).EnsureSchema();
         using var connection = Open();
         using var tx = connection.BeginTransaction();
         using var command = connection.CreateCommand(); command.Transaction = tx;
-        command.CommandText = "SELECT e.Name,e.Description,e.MyType FROM MissionElement e JOIN Missions owner ON owner.MissionID=e.MissionID WHERE e.MissionElementID=$element AND owner.ProjectId=$project AND EXISTS(SELECT 1 FROM Missions WHERE MissionID=$mission AND ProjectId=$project)";
+        command.CommandText = "SELECT e.Name,e.Description,e.MyType FROM MissionElement e WHERE e.MissionElementID=$element AND e.ProjectId=$project AND ($mission IS NULL OR EXISTS(SELECT 1 FROM Missions WHERE MissionID=$mission AND ProjectId=$project))";
         command.Parameters.AddWithValue("$element", elementId);
-        command.Parameters.AddWithValue("$mission", mission.MissionID);
+        command.Parameters.AddWithValue("$mission", (object?)mission?.MissionID ?? DBNull.Value);
         command.Parameters.AddWithValue("$project", projectId);
         MissionElement element;
         using (var reader = command.ExecuteReader())
@@ -565,9 +613,10 @@ public sealed class MissionsStore
             if (!reader.Read()) throw new InvalidOperationException("The mission or element is no longer in this project. Refresh the list.");
             element = new MissionElement { MissionElementID = elementId, Name = reader.GetString(0), Description = reader.GetString(1), MyType = (MissionElement.ElementTypeEnum)reader.GetInt32(2), MyMission = mission };
         }
-        LinkElement(connection, tx, mission.MissionID, elementId);
+        if (mission is not null) LinkElement(connection, tx, mission.MissionID, elementId);
         EnsureElementSystem(connection, tx, projectId, elementId, element.Name!, element.Description!, element.MyType);
         tx.Commit();
+        if (mission is null) return element;
         var existing = mission.Elements.FirstOrDefault(e => e.MissionElementID == elementId);
         if (existing is null) mission.Elements.Add(element);
         mission.CurrentElement = existing ?? element;
@@ -575,7 +624,7 @@ public sealed class MissionsStore
     }
 
     public MissionElement AddExistingSystemElement(
-        string projectId, Mission mission, string systemId, MissionElement.ElementTypeEnum type,
+        string projectId, Mission? mission, string systemId, MissionElement.ElementTypeEnum type,
         IReadOnlyDictionary<string, string>? details = null)
     {
         var expectedSystemType = ToSystemType(type)
@@ -583,26 +632,35 @@ public sealed class MissionsStore
         new SystemsLibraryStore(DatabasePath).EnsureSchema();
         using var connection = Open();
 
+        using var tx = connection.BeginTransaction();
         using (var existingCommand = connection.CreateCommand())
         {
-            existingCommand.CommandText = "SELECT MissionElementID FROM MissionElementSystem WHERE SystemId=$system";
+            existingCommand.Transaction = tx;
+            existingCommand.CommandText = """
+                SELECT e.MissionElementID FROM MissionElementSystem mapping
+                JOIN MissionElement e ON e.MissionElementID=mapping.MissionElementID
+                WHERE mapping.SystemId=$system AND e.ProjectId=$project;
+                """;
+            existingCommand.Parameters.AddWithValue("$project", projectId);
             existingCommand.Parameters.AddWithValue("$system", systemId);
             if (existingCommand.ExecuteScalar() is string existingElementId)
+            {
+                tx.Commit();
                 return AddExistingElement(projectId, mission, existingElementId);
+            }
         }
 
-        using var tx = connection.BeginTransaction();
         using var command = connection.CreateCommand();
         command.Transaction = tx;
         command.CommandText = """
             SELECT s.Name,s.Description,s.SystemType FROM SE_System s
             JOIN ProjectSystem ps ON ps.SystemId=s.ID
             WHERE ps.ProjectId=$project AND s.ID=$system
-              AND EXISTS(SELECT 1 FROM Missions WHERE MissionID=$mission AND ProjectId=$project);
+              AND ($mission IS NULL OR EXISTS(SELECT 1 FROM Missions WHERE MissionID=$mission AND ProjectId=$project));
             """;
         command.Parameters.AddWithValue("$project", projectId);
         command.Parameters.AddWithValue("$system", systemId);
-        command.Parameters.AddWithValue("$mission", mission.MissionID);
+        command.Parameters.AddWithValue("$mission", (object?)mission?.MissionID ?? DBNull.Value);
         string name, description;
         using (var reader = command.ExecuteReader())
         {
@@ -616,15 +674,15 @@ public sealed class MissionsStore
 
         var elementId = Guid.NewGuid().ToString();
         command.Parameters.Clear();
-        command.CommandText = "INSERT INTO MissionElement(MissionElementID,MissionID,Name,Description,MyType,DetailsJson) VALUES($id,$mission,$name,$description,$type,$details)";
+        command.CommandText = "INSERT INTO MissionElement(MissionElementID,ProjectId,Name,Description,MyType,DetailsJson) VALUES($id,$project,$name,$description,$type,$details)";
         command.Parameters.AddWithValue("$id", elementId);
-        command.Parameters.AddWithValue("$mission", mission.MissionID);
+        command.Parameters.AddWithValue("$project", projectId);
         command.Parameters.AddWithValue("$name", name);
         command.Parameters.AddWithValue("$description", description);
         command.Parameters.AddWithValue("$type", (int)type);
         command.Parameters.AddWithValue("$details", JsonConvert.SerializeObject(details ?? new Dictionary<string, string>()));
         command.ExecuteNonQuery();
-        LinkElement(connection, tx, mission.MissionID, elementId);
+        if (mission is not null) LinkElement(connection, tx, mission.MissionID, elementId);
         command.Parameters.Clear();
         command.CommandText = "INSERT INTO MissionElementSystem(MissionElementID,SystemId) VALUES($element,$system)";
         command.Parameters.AddWithValue("$element", elementId);
@@ -637,8 +695,11 @@ public sealed class MissionsStore
             MissionElementID = elementId, Name = name, Description = description,
             MyType = type, MyMission = mission
         };
-        mission.Elements.Add(element);
-        mission.CurrentElement = element;
+        if (mission is not null)
+        {
+            mission.Elements.Add(element);
+            mission.CurrentElement = element;
+        }
         return element;
     }
 
@@ -681,6 +742,43 @@ public sealed class MissionsStore
             _ => null
         };
 
+    public bool RemoveElementFromMission(string projectId, string missionId, string elementId)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            DELETE FROM MissionElementMembership
+            WHERE MissionID=$mission AND MissionElementID=$element
+                AND EXISTS(SELECT 1 FROM Missions WHERE MissionID=$mission AND ProjectId=$project)
+                AND EXISTS(SELECT 1 FROM MissionElement WHERE MissionElementID=$element AND ProjectId=$project);
+            """;
+        command.Parameters.AddWithValue("$project", projectId);
+        command.Parameters.AddWithValue("$mission", missionId);
+        command.Parameters.AddWithValue("$element", elementId);
+        return command.ExecuteNonQuery() == 1;
+    }
+
+    public bool RemoveElementFromProject(string projectId, string elementId)
+    {
+        new StakeholderPropertyStore(DatabasePath).Initialize();
+        using var connection = Open();
+        using var transaction = connection.BeginTransaction();
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "DELETE FROM MissionElement WHERE ProjectId=$project AND MissionElementID=$element";
+        command.Parameters.AddWithValue("$project", projectId);
+        command.Parameters.AddWithValue("$element", elementId);
+        if (command.ExecuteNonQuery() != 1) return false;
+
+        command.CommandText = """
+            DELETE FROM StakeholderRoleProperty WHERE ProjectId=$project AND StakeholderElementId=$element;
+            DELETE FROM StakeholderNeedsStatementProperty WHERE ProjectId=$project AND StakeholderElementId=$element;
+            """;
+        command.ExecuteNonQuery();
+        transaction.Commit();
+        return true;
+    }
+
     public bool Remove(string projectId, string missionId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(projectId);
@@ -689,10 +787,6 @@ public sealed class MissionsStore
         using var command = connection.CreateCommand();
         using var transaction = connection.BeginTransaction();
         command.Transaction = transaction;
-        // Keep shared elements by assigning another linked mission as their owner before deletion.
-        command.CommandText = "UPDATE MissionElement SET MissionID=(SELECT min(link.MissionID) FROM MissionElementMembership link WHERE link.MissionElementID=MissionElement.MissionElementID AND link.MissionID<>$id) WHERE MissionID=$id AND EXISTS(SELECT 1 FROM Missions WHERE MissionID=$id AND ProjectId=$project) AND EXISTS(SELECT 1 FROM MissionElementMembership link WHERE link.MissionElementID=MissionElement.MissionElementID AND link.MissionID<>$id)";
-        command.Parameters.AddWithValue("$project", projectId); command.Parameters.AddWithValue("$id", missionId);
-        command.ExecuteNonQuery(); command.Parameters.Clear();
         command.CommandText = "DELETE FROM Missions WHERE ProjectId=$project AND MissionID=$id;";
         command.Parameters.AddWithValue("$project", projectId);
         command.Parameters.AddWithValue("$id", missionId);

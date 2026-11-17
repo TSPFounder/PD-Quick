@@ -32,6 +32,7 @@ public sealed class IntegrationContext
     public static HttpClient HttpClient=>Http;
     public IReadOnlyList<ObjectReference> Objects(string projectId,string projectName)
     {
+        new MissionsStore(Store.DatabasePath).EnsureSchema();
         var result=new List<ObjectReference>{new(Store.AppId,projectId,"Project",projectId,projectName)};
         using var db=new SqliteConnection(new SqliteConnectionStringBuilder {DataSource=Store.DatabasePath,Pooling=false}.ToString()); db.Open();
         var tables=new HashSet<string>(); using(var cmd=db.CreateCommand()) {cmd.CommandText="SELECT name FROM sqlite_master WHERE type='table'";using var r=cmd.ExecuteReader();while(r.Read())tables.Add(r.GetString(0));}
@@ -50,7 +51,7 @@ public sealed class IntegrationContext
         Read("Simulation","SELECT Id,Name FROM Simulations WHERE ProjectId=$p","Simulations");
         Read("WBS","SELECT Id,Name FROM WBS WHERE ProjectId=$p","WBS");
         Read("WBS Element","SELECT e.Id,e.Code || ' ' || e.Name FROM WBS_Element e JOIN WBS w ON w.Id=e.WbsId WHERE w.ProjectId=$p","WBS_Element","WBS");
-        Read("Mission Element","SELECT e.MissionElementID,e.Name FROM MissionElement e JOIN Missions m ON m.MissionID=e.MissionID WHERE m.ProjectId=$p","MissionElement","Missions");
+        Read("Mission Element","SELECT MissionElementID,Name FROM MissionElement WHERE ProjectId=$p","MissionElement");
         Read("Test","SELECT PropertyId,'Test ' || PropertyId FROM SE_Test WHERE ProjectId=$p","SE_Test");
         Read("OOSEM Step","SELECT Step || ':' || Name,Step || ' ' || Name FROM OOSEMTemplates WHERE $p IS NOT NULL","OOSEMTemplates");
         return result.OrderBy(x=>x.ObjectType=="Project"?"":x.ObjectType).ThenBy(x=>x.Name,StringComparer.OrdinalIgnoreCase).DistinctBy(x=>(x.ObjectType,x.ObjectId)).ToArray();

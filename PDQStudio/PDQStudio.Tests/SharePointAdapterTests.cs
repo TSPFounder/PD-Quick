@@ -20,8 +20,8 @@ public sealed class SharePointAdapterTests
     public void SiteConfigurationRejectsUntrustedOrNonSiteUrls(string url)=>Assert.Throws<ArgumentException>(()=>SharePointWorkProvider.ValidateSiteUrl(url));
     [Fact] public void MicrosoftAuthenticationUsesSelectedSitePermissions()
     {Assert.Contains("https://graph.microsoft.com/Sites.Selected",SharePointTokenSource.Scopes);Assert.DoesNotContain(SharePointTokenSource.Scopes,s=>s.Contains("ReadWrite.All"));new SharePointConnectionSettings(Graph.Tenant,Graph.Client,Graph.SiteUrl).Validate();}
-    [Fact] public async Task ListsAreScopedToConfiguredSiteAndDocumentLibrariesAreExcluded()
-    {using var f=new Fixture();var destinations=await f.Provider.DestinationsAsync(default);Assert.Equal(Graph.Container,Assert.Single(destinations).Id);Assert.All(f.Gateway.Requests,r=>Assert.Equal("Bearer test-token",r.Authorization));}
+    [Fact] public async Task GenericAndCustomGridListsAreOfferedButDocumentLibrariesAreExcluded()
+    {using var f=new Fixture();var destinations=await f.Provider.DestinationsAsync(default);Assert.Equal(new[] { "Backlog", "Engineering Tasks" }, destinations.Select(x=>x.Name));Assert.Equal(Graph.Container,destinations[0].Id);Assert.StartsWith(Graph.SiteId+"|",destinations[1].Id);Assert.All(f.Gateway.Requests,r=>Assert.Equal("Bearer test-token",r.Authorization));}
     [Fact] public async Task PaginationCannotForwardTokensToAnotherHost()
     {using var f=new Fixture();f.Gateway.NextLink="https://evil.test/steal";await Assert.ThrowsAsync<ProviderException>(()=>f.Provider.DestinationsAsync(default));Assert.Equal(1,f.Gateway.ListReads);}
     [Fact] public async Task PaginationCannotSwitchToAnotherGraphCollection()
@@ -101,7 +101,7 @@ public sealed class SharePointAdapterTests
             Requests.Add(new(request.Method,path,body,request.Headers.TryGetValues("If-Match",out var tags)?tags.Single():null,request.Headers.Authorization!.ToString()));
             if(path.EndsWith("/me"))return Response(new{id="user-id",displayName="Test user",userPrincipalName="test@example.test"});
             if(!path.Contains("/lists"))return Response(new{id=SiteId,displayName="Engineering",webUrl=SiteUrl});
-            if(path.EndsWith("/lists")){ListReads++;var page=JsonSerializer.SerializeToElement(new{value=new object[]{new{id=ListId,displayName="Backlog",list=new{template="genericList"}},new{id=Guid.NewGuid().ToString(),displayName="Documents",list=new{template="documentLibrary"}}}});var node=System.Text.Json.Nodes.JsonNode.Parse(page.GetRawText())!;if(NextLink.Length>0)node["@odata.nextLink"]=NextLink;return Response(node);}
+            if(path.EndsWith("/lists")){ListReads++;var page=JsonSerializer.SerializeToElement(new{value=new object[]{new{id=ListId,displayName="Backlog",list=new{template="genericList"}},new{id=Guid.NewGuid().ToString(),displayName="Engineering Tasks",list=new{template="customGrid"}},new{id=Guid.NewGuid().ToString(),displayName="Documents",list=new{template="documentLibrary"}}}});var node=System.Text.Json.Nodes.JsonNode.Parse(page.GetRawText())!;if(NextLink.Length>0)node["@odata.nextLink"]=NextLink;return Response(node);}
             if(path.EndsWith("/columns"))
             {if(request.Method==HttpMethod.Get)return Response(new{value=Columns});Columns.Add(body!.Value);return Response(body.Value);}
             if(request.Method==HttpMethod.Patch)
