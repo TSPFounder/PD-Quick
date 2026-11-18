@@ -1,7 +1,7 @@
 <UserControl x:Class="PDQStudio.Views.ProjectDocumentsView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <Border Background="{StaticResource DwmCardBrush}" CornerRadius="6" Padding="16 10" Margin="0 12 0 0">
+    <Border Background="{DynamicResource DwmCardBrush}" CornerRadius="6" Padding="16 10" Margin="0 12 0 0">
         <StackPanel>
             <DockPanel Margin="0 0 0 6">
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
@@ -12,10 +12,10 @@
                     <Button Content="Remove link" Click="Remove_Click" Style="{StaticResource GhostButtonStyle}"
                             x:Name="RemoveDocument" IsEnabled="False"/>
                 </StackPanel>
-                <TextBlock x:Name="DocumentsLabel" Text="Documents" Foreground="#E0E4EC" FontSize="16"
+                <TextBlock x:Name="DocumentsLabel" Text="Documents" Foreground="{DynamicResource DwmTextBrush}" FontSize="16"
                            FontWeight="SemiBold" VerticalAlignment="Center"/>
             </DockPanel>
-            <ListBox x:Name="DocumentList" Height="72" Background="Transparent" Foreground="#E0E4EC"
+            <ListBox x:Name="DocumentList" Height="72" Background="Transparent" Foreground="{DynamicResource DwmTextBrush}"
                      HorizontalContentAlignment="Stretch" AutomationProperties.LabeledBy="{Binding ElementName=DocumentsLabel}"
                      SelectionChanged="DocumentList_SelectionChanged">
                 <ListBox.ItemTemplate>

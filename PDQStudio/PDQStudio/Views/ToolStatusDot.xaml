@@ -7,10 +7,10 @@
         <Ellipse Width="7" Height="7" VerticalAlignment="Center">
             <Ellipse.Style>
                 <Style TargetType="Ellipse">
-                    <Setter Property="Fill" Value="{StaticResource DwmMutedBrush}" />
+                    <Setter Property="Fill" Value="{DynamicResource DwmMutedBrush}" />
                     <Style.Triggers>
                         <DataTrigger Binding="{Binding IsConnected, ElementName=Root}" Value="True">
-                            <Setter Property="Fill" Value="{StaticResource DwmSuccessBrush}" />
+                            <Setter Property="Fill" Value="{DynamicResource DwmSuccessBrush}" />
                         </DataTrigger>
                     </Style.Triggers>
                 </Style>

@@ -29,6 +29,32 @@ namespace PDQStudio
         public MainWindow()
         {
             InitializeComponent();
+            UpdateThemeToggle();
+            Services.AppearanceService.Changed += AppearanceChanged;
+            Closed += (_, _) => Services.AppearanceService.Changed -= AppearanceChanged;
+        }
+        private void AppearanceChanged(object? sender, EventArgs e) => UpdateThemeToggle();
+
+        private void UpdateThemeToggle()
+        {
+            ThemeToggle.IsChecked = Services.AppearanceService.IsDark;
+            ThemeToggle.Content = Services.AppearanceService.IsDark ? "☾ Dark" : "☀ Light";
+        }
+
+        private void ThemeToggle_Click(object sender, RoutedEventArgs e) => ChangeTheme(ThemeToggle.IsChecked == true);
+        private void Minimize_Click(object sender, RoutedEventArgs e) => SystemCommands.MinimizeWindow(this);
+        private void Maximize_Click(object sender, RoutedEventArgs e)
+        {
+            if (WindowState == WindowState.Maximized) SystemCommands.RestoreWindow(this);
+            else SystemCommands.MaximizeWindow(this);
+        }
+        private void Close_Click(object sender, RoutedEventArgs e) => SystemCommands.CloseWindow(this);
+
+        private void ChangeTheme(bool dark)
+        {
+            Services.AppearanceService.Apply(dark);
+            if (Services.AppearanceService.SaveError is { } error)
+                MessageBox.Show(this, error, "Appearance", MessageBoxButton.OK, MessageBoxImage.Information);
         }
     }
 }

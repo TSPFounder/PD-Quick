@@ -89,4 +89,9 @@
     <Compile Include="../PDQStudio/Services/ProjectDocumentRename.cs" Link="ProjectDocumentRename.cs" />
     <Compile Include="../PDQStudio/Services/WordDocumentTitle.cs" Link="WordDocumentTitle.cs" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../PDQStudio/Services/VisualizationProjectSnapshot.cs" Link="VisualizationProjectSnapshot.cs"/>
+    <Compile Include="../PDQStudio/Models/WorldProject.cs" Link="VisualizationWorldProject.cs"/>
+  </ItemGroup>
+  <ItemGroup><Compile Include="../PDQStudio/Services/SystemCollectionSession.cs" Link="SystemCollectionSession.cs" /></ItemGroup>
 </Project>

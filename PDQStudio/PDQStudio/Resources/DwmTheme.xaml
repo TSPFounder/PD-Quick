@@ -2,11 +2,11 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
     <!-- Pipeline stage + shell brushes -->
-    <SolidColorBrush x:Key="DwmShellBrush"   Color="#1A1D21" />
+    <SolidColorBrush x:Key="DwmShellBrush"   Color="#F5F7FA" />
     <SolidColorBrush x:Key="DwmNavBrush"     Color="#13161A" />
-    <SolidColorBrush x:Key="DwmCardBrush"    Color="#22262C" />
+    <SolidColorBrush x:Key="DwmCardBrush"    Color="#FFFFFF" />
     <SolidColorBrush x:Key="DwmDividerBrush" Color="#2E333B" />
-    <SolidColorBrush x:Key="DwmMutedBrush"   Color="#5A6070" />
+    <SolidColorBrush x:Key="DwmMutedBrush"   Color="#45566B" />
     <SolidColorBrush x:Key="DwmSysmlBrush"   Color="#7B68EE" />
     <SolidColorBrush x:Key="DwmCadBrush"     Color="#00BCD4" />
     <SolidColorBrush x:Key="DwmSimBrush"     Color="#26A69A" />
@@ -16,45 +16,45 @@
     <SolidColorBrush x:Key="DwmErrorBrush"   Color="#EF5350" />
 
     <!-- Fonts -->
-    <FontFamily x:Key="DwmDisplayFont">Segoe UI</FontFamily>
-    <FontFamily x:Key="DwmBodyFont">Segoe UI</FontFamily>
-    <FontFamily x:Key="DwmMonoFont">Consolas</FontFamily>
+    <FontFamily x:Key="DwmDisplayFont">Atkinson Hyperlegible Next, Segoe UI</FontFamily>
+    <FontFamily x:Key="DwmBodyFont">Atkinson Hyperlegible Next, Segoe UI</FontFamily>
+    <FontFamily x:Key="DwmMonoFont">IBM Plex Mono, Consolas</FontFamily>
 
     <!-- Text styles -->
     <Style x:Key="SectionHeaderStyle" TargetType="TextBlock">
         <Setter Property="FontFamily" Value="{StaticResource DwmDisplayFont}" />
         <Setter Property="FontSize"   Value="22" />
         <Setter Property="FontWeight" Value="SemiBold" />
-        <Setter Property="Foreground" Value="#E0E4EC" />
+        <Setter Property="Foreground" Value="{DynamicResource DwmTextBrush}" />
     </Style>
 
     <Style x:Key="MutedLabelStyle" TargetType="TextBlock">
         <Setter Property="FontFamily" Value="{StaticResource DwmBodyFont}" />
-        <Setter Property="FontSize"   Value="11" />
-        <Setter Property="Foreground" Value="{StaticResource DwmMutedBrush}" />
+        <Setter Property="FontSize"   Value="15" />
+        <Setter Property="Foreground" Value="{DynamicResource DwmMutedBrush}" />
     </Style>
 
     <!-- Nav buttons -->
     <Style x:Key="NavItemStyle" TargetType="Button">
         <Setter Property="Background"  Value="Transparent" />
         <Setter Property="BorderBrush" Value="Transparent" />
-        <Setter Property="Foreground"  Value="#9AA3B0" />
-        <Setter Property="FontSize"    Value="13" />
-        <Setter Property="Height"      Value="40" />
+        <Setter Property="Foreground"  Value="{DynamicResource DwmMutedBrush}" />
+        <Setter Property="FontSize"    Value="15" />
+        <Setter Property="Height"      Value="44" />
         <Setter Property="HorizontalContentAlignment" Value="Left" />
         <Setter Property="Padding"     Value="16 0" />
         <Setter Property="Cursor"      Value="Hand" />
         <Style.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
-                <Setter Property="Background" Value="#1E2228" />
-                <Setter Property="Foreground" Value="#E0E4EC" />
+                <Setter Property="Background" Value="{DynamicResource DwmHoverBrush}" />
+                <Setter Property="Foreground" Value="{DynamicResource DwmTextBrush}" />
             </Trigger>
         </Style.Triggers>
     </Style>
 
     <!-- World card -->
     <Style x:Key="WorldCardStyle" TargetType="Border">
-        <Setter Property="Background"   Value="{StaticResource DwmCardBrush}" />
+        <Setter Property="Background"   Value="{DynamicResource DwmCardBrush}" />
         <Setter Property="CornerRadius" Value="6" />
         <Setter Property="Margin"       Value="0 0 12 12" />
         <Setter Property="Cursor"       Value="Hand" />
@@ -62,24 +62,35 @@
 
     <!-- Primary button -->
     <Style x:Key="PrimaryButtonStyle" TargetType="Button">
-        <Setter Property="Background" Value="{StaticResource DwmCadBrush}" />
-        <Setter Property="Foreground" Value="#111418" />
+        <Setter Property="Background" Value="{DynamicResource DwmCadBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource DwmAccentTextBrush}" />
         <Setter Property="FontWeight" Value="SemiBold" />
-        <Setter Property="FontSize"   Value="13" />
-        <Setter Property="Padding"    Value="20 8" />
+        <Setter Property="FontSize"   Value="15" />
+        <Setter Property="Padding" Value="18 10"/><Setter Property="MinHeight" Value="44"/>
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="Cursor"     Value="Hand" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
                     <Border Background="{TemplateBinding Background}"
-                            CornerRadius="4" Padding="{TemplateBinding Padding}">
+                            CornerRadius="4" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}">
                         <ContentPresenter HorizontalAlignment="Center"
                                           VerticalAlignment="Center" />
                     </Border>
                     <ControlTemplate.Triggers>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter Property="BorderBrush" Value="{DynamicResource DwmFocusBrush}"/>
+                            <Setter Property="BorderThickness" Value="2"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Background" Value="{DynamicResource DwmCardBrush}"/>
+                            <Setter Property="Foreground" Value="{DynamicResource DwmMutedBrush}"/>
+                            <Setter Property="BorderBrush" Value="{DynamicResource DwmDividerBrush}"/>
+                            <Setter Property="BorderThickness" Value="1"/>
+                        </Trigger>
+
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter Property="Background" Value="#00ACC1" />
+                            <Setter Property="Background" Value="{DynamicResource DwmCadBrush}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -90,10 +101,10 @@
     <!-- Ghost button -->
     <Style x:Key="GhostButtonStyle" TargetType="Button">
         <Setter Property="Background"      Value="Transparent" />
-        <Setter Property="Foreground"      Value="#9AA3B0" />
-        <Setter Property="FontSize"        Value="12" />
-        <Setter Property="Padding"         Value="12 6" />
-        <Setter Property="BorderBrush"     Value="{StaticResource DwmDividerBrush}" />
+        <Setter Property="Foreground"      Value="{DynamicResource DwmMutedBrush}" />
+        <Setter Property="FontSize"        Value="15" />
+        <Setter Property="Padding" Value="14 10"/><Setter Property="MinHeight" Value="44"/>
+        <Setter Property="BorderBrush"     Value="{DynamicResource DwmDividerBrush}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="Cursor"          Value="Hand" />
         <Setter Property="Template">
@@ -107,9 +118,20 @@
                                           VerticalAlignment="Center" />
                     </Border>
                     <ControlTemplate.Triggers>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter Property="BorderBrush" Value="{DynamicResource DwmFocusBrush}"/>
+                            <Setter Property="BorderThickness" Value="2"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Background" Value="{DynamicResource DwmCardBrush}"/>
+                            <Setter Property="Foreground" Value="{DynamicResource DwmMutedBrush}"/>
+                            <Setter Property="BorderBrush" Value="{DynamicResource DwmDividerBrush}"/>
+                            <Setter Property="BorderThickness" Value="1"/>
+                        </Trigger>
+
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter Property="Background" Value="#2A2F37" />
-                            <Setter Property="Foreground" Value="#E0E4EC" />
+                            <Setter Property="Background" Value="{DynamicResource DwmHoverBrush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource DwmTextBrush}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -124,12 +146,258 @@
         <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#2563EB"/></Trigger>
             <Trigger Property="IsKeyboardFocused" Value="True"><Setter Property="Background" Value="#2563EB"/></Trigger>
-            <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45"/></Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Background" Value="{DynamicResource DwmCardBrush}"/>
+                <Setter Property="Foreground" Value="{DynamicResource DwmMutedBrush}"/>
+            </Trigger>
         </ControlTemplate.Triggers>
     </ControlTemplate>
     <Style x:Key="UModelBlueButtonStyle" TargetType="Button" BasedOn="{StaticResource GhostButtonStyle}">
         <Setter Property="Background" Value="#1565C0"/>
         <Setter Property="Foreground" Value="White"/>
         <Setter Property="Template" Value="{StaticResource UModelBlueTemplate}"/>
+    </Style>
+    <SolidColorBrush x:Key="DwmTextBrush" Color="#182235"/>
+    <SolidColorBrush x:Key="DwmInputBrush" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="DwmAccentTextBrush" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="DwmHoverBrush" Color="#E8EFF9"/>
+    <SolidColorBrush x:Key="DwmSelectionBrush" Color="#DCE9FC"/>
+    <SolidColorBrush x:Key="DwmFocusBrush" Color="#174EA6"/>
+    <SolidColorBrush x:Key="DwmCanvasBrush" Color="#FFFFFF"/>
+
+    <Style TargetType="Window">
+        <Setter Property="FontFamily" Value="{StaticResource DwmBodyFont}"/>
+        <Setter Property="FontSize" Value="16"/>
+        <Setter Property="Foreground" Value="{DynamicResource DwmTextBrush}"/>
+        <Setter Property="Background" Value="{DynamicResource DwmShellBrush}"/>
+    </Style>
+    <Style TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource DwmBodyFont}"/>
+        <Setter Property="FontSize" Value="16"/>
+    </Style>
+    <Style TargetType="TextBox">
+        <Setter Property="FontSize" Value="16"/>
+        <Setter Property="MinHeight" Value="44"/>
+        <Setter Property="Padding" Value="10 8"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+        <Setter Property="Foreground" Value="{DynamicResource DwmTextBrush}"/>
+        <Setter Property="Background" Value="{DynamicResource DwmInputBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource DwmDividerBrush}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+    </Style>
+    <Style TargetType="ComboBox">
+        <Setter Property="FontSize" Value="16"/>
+        <Setter Property="MinHeight" Value="44"/>
+        <Setter Property="Padding" Value="10 8"/>
+        <Setter Property="Foreground" Value="{DynamicResource DwmTextBrush}"/>
+        <Setter Property="Background" Value="{DynamicResource DwmInputBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource DwmDividerBrush}"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+        <Setter Property="ScrollViewer.CanContentScroll" Value="True"/>
+        <Setter Property="MaxDropDownHeight" Value="360"/>
+        <Setter Property="Template"><Setter.Value>
+            <ControlTemplate TargetType="ComboBox">
+                <Grid>
+                    <Border x:Name="Chrome" Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="4"/>
+                    <ToggleButton x:Name="DropDownToggle" Focusable="False" ClickMode="Press"
+                                  IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
+                                  AutomationProperties.Name="Open dropdown">
+                        <ToggleButton.Template><ControlTemplate TargetType="ToggleButton">
+                            <Border Background="Transparent">
+                                <Path Data="M 0 0 L 5 5 L 10 0" Stroke="{DynamicResource DwmTextBrush}"
+                                      StrokeThickness="1.8" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0 0 12 0"/>
+                            </Border>
+                        </ControlTemplate></ToggleButton.Template>
+                    </ToggleButton>
+                    <ContentPresenter x:Name="SelectionContent" Margin="10 8 34 8" IsHitTestVisible="False"
+                                      HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"
+                                      Content="{TemplateBinding SelectionBoxItem}"
+                                      ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                      ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}" ContentStringFormat="{TemplateBinding SelectionBoxItemStringFormat}"
+                                      TextElement.Foreground="{TemplateBinding Foreground}"/>
+                    <TextBox x:Name="PART_EditableTextBox" Visibility="Hidden" Margin="3 2 32 2" MinHeight="0"
+                             Padding="7 6" BorderThickness="0" VerticalContentAlignment="Center"
+                             Background="{DynamicResource DwmInputBrush}" Foreground="{DynamicResource DwmTextBrush}"
+                             IsReadOnly="{TemplateBinding IsReadOnly}" Focusable="True"/>
+                    <Popup x:Name="PART_Popup" Placement="Bottom" AllowsTransparency="True" Focusable="False"
+                           IsOpen="{TemplateBinding IsDropDownOpen}" PopupAnimation="None">
+                        <Border Background="{DynamicResource DwmInputBrush}" BorderBrush="{DynamicResource DwmDividerBrush}"
+                                BorderThickness="1" MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}"
+                                MaxHeight="{TemplateBinding MaxDropDownHeight}" SnapsToDevicePixels="True">
+                            <ScrollViewer CanContentScroll="True" VerticalScrollBarVisibility="Auto"
+                                          HorizontalScrollBarVisibility="Auto" Focusable="False">
+                                <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained"/>
+                            </ScrollViewer>
+                        </Border>
+                    </Popup>
+                </Grid>
+                <ControlTemplate.Triggers>
+                    <Trigger Property="IsEditable" Value="True">
+                        <Setter TargetName="SelectionContent" Property="Visibility" Value="Hidden"/>
+                        <Setter TargetName="PART_EditableTextBox" Property="Visibility" Value="Visible"/>
+                    </Trigger>
+                    <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                        <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource DwmFocusBrush}"/>
+                        <Setter TargetName="Chrome" Property="BorderThickness" Value="2"/>
+                    </Trigger>
+                    <Trigger Property="IsEnabled" Value="False">
+                        <Setter Property="Foreground" Value="{DynamicResource DwmMutedBrush}"/>
+                        <Setter TargetName="PART_EditableTextBox" Property="Foreground" Value="{DynamicResource DwmMutedBrush}"/>
+                    </Trigger>
+                </ControlTemplate.Triggers>
+            </ControlTemplate>
+        </Setter.Value></Setter>
+    </Style>
+    <Style TargetType="ComboBoxItem">
+        <Setter Property="Foreground" Value="{DynamicResource DwmTextBrush}"/>
+        <Setter Property="Background" Value="{DynamicResource DwmInputBrush}"/>
+        <Setter Property="Padding" Value="10 8"/>
+        <Setter Property="MinHeight" Value="40"/>
+        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+        <Setter Property="Template"><Setter.Value>
+            <ControlTemplate TargetType="ComboBoxItem">
+                <Border x:Name="Item" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}"
+                        BorderThickness="2" BorderBrush="Transparent" TextElement.Foreground="{TemplateBinding Foreground}">
+                    <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"/>
+                </Border>
+                <ControlTemplate.Triggers>
+                    <Trigger Property="IsHighlighted" Value="True">
+                        <Setter TargetName="Item" Property="Background" Value="{DynamicResource DwmHoverBrush}"/>
+                        <Setter TargetName="Item" Property="BorderBrush" Value="{DynamicResource DwmFocusBrush}"/>
+                    </Trigger>
+                    <Trigger Property="IsSelected" Value="True">
+                        <Setter TargetName="Item" Property="Background" Value="{DynamicResource DwmSelectionBrush}"/>
+                    </Trigger>
+                    <Trigger Property="IsEnabled" Value="False">
+                        <Setter Property="Foreground" Value="{DynamicResource DwmMutedBrush}"/>
+                    </Trigger>
+                </ControlTemplate.Triggers>
+            </ControlTemplate>
+        </Setter.Value></Setter>
+    </Style>
+    <Style TargetType="ListBox">
+        <Setter Property="FontSize" Value="16"/>
+        <Setter Property="Foreground" Value="{DynamicResource DwmTextBrush}"/>
+        <Setter Property="Background" Value="{DynamicResource DwmCardBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource DwmDividerBrush}"/>
+        <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Auto"/>
+    </Style>
+    <Style TargetType="ListBoxItem">
+        <Setter Property="MinHeight" Value="44"/>
+        <Setter Property="Padding" Value="10 8"/>
+        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+        <Setter Property="Foreground" Value="{DynamicResource DwmTextBrush}"/>
+        <Setter Property="Template">
+            <Setter.Value><ControlTemplate TargetType="ListBoxItem">
+                <Border x:Name="ItemBorder" Background="Transparent" Padding="{TemplateBinding Padding}" BorderThickness="2" BorderBrush="Transparent">
+                    <ContentPresenter/>
+                </Border>
+                <ControlTemplate.Triggers>
+                    <Trigger Property="IsSelected" Value="True">
+                        <Setter TargetName="ItemBorder" Property="Background" Value="{DynamicResource DwmSelectionBrush}"/>
+                        <Setter TargetName="ItemBorder" Property="BorderBrush" Value="{DynamicResource DwmCadBrush}"/>
+                    </Trigger>
+                    <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                        <Setter TargetName="ItemBorder" Property="BorderBrush" Value="{DynamicResource DwmFocusBrush}"/>
+                    </Trigger>
+                </ControlTemplate.Triggers>
+            </ControlTemplate></Setter.Value>
+        </Setter>
+    </Style>
+    <Style TargetType="TreeView">
+        <Setter Property="FontSize" Value="15"/>
+        <Setter Property="Background" Value="{DynamicResource DwmNavBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource DwmTextBrush}"/>
+        <Setter Property="BorderThickness" Value="0"/>
+    </Style>
+    <Style TargetType="TreeViewItem">
+        <Setter Property="FontSize" Value="15"/>
+        <Setter Property="Padding" Value="4 6"/>
+        <Setter Property="Foreground" Value="{DynamicResource DwmTextBrush}"/>
+    </Style>
+    <Style TargetType="TabControl">
+        <Setter Property="Background" Value="{DynamicResource DwmCardBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource DwmTextBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource DwmDividerBrush}"/>
+    </Style>
+    <Style TargetType="TabItem">
+        <Setter Property="Background" Value="{DynamicResource DwmCardBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource DwmDividerBrush}"/>
+        <Setter Property="Template"><Setter.Value>
+            <ControlTemplate TargetType="TabItem">
+                <Border x:Name="Tab" Background="{TemplateBinding Background}" TextElement.Foreground="{TemplateBinding Foreground}" Padding="{TemplateBinding Padding}" BorderThickness="0 0 0 3" BorderBrush="Transparent">
+                    <ContentPresenter ContentSource="Header" RecognizesAccessKey="True"/>
+                </Border>
+                <ControlTemplate.Triggers>
+                    <Trigger Property="IsSelected" Value="True">
+                        <Setter TargetName="Tab" Property="TextElement.Foreground" Value="{DynamicResource DwmCadBrush}"/>
+                        <Setter TargetName="Tab" Property="BorderBrush" Value="{DynamicResource DwmCadBrush}"/>
+                    </Trigger>
+                    <Trigger Property="IsKeyboardFocused" Value="True">
+                        <Setter TargetName="Tab" Property="BorderBrush" Value="{DynamicResource DwmFocusBrush}"/>
+                    </Trigger>
+                </ControlTemplate.Triggers>
+            </ControlTemplate>
+        </Setter.Value></Setter>
+
+        <Setter Property="FontSize" Value="15"/>
+        <Setter Property="Padding" Value="12 10"/>
+        <Setter Property="Foreground" Value="{DynamicResource DwmTextBrush}"/>
+    </Style>
+    <Style TargetType="Menu">
+        <Setter Property="FontSize" Value="15"/>
+        <Setter Property="Background" Value="{DynamicResource DwmCardBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource DwmTextBrush}"/>
+        <Setter Property="Padding" Value="10 4"/>
+    </Style>
+    <Style TargetType="MenuItem">
+        <Setter Property="Padding" Value="12 8"/>
+        <Setter Property="Foreground" Value="{DynamicResource DwmTextBrush}"/>
+        <Setter Property="Background" Value="{DynamicResource DwmCardBrush}"/>
+    </Style>
+    <Style TargetType="DataGrid">
+        <Setter Property="FontSize" Value="15"/>
+        <Setter Property="RowHeight" Value="46"/>
+        <Setter Property="ColumnHeaderHeight" Value="44"/>
+        <Setter Property="GridLinesVisibility" Value="Horizontal"/>
+        <Setter Property="HorizontalGridLinesBrush" Value="{DynamicResource DwmDividerBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource DwmDividerBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource DwmTextBrush}"/>
+        <Setter Property="Background" Value="{DynamicResource DwmCardBrush}"/>
+        <Setter Property="RowBackground" Value="{DynamicResource DwmCardBrush}"/>
+        <Setter Property="AlternatingRowBackground" Value="{DynamicResource DwmShellBrush}"/>
+    </Style>
+    <Style TargetType="DataGridColumnHeader">
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Padding" Value="12 8"/>
+        <Setter Property="Foreground" Value="{DynamicResource DwmTextBrush}"/>
+        <Setter Property="Background" Value="{DynamicResource DwmNavBrush}"/>
+    </Style>
+    <Style TargetType="DataGridCell">
+        <Setter Property="Padding" Value="10 6"/>
+        <Setter Property="Foreground" Value="{DynamicResource DwmTextBrush}"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Style.Triggers><Trigger Property="IsSelected" Value="True">
+            <Setter Property="Background" Value="{DynamicResource DwmSelectionBrush}"/>
+        </Trigger></Style.Triggers>
+    </Style>
+    <Style TargetType="GroupBox">
+        <Setter Property="Foreground" Value="{DynamicResource DwmTextBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource DwmDividerBrush}"/>
+        <Setter Property="Padding" Value="12"/>
+    </Style>
+    <Style TargetType="Button" BasedOn="{StaticResource GhostButtonStyle}"/>
+
+    <Style TargetType="ContextMenu">
+        <Setter Property="Background" Value="{DynamicResource DwmCardBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource DwmTextBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource DwmDividerBrush}"/>
+    </Style>
+    <Style TargetType="ToolTip">
+        <Setter Property="Background" Value="{DynamicResource DwmCardBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource DwmTextBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource DwmDividerBrush}"/>
+        <Setter Property="FontSize" Value="15"/>
     </Style>
 </ResourceDictionary>

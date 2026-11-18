@@ -44,9 +44,18 @@ internal static class ObjectPropertyColumns
             return actor;
         }
     }
-    internal static PropertyInfo[] Properties(Type type, string[] mapped) =>
-        type.GetProperties(BindingFlags.Instance | BindingFlags.Public)
-            .Where(p => p.CanRead && p.GetIndexParameters().Length == 0 && !mapped.Contains(p.Name)).ToArray();
+    internal static PropertyInfo[] Properties(Type type, string[] mapped)
+    {
+        var properties = new List<PropertyInfo>();
+        var names = new HashSet<string>(mapped, StringComparer.Ordinal);
+        // A specialized library class can hide an inherited property with a more specific type.
+        // Use the most-derived declaration consistently for schema, save, and restore.
+        for (var current = type; current is not null; current = current.BaseType)
+            foreach (var property in current.GetProperties(BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly))
+                if (property.CanRead && property.GetIndexParameters().Length == 0 && names.Add(property.Name))
+                    properties.Add(property);
+        return properties.ToArray();
+    }
     private static bool Scalar(Type t) => t.IsEnum || t.IsPrimitive || t == typeof(string) ||
         t == typeof(decimal) || t == typeof(DateTime) || t == typeof(Guid);
     private static string Column(PropertyInfo p) =>

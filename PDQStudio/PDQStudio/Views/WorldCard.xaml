@@ -23,19 +23,19 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
-                <Rectangle Grid.Column="0" Fill="{StaticResource DwmSysmlBrush}"
+                <Rectangle Grid.Column="0" Fill="{DynamicResource DwmSysmlBrush}"
                            Opacity="{Binding Stages[0].IsComplete,
                                Converter={StaticResource BoolToOpacityConverter}}" />
-                <Rectangle Grid.Column="1" Fill="{StaticResource DwmCadBrush}"
+                <Rectangle Grid.Column="1" Fill="{DynamicResource DwmCadBrush}"
                            Opacity="{Binding Stages[1].IsComplete,
                                Converter={StaticResource BoolToOpacityConverter}}" />
-                <Rectangle Grid.Column="2" Fill="{StaticResource DwmSimBrush}"
+                <Rectangle Grid.Column="2" Fill="{DynamicResource DwmSimBrush}"
                            Opacity="{Binding Stages[2].IsComplete,
                                Converter={StaticResource BoolToOpacityConverter}}" />
-                <Rectangle Grid.Column="3" Fill="{StaticResource DwmCoSimBrush}"
+                <Rectangle Grid.Column="3" Fill="{DynamicResource DwmCoSimBrush}"
                            Opacity="{Binding Stages[3].IsComplete,
                                Converter={StaticResource BoolToOpacityConverter}}" />
-                <Rectangle Grid.Column="4" Fill="{StaticResource DwmRuntimeBrush}"
+                <Rectangle Grid.Column="4" Fill="{DynamicResource DwmRuntimeBrush}"
                            Opacity="{Binding Stages[4].IsComplete,
                                Converter={StaticResource BoolToOpacityConverter}}" />
             </Grid>
@@ -45,7 +45,7 @@
                 <TextBlock Text="{Binding Name}"
                            FontFamily="{StaticResource DwmBodyFont}"
                            FontSize="14" FontWeight="SemiBold"
-                           Foreground="#E0E4EC"
+                           Foreground="{DynamicResource DwmTextBrush}"
                            TextTrimming="CharacterEllipsis" />
                 <TextBlock Text="{Binding Description}"
                            Style="{StaticResource MutedLabelStyle}"

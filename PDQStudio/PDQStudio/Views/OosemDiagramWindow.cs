@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -23,7 +23,7 @@ public sealed class OosemDiagramWindow : Window
     readonly Dictionary<string,string> draft=new();
     readonly List<OosemTemplate> templates;
     readonly StackPanel body=new() { Margin=new Thickness(24) };
-    readonly Button create=new() { Content="Create",Padding=new Thickness(22,10,22,10),Margin=new Thickness(0,16,10,12),Background=Brushes.DeepSkyBlue,Foreground=Brushes.Black };
+    readonly Button create=new() { Content="Create",Padding=new Thickness(22,10,22,10),Margin=new Thickness(0,16,10,12),Style=(Style)Application.Current.FindResource("PrimaryButtonStyle") };
     bool busy;
     public OosemDiagramWindow(string projectId,string projectName,SysMlProject? selected)
     {

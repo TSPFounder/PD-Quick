@@ -4,6 +4,13 @@ namespace PDQStudio.Views
 {
     public partial class WorldDetailView : UserControl
     {
+        private void ExportVisualization_Click(object sender, System.Windows.RoutedEventArgs e)
+        {
+            if (DataContext is not ViewModels.WorldDetailViewModel model) return;
+            try { new ExportVisualizationWindow(model.World) { Owner = System.Windows.Window.GetWindow(this) }.ShowDialog(); }
+            catch (System.Exception ex) { System.Windows.MessageBox.Show(System.Windows.Window.GetWindow(this), ex.Message, "Export Visualization Package"); }
+        }
+
         private void OpenLinkedWork_Click(object sender, System.Windows.RoutedEventArgs e)
         {
             if (DataContext is not ViewModels.WorldDetailViewModel vm) return;

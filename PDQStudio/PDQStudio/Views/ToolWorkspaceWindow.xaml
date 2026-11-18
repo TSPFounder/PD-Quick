@@ -1,11 +1,11 @@
-﻿<Window x:Class="PDQStudio.Views.ToolWorkspaceWindow"
+<Window x:Class="PDQStudio.Views.ToolWorkspaceWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="{Binding Title}"
         Icon="../Resources/PDQStudio.ico"
         Width="900" Height="820"
         WindowStartupLocation="CenterOwner"
-        Background="{StaticResource DwmShellBrush}">
+        Background="{DynamicResource DwmShellBrush}">
 
     <Window.Resources>
         <Style x:Key="WorkspaceButtonStyle" TargetType="Button" BasedOn="{StaticResource GhostButtonStyle}">
@@ -20,17 +20,17 @@
         <Style x:Key="UModelSectionHeadingStyle" TargetType="TextBlock" BasedOn="{StaticResource MutedLabelStyle}">
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsFusion}" Value="True">
-                    <Setter Property="Foreground" Value="#E0E4EC"/>
+                    <Setter Property="Foreground" Value="{DynamicResource DwmTextBrush}"/>
                     <Setter Property="FontWeight" Value="SemiBold"/>
                     <Setter Property="FontSize" Value="16"/>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding IsUModel}" Value="True">
-                    <Setter Property="Foreground" Value="#E0E4EC"/>
+                    <Setter Property="Foreground" Value="{DynamicResource DwmTextBrush}"/>
                     <Setter Property="FontWeight" Value="SemiBold"/>
                     <Setter Property="FontSize" Value="16"/>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding IsFemap}" Value="True">
-                    <Setter Property="Foreground" Value="#E0E4EC"/>
+                    <Setter Property="Foreground" Value="{DynamicResource DwmTextBrush}"/>
                     <Setter Property="FontWeight" Value="SemiBold"/>
                     <Setter Property="FontSize" Value="16"/>
                 </DataTrigger>
@@ -86,7 +86,7 @@
              do rather than what it can. -->
         <Border Grid.Row="1"
                 Margin="0 16 0 0" Padding="12"
-                BorderBrush="{StaticResource DwmDividerBrush}" BorderThickness="1"
+                BorderBrush="{DynamicResource DwmDividerBrush}" BorderThickness="1"
                 Visibility="{Binding HasLimitation,
                     Converter={StaticResource BooleanToVisibilityConverter}}">
             <TextBlock Text="{Binding KnownLimitation}"
@@ -135,7 +135,7 @@
             </StackPanel>
             <TextBlock Text="Artifact" Style="{StaticResource UModelSectionHeadingStyle}" Visibility="{Binding ShowWorkspaceDetails, Converter={StaticResource BooleanToVisibilityConverter}}" />
             <TextBlock Text="{Binding ArtifactLabel}" Visibility="{Binding ShowWorkspaceDetails, Converter={StaticResource BooleanToVisibilityConverter}}"
-                       Foreground="#C8D0DC" TextTrimming="CharacterEllipsis"
+                       Foreground="{DynamicResource DwmTextBrush}" TextTrimming="CharacterEllipsis"
                        Margin="0 4 0 12" />
 
             <StackPanel Orientation="Horizontal">
@@ -232,7 +232,7 @@
                 </StackPanel>
 
                 <Border Margin="0 6 0 0"
-                        BorderBrush="{StaticResource DwmDividerBrush}"
+                        BorderBrush="{DynamicResource DwmDividerBrush}"
                         BorderThickness="1"
                         Padding="6">
                     <!-- SelectedItemChanged in code-behind rather than a binding, because
@@ -242,7 +242,7 @@
                         <Button DockPanel.Dock="Top" Content="Add to DB" Command="{Binding AddSimulinkModelCommand}"
                                 Style="{StaticResource WorkspaceButtonStyle}" HorizontalAlignment="Left" Margin="0 0 0 8"/>
                         <ListBox x:Name="SimulinkContents" ItemsSource="{Binding SimulinkModels}" SelectedItem="{Binding SelectedSimulinkModel, Mode=TwoWay}"
-                                 Background="Transparent" Foreground="#E0E4EC" BorderThickness="0"
+                                 Background="Transparent" Foreground="{DynamicResource DwmTextBrush}" BorderThickness="0"
                                  HorizontalContentAlignment="Stretch" AutomationProperties.Name="Project Simulink models">
                             <ListBox.ItemTemplate><DataTemplate>
                                 <StackPanel Margin="4">
@@ -256,7 +256,7 @@
                     <ListBox x:Name="FusionContents" ItemsSource="{Binding FusionProjects}" SelectedItem="{Binding SelectedFusionProject, Mode=TwoWay}"
                              Visibility="{Binding IsFusion, Converter={StaticResource BooleanToVisibilityConverter}}"
                              Background="Transparent" BorderThickness="0"
-                             Foreground="#E0E4EC"
+                             Foreground="{DynamicResource DwmTextBrush}"
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                              HorizontalContentAlignment="Stretch"
                              AutomationProperties.Name="Saved Fusion projects">
@@ -274,7 +274,7 @@
                     <ListBox x:Name="UModelContentsList" ItemsSource="{Binding UModelContents}"
                              SelectedItem="{Binding SelectedNode, Mode=TwoWay}"
                              Visibility="{Binding IsUModel, Converter={StaticResource BooleanToVisibilityConverter}}"
-                             Background="Transparent" Foreground="#E0E4EC" BorderThickness="0"
+                             Background="Transparent" Foreground="{DynamicResource DwmTextBrush}" BorderThickness="0"
                              HorizontalContentAlignment="Stretch" AutomationProperties.Name="UModel projects">
                         <ListBox.ItemTemplate><DataTemplate><StackPanel Margin="6">
                             <TextBlock Text="{Binding Label}" FontWeight="SemiBold"/>
@@ -284,7 +284,7 @@
                     <ListBox x:Name="FemapContentsList" ItemsSource="{Binding FemapModels}"
                              SelectedItem="{Binding SelectedFemapModel, Mode=TwoWay}"
                              Visibility="{Binding IsFemap, Converter={StaticResource BooleanToVisibilityConverter}}"
-                             Background="Transparent" Foreground="#E0E4EC" BorderThickness="0"
+                             Background="Transparent" Foreground="{DynamicResource DwmTextBrush}" BorderThickness="0"
                              HorizontalContentAlignment="Stretch" AutomationProperties.Name="Current FEMAP model">
                         <ListBox.ItemTemplate><DataTemplate><StackPanel Margin="6">
                             <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
@@ -303,20 +303,20 @@
                                 <!-- Expanded: a missing deck that only appears after a click
                                      is bad news hiding behind a collapse. -->
                                 <Setter Property="IsExpanded" Value="True" />
-                                <Setter Property="Foreground" Value="#E0E4EC" />
+                                <Setter Property="Foreground" Value="{DynamicResource DwmTextBrush}" />
                             </Style>
                         </TreeView.ItemContainerStyle>
                         <TreeView.ItemTemplate>
                             <HierarchicalDataTemplate ItemsSource="{Binding Children}">
                                 <StackPanel Orientation="Horizontal" Margin="0 2">
-                                    <TextBlock Text="{Binding Label}" FontSize="12">
+                                    <TextBlock Text="{Binding Label}" FontSize="14">
                                         <TextBlock.Style>
                                             <Style TargetType="TextBlock">
-                                                <Setter Property="Foreground" Value="#E0E4EC" />
+                                                <Setter Property="Foreground" Value="{DynamicResource DwmTextBrush}" />
                                                 <Style.Triggers>
                                                     <DataTrigger Binding="{Binding IsMissing}" Value="True">
                                                         <Setter Property="Foreground"
-                                                                Value="{StaticResource DwmErrorBrush}" />
+                                                                Value="{DynamicResource DwmErrorBrush}" />
                                                     </DataTrigger>
                                                 </Style.Triggers>
                                             </Style>
@@ -339,14 +339,14 @@
         <StackPanel Grid.Column="2" Visibility="{Binding ShowWorkspaceDetails, Converter={StaticResource BooleanToVisibilityConverter}}">
             <TextBlock Text="Run history" Style="{StaticResource MutedLabelStyle}" />
             <ListBox ItemsSource="{Binding Runs}"
-                     Background="Transparent" BorderBrush="{StaticResource DwmDividerBrush}"
+                     Background="Transparent" BorderBrush="{DynamicResource DwmDividerBrush}"
                      Margin="0 6 0 0" MinHeight="140">
                 <ListBox.ItemTemplate>
                     <DataTemplate>
                         <StackPanel Margin="4">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="{Binding Status}" FontWeight="SemiBold"
-                                           Foreground="#C8D0DC" />
+                                           Foreground="{DynamicResource DwmTextBrush}" />
                                 <TextBlock Text="{Binding StartedUtc, StringFormat=' — {0:u}'}"
                                            Style="{StaticResource MutedLabelStyle}" />
                                 <TextBlock Text="{Binding Duration, StringFormat=' ({0:g})'}"

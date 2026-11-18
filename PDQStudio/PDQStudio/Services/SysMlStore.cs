@@ -185,6 +185,20 @@ public sealed class SysMlStore
         return records;
     }
 
+    public void UpdateDetails(string projectId, string sysMlProjectId, string name, string description)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE SysMl SET Name=$name,Description=$description WHERE ProjectId=$project AND Id=$id";
+        command.Parameters.AddWithValue("$name", name.Trim());
+        command.Parameters.AddWithValue("$description", description ?? "");
+        command.Parameters.AddWithValue("$project", projectId);
+        command.Parameters.AddWithValue("$id", sysMlProjectId);
+        if (command.ExecuteNonQuery() != 1)
+            throw new InvalidOperationException("This UModel project is no longer available in the current project.");
+    }
+
     public bool Remove(string projectId, string sysMlProjectId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(projectId);

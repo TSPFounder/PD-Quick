@@ -49,6 +49,9 @@ namespace SE_Library
         private readonly List<SE_SystemModel> _systemModels = new();
         private readonly List<CAD_Assembly> _mySubassemblies = new();
         private readonly List<SE_System> _subsystems = new();
+        private readonly List<SE_Design> _designs = new();
+        private readonly List<SystemsEngineeringLibrary.SE_Analysis> _analyses = new();
+        private readonly List<SE_Component> _interfacingComponents = new();
 
         // -----------------------------
         // Construction
@@ -120,6 +123,29 @@ namespace SE_Library
         public IReadOnlyList<CAD_Assembly> Subassemblies => _mySubassemblies;
         public List<SE_Component> Components { get; } = new();
         public IReadOnlyList<SE_System> Subsystems => _subsystems;
+        public IReadOnlyList<SE_Design> Designs => _designs;
+        public IReadOnlyList<SystemsEngineeringLibrary.SE_Analysis> Analyses => _analyses;
+        public IReadOnlyList<SE_Component> InterfacingComponents => _interfacingComponents;
+
+        public void AddDesign(SE_Design item)
+        {
+            ArgumentNullException.ThrowIfNull(item);
+            if (!_designs.Contains(item)) _designs.Add(item);
+        }
+        public bool RemoveDesign(SE_Design item) => item is not null && _designs.Remove(item);
+        public void AddAnalysis(SystemsEngineeringLibrary.SE_Analysis item)
+        {
+            ArgumentNullException.ThrowIfNull(item);
+            if (!_analyses.Contains(item)) _analyses.Add(item);
+        }
+        public bool RemoveAnalysis(SystemsEngineeringLibrary.SE_Analysis item) => item is not null && _analyses.Remove(item);
+        public void AddInterfacingComponent(SE_Component item)
+        {
+            ArgumentNullException.ThrowIfNull(item);
+            if (!_interfacingComponents.Contains(item)) _interfacingComponents.Add(item);
+        }
+        public bool RemoveInterfacingComponent(SE_Component item) => item is not null && _interfacingComponents.Remove(item);
+
 
         // -----------------------------
         // Helper methods (idempotent adds; safe removes)

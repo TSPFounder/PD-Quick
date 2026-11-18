@@ -8,6 +8,21 @@ using PDQStudio.Services;
 namespace PDQStudio.ViewModels;
 public sealed partial class WorldDetailViewModel
 {
+    [RelayCommand]
+    private void ExportEconomyPackage()
+    {
+        const string outputPath = @"C:\DreamWorldMaker\Repos\DWM_Dev\Content\Databases\economy.db";
+        try
+        {
+            new DWM.Shared.Economy.EconomySeeder().WriteEconomy(outputPath);
+            SimulationsStatus = $"Economy package written to {outputPath}.";
+        }
+        catch (Exception ex)
+        {
+            SimulationsStatus = "Could not export economy package: " + ex.Message;
+        }
+    }
+
     private readonly SimulationsStore _simulationsStore = new();
     public ObservableCollection<SimulationRecord> Simulations { get; } = new();
     [ObservableProperty] private string _simulationName = "";

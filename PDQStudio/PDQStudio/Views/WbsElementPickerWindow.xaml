@@ -2,18 +2,18 @@
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  Width="720" Height="640" MinWidth="560" MinHeight="480" WindowStartupLocation="CenterOwner"
- ShowInTaskbar="False" Background="{StaticResource DwmShellBrush}" Icon="../Resources/PDQStudio.ico"
+ ShowInTaskbar="False" Background="{DynamicResource DwmShellBrush}" Icon="../Resources/PDQStudio.ico"
  Title="Get Subsystem from WBS">
- <Border Background="{StaticResource DwmCardBrush}" CornerRadius="6" Padding="22" Margin="20">
+ <Border Background="{DynamicResource DwmCardBrush}" CornerRadius="6" Padding="22" Margin="20">
   <Grid>
    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-   <TextBlock Text="Get Subsystem from WBS" Foreground="#E0E4EC" FontSize="20" FontWeight="SemiBold" Margin="0 0 0 18"/>
+   <TextBlock Text="Get Subsystem from WBS" Foreground="{DynamicResource DwmTextBrush}" FontSize="20" FontWeight="SemiBold" Margin="0 0 0 18"/>
    <StackPanel Grid.Row="1">
     <TextBlock Text="WBS level" Style="{StaticResource MutedLabelStyle}"/>
     <ComboBox x:Name="LevelInput" DisplayMemberPath="Label" SelectionChanged="LevelInput_SelectionChanged" Margin="0 5 0 14"/>
    </StackPanel>
-   <TextBlock Grid.Row="2" Text="WBS Elements" Foreground="#E0E4EC" FontSize="17" FontWeight="SemiBold" Margin="0 0 0 10"/>
-   <ListBox x:Name="ElementsList" Grid.Row="3" Background="Transparent" Foreground="#E0E4EC" HorizontalContentAlignment="Stretch" SelectionChanged="ElementsList_SelectionChanged">
+   <TextBlock Grid.Row="2" Text="WBS Elements" Foreground="{DynamicResource DwmTextBrush}" FontSize="17" FontWeight="SemiBold" Margin="0 0 0 10"/>
+   <ListBox x:Name="ElementsList" Grid.Row="3" Background="Transparent" Foreground="{DynamicResource DwmTextBrush}" HorizontalContentAlignment="Stretch" SelectionChanged="ElementsList_SelectionChanged">
     <ListBox.ItemTemplate><DataTemplate><StackPanel Margin="6">
      <TextBlock Text="{Binding Element.Name}" FontWeight="SemiBold"/>
      <StackPanel Orientation="Horizontal">

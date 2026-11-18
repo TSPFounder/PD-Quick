@@ -3,19 +3,37 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="clr-namespace:PDQStudio.ViewModels"
         xmlns:views="clr-namespace:PDQStudio.Views"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         Title="PD Quick"
         Icon="Resources/PDQStudio.ico"
-        Width="1280" Height="800"
+        Width="1440" Height="900"
         MinWidth="960" MinHeight="600"
-        WindowStartupLocation="CenterScreen"
-        Background="{StaticResource DwmShellBrush}">
+        WindowStartupLocation="CenterScreen" WindowStyle="None"
+        Background="{DynamicResource DwmShellBrush}">
 
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome CaptionHeight="56" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False"/>
+    </shell:WindowChrome.WindowChrome>
     <Window.DataContext>
         <vm:MainViewModel />
     </Window.DataContext>
 
     <!-- View → ViewModel routing -->
     <Window.Resources>
+        <Style x:Key="ThemeSwitchStyle" TargetType="ToggleButton">
+            <Setter Property="Foreground" Value="{DynamicResource DwmTextBrush}"/>
+            <Setter Property="Background" Value="{DynamicResource DwmNavBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource DwmDividerBrush}"/>
+            <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ToggleButton">
+                <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="16" Padding="{TemplateBinding Padding}">
+                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Border>
+                <ControlTemplate.Triggers>
+                    <Trigger Property="IsChecked" Value="True"><Setter Property="Background" Value="{DynamicResource DwmCadBrush}"/><Setter Property="Foreground" Value="{DynamicResource DwmAccentTextBrush}"/></Trigger>
+                    <Trigger Property="IsKeyboardFocused" Value="True"><Setter Property="BorderBrush" Value="{DynamicResource DwmFocusBrush}"/></Trigger>
+                </ControlTemplate.Triggers>
+            </ControlTemplate></Setter.Value></Setter>
+        </Style>
         <DataTemplate DataType="{x:Type vm:DashboardViewModel}">
             <views:DashboardView />
         </DataTemplate>
@@ -27,117 +45,49 @@
         </DataTemplate>
     </Window.Resources>
 
-    <Grid>
-        <!-- Main shell -->
-        <Grid>
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="200" MinWidth="160" MaxWidth="700" />
-                <ColumnDefinition Width="6" />
-                <ColumnDefinition Width="*" MinWidth="400" />
-            </Grid.ColumnDefinitions>
-            <Grid.RowDefinitions>
-                <RowDefinition Height="*" />
-                <RowDefinition Height="36" />
-            </Grid.RowDefinitions>
-
-            <!-- Left nav -->
-            <Border Grid.Column="0" Grid.Row="0" Grid.RowSpan="2"
-                    Background="{StaticResource DwmNavBrush}">
-                <DockPanel>
-                    <!-- Wordmark -->
-                    <Border DockPanel.Dock="Top" Padding="20 24 20 20">
-                        <StackPanel>
-                            <TextBlock Text="PD"
-                                       FontFamily="{StaticResource DwmDisplayFont}"
-                                       FontSize="20" FontWeight="Bold"
-                                       Foreground="{StaticResource DwmCadBrush}" />
-                            <TextBlock Text="Quick"
-                                       FontSize="11"
-                                       Foreground="{StaticResource DwmMutedBrush}"
-                                       Margin="0 -2 0 0" />
-                        </StackPanel>
+    <DockPanel>
+        <Border DockPanel.Dock="Top" Background="{DynamicResource DwmCardBrush}" BorderBrush="{DynamicResource DwmDividerBrush}" BorderThickness="0 0 0 1" Height="56">
+            <Grid Margin="16 0 0 0">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Border Background="{DynamicResource DwmCadBrush}" CornerRadius="4" Width="30" Height="30" Margin="0 0 12 0">
+                        <Viewbox Margin="6"><Path Data="M14,4 C17,2 21,3 21,3 C21,3 22,7 20,10 L12,18 L6,12 Z M14,4 L8,4 L3,10 L8,10 M20,10 L20,16 L14,21 L14,16 M6,16 L3,21 L8,19 M16,7 A1.7,1.7 0 1 0 19,10 A1.7,1.7 0 1 0 16,7" Stroke="{DynamicResource DwmAccentTextBrush}" StrokeThickness="1.6" StrokeLineJoin="Round"/></Viewbox>
                     </Border>
-
-                    <Rectangle DockPanel.Dock="Top" Height="1"
-                               Fill="{StaticResource DwmDividerBrush}" />
-
-                    <StackPanel DockPanel.Dock="Top" Margin="0 8 0 0">
-                        <Button Content="Integrations…" Click="OpenIntegrations_Click" Margin="8" />
-                        <Button Content="Dashboard"
-                                Command="{Binding NavigateDashboardCommand}"
-                                Style="{StaticResource NavItemStyle}" />
-                        <Button Content="Systems Library"
-                                Command="{Binding NavigateLibraryCommand}"
-                                Style="{StaticResource NavItemStyle}" />
-
-                    </StackPanel>
-
-                    <TreeView ItemsSource="{Binding CurrentView.ProjectHierarchy}" MouseDoubleClick="ProjectHierarchy_DoubleClick"
-                              Background="Transparent" Foreground="#E0E4EC"
-                              BorderThickness="0" Margin="8 8 4 8"
-                              ScrollViewer.VerticalScrollBarVisibility="Auto"
-                              ScrollViewer.HorizontalScrollBarVisibility="Auto"
-                              AutomationProperties.Name="Project hierarchy">
-                        <TreeView.ItemContainerStyle>
-                            <Style TargetType="TreeViewItem">
-                                <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
-                                <Setter Property="Foreground" Value="#E0E4EC" />
-                            </Style>
-                        </TreeView.ItemContainerStyle>
-                        <TreeView.ItemTemplate>
-                            <HierarchicalDataTemplate ItemsSource="{Binding Children}">
-                                <TextBlock Text="{Binding Label}" />
-                            </HierarchicalDataTemplate>
-                        </TreeView.ItemTemplate>
-                    </TreeView>
-                </DockPanel>
-            </Border>
-
-            <!-- Drag the divider to resize the navigation and project tree. -->
-            <GridSplitter Grid.Column="1" Grid.Row="0" Width="6"
-                          HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
-                          ResizeDirection="Columns" ResizeBehavior="PreviousAndNext"
-                          Background="{StaticResource DwmDividerBrush}" Cursor="SizeWE"
-                          ToolTip="Drag to resize navigation panel"
-                          AutomationProperties.Name="Resize navigation panel" />
-
-            <!-- Workspace -->
-            <ContentControl Grid.Column="2" Grid.Row="0"
-                            Content="{Binding CurrentView}" />
-
-            <!-- Status bar -->
-            <Border Grid.Column="0" Grid.Row="1" Grid.ColumnSpan="3"
-                    Background="#111418"
-                    BorderBrush="{StaticResource DwmDividerBrush}"
-                    BorderThickness="0 1 0 0">
-                <StackPanel Orientation="Horizontal"
-                            VerticalAlignment="Center" Margin="16 0">
-                    <views:ToolStatusDot Label="Fusion"
-                                         IsConnected="{Binding ToolStatus.FusionConnected}" />
-                    <views:ToolStatusDot Label="MATLAB"
-                                         IsConnected="{Binding ToolStatus.MatlabConnected}"
-                                         Margin="16 0 0 0" />
-                    <views:ToolStatusDot Label="UModel"
-                                         IsConnected="{Binding ToolStatus.UmodelConnected}"
-                                         Margin="16 0 0 0" />
-                    <views:ToolStatusDot Label="Unreal"
-                                         IsConnected="{Binding ToolStatus.UnrealConnected}"
-                                         Margin="16 0 0 0" />
+                    <TextBlock Text="PD Quick" FontSize="18" FontWeight="Bold" VerticalAlignment="Center"/>
+                    <TextBlock Text="  |  " Foreground="{DynamicResource DwmMutedBrush}" VerticalAlignment="Center"/>
                 </StackPanel>
-            </Border>
+                <TextBlock Grid.Column="1" Text="{Binding CurrentView.World.Name, TargetNullValue='Engineering workbench', FallbackValue='Engineering workbench', StringFormat='Project: {0}'}" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" shell:WindowChrome.IsHitTestVisibleInChrome="True">
+                    <ToggleButton Style="{StaticResource ThemeSwitchStyle}" x:Name="ThemeToggle" Click="ThemeToggle_Click" AutomationProperties.Name="Dark mode" ToolTip="Switch light / dark mode" VerticalAlignment="Center" Margin="12 0" MinWidth="92" Height="34" MinHeight="34" Padding="12 4"/>
+                    <Button Click="Minimize_Click" Width="44" MinHeight="0" Padding="0" BorderThickness="0" Background="Transparent" ToolTip="Minimize" AutomationProperties.Name="Minimize"><Path Width="14" Height="14" Data="M1,7 H13" Stroke="{DynamicResource DwmTextBrush}" StrokeThickness="1.2" Stretch="Uniform"/></Button>
+                    <Button Click="Maximize_Click" Width="44" MinHeight="0" Padding="0" BorderThickness="0" Background="Transparent" ToolTip="Maximize or restore" AutomationProperties.Name="Maximize or restore"><Path Width="14" Height="14" Data="M2,2 H12 V12 H2 Z" Stroke="{DynamicResource DwmTextBrush}" StrokeThickness="1.2" Stretch="Uniform"/></Button>
+                    <Button Click="Close_Click" Width="44" MinHeight="0" Padding="0" BorderThickness="0" Background="Transparent" ToolTip="Close" AutomationProperties.Name="Close"><Path Width="14" Height="14" Data="M2,2 L12,12 M12,2 L2,12" Stroke="{DynamicResource DwmTextBrush}" StrokeThickness="1.2" Stretch="Uniform"/></Button>
+                </StackPanel>
+            </Grid>
+        </Border>
+        <Border DockPanel.Dock="Top" Background="{DynamicResource DwmNavBrush}" BorderBrush="{DynamicResource DwmDividerBrush}" BorderThickness="0 0 0 1">
+            <StackPanel Orientation="Horizontal" Margin="8 2">
+                <Button Content="Projects" Command="{Binding NavigateDashboardCommand}" Style="{StaticResource NavItemStyle}" Height="36" MinHeight="36"/>
+                <Button Content="Systems library" Command="{Binding NavigateLibraryCommand}" Style="{StaticResource NavItemStyle}" Height="36" MinHeight="36"/>
+                <Button Content="Connections" Click="OpenIntegrations_Click" Style="{StaticResource NavItemStyle}" Height="36" MinHeight="36"/>
+            </StackPanel>
+        </Border>
+        <Border DockPanel.Dock="Bottom" Background="{DynamicResource DwmNavBrush}" BorderBrush="{DynamicResource DwmDividerBrush}" BorderThickness="0 1 0 0" Height="30">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="16 0">
+                <views:ToolStatusDot Label="Fusion" IsConnected="{Binding ToolStatus.FusionConnected}"/>
+                <views:ToolStatusDot Label="MATLAB" IsConnected="{Binding ToolStatus.MatlabConnected}" Margin="16 0 0 0"/>
+                <views:ToolStatusDot Label="UModel" IsConnected="{Binding ToolStatus.UmodelConnected}" Margin="16 0 0 0"/>
+                <views:ToolStatusDot Label="Unreal" IsConnected="{Binding ToolStatus.UnrealConnected}" Margin="16 0 0 0"/>
+            </StackPanel>
+        </Border>
+        <Grid>
+            <ContentControl Content="{Binding CurrentView}"/>
+            <Grid Visibility="{Binding IsWizardOpen, Converter={StaticResource BooleanToVisibilityConverter}}">
+                <Border Background="#B0000000"/>
+                <Border HorizontalAlignment="Center" VerticalAlignment="Center" Width="720" MaxHeight="620" Background="{DynamicResource DwmCardBrush}" CornerRadius="8">
+                    <views:NewWorldWizardView DataContext="{Binding Wizard}"/>
+                </Border>
+            </Grid>
         </Grid>
-
-        <!-- Wizard overlay -->
-        <Grid Visibility="{Binding IsWizardOpen,
-                  Converter={StaticResource BooleanToVisibilityConverter}}">
-            <Border Background="#B0000000" />
-            <Border HorizontalAlignment="Center" VerticalAlignment="Center"
-                    Width="720" MaxHeight="620"
-                    Background="{StaticResource DwmCardBrush}"
-                    CornerRadius="8">
-                <views:NewWorldWizardView DataContext="{Binding Wizard}" />
-            </Border>
-        </Grid>
-    </Grid>
+    </DockPanel>
 </Window>
-

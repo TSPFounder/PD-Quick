@@ -10,10 +10,10 @@ internal sealed class SystemListItemWindow : Window
 {
     public object? SavedItem { get; private set; }
 
-    public SystemListItemWindow(Type type, Action<object> save)
+    public SystemListItemWindow(Type type, Action<object> save, object? editingModel = null)
     {
-        var model = CadPropertyEditing.Create(type);
-        Title = "Add New " + type.Name;
+        var model = editingModel ?? CadPropertyEditing.Create(type);
+        Title = (editingModel is null ? "Create " : "Edit ") + type.Name;
         Width = 760; Height = 700; MinWidth = 460; MinHeight = 360;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         Background = (Brush)Application.Current.FindResource("DwmShellBrush");

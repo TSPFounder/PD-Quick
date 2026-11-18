@@ -18,7 +18,7 @@ internal sealed class CadPropertyFields
         _apply();
         foreach(var child in _children)child.Apply();
     }
-    private static string ItemLabel(object? item,int index)
+    internal static string ItemLabel(object? item,int index)
     {
         if(item is null)return $"{index+1}. (not set)";
         if(CadPropertyEditing.IsScalar(item.GetType()))return $"{index+1}. {item}";

@@ -33,25 +33,24 @@ public sealed class EditSimulationWindow : Window
         var buttons=new WrapPanel();footer.Children.Add(buttons);
         Button(buttons,"Create UE Project",CreateProjectAsync);
         Button(buttons,"Save",()=>{Save();status.Text="Simulation saved.";return Task.CompletedTask;});
+        Button(buttons,"Show",()=>{status.Text=UnrealSimulationSetup.ShowEditor(engine.Text,projectPath.Text);return Task.CompletedTask;});
         Button(buttons,"Close",()=>{Close();return Task.CompletedTask;});
         var top=new StackPanel();var form=new ScrollViewer{Content=top,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,MaxHeight=490};
         DockPanel.SetDock(form,Dock.Top);body.Children.Add(form);
         SizeChanged+=(_,_)=>form.MaxHeight=Math.Max(180,ActualHeight-360);
         Field(top,"Name",name,record.Name);Field(top,"Description",description,record.Description);
         Field(top,"Unreal project (.uproject)",projectPath,record.UnrealProjectPath);
-        Field(top,"UE 5.8 installation",engine,UnrealSimulationSetup.DefaultEngine);
+        FolderField(top,"UE 5.8 installation",engine,UnrealSimulationSetup.DefaultEngine,false);
+        var safeName=System.Text.RegularExpressions.Regex.Replace(record.Name,"[^A-Za-z0-9_]","_");
+        if(safeName.Length==0||!char.IsAsciiLetter(safeName[0]))safeName="Simulation_"+safeName;
+        safeName=safeName[..Math.Min(safeName.Length,64)];
+        Field(top,"New UE project name (letters, numbers, underscores)",ueName,safeName);
+        FolderField(top,"New project folder (must not already exist)",destination,Path.Combine(UnrealSimulationSetup.DefaultProjectDirectory,safeName),true);
         Field(top,"Local Unreal MCP endpoint",endpoint,record.McpEndpoint);
         var connect=new WrapPanel{Margin=new Thickness(0,8,0,0)};top.Children.Add(connect);
         Button(connect,"Start UE 5.8 MCP",()=>{UnrealSimulationSetup.StartHost(engine.Text);status.Text="UE 5.8 is starting. Wait for the editor to finish loading, then click Refresh Asset Packs. If needed, run ModelContextProtocol.StartServer in its console.";return Task.CompletedTask;});
         Button(connect,"Refresh Asset Packs",LoadPacksAsync);
         Button(connect,"Add Asset Pack Folder",AddPackAsync);
-        var safeName=System.Text.RegularExpressions.Regex.Replace(record.Name,"[^A-Za-z0-9_]","_");
-        if(safeName.Length==0||!char.IsAsciiLetter(safeName[0]))safeName="Simulation_"+safeName;
-        safeName=safeName[..Math.Min(safeName.Length,64)];
-        Field(top,"New UE project name (letters, numbers, underscores)",ueName,safeName);
-        Field(top,"New project folder (must not already exist)",destination,Path.Combine(UnrealSimulationSetup.DefaultProjectDirectory,safeName));
-        var browse=new WrapPanel();top.Children.Add(browse);
-        Button(browse,"Choose Parent Folder",()=>{var picker=new OpenFolderDialog{Title="Choose parent folder for the new UE project"};if(picker.ShowDialog(this)==true)destination.Text=Path.Combine(picker.FolderName,ueName.Text.Trim());return Task.CompletedTask;});
         top.Children.Add(new TextBlock{Text="Asset Packs",FontSize=19,Margin=new Thickness(0,10,0,4)});
         top.Children.Add(new TextBlock{Text="Ctrl/Shift-click to select several downloaded content packs. Browse to packs containing a Content folder. Complete Content trees are copied; Fab cloud purchases must first be downloaded through Epic Games Launcher.",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,8)});
         ScrollViewer.SetVerticalScrollBarVisibility(packs,ScrollBarVisibility.Auto);ScrollViewer.SetHorizontalScrollBarVisibility(packs,ScrollBarVisibility.Auto);
@@ -66,6 +65,35 @@ public sealed class EditSimulationWindow : Window
         status.Text="Use an existing UE 5.8 MCP session with the updated PD Quick bridge, or click Start UE 5.8 MCP. Refresh Asset Packs after it has loaded.";
         Loaded+=async(_,_)=>{busy=true;SetEnabled(false);try{await LoadPacksAsync();}catch(Exception ex){status.Text="Start UE 5.8 MCP, wait for the editor to load, then Refresh Asset Packs. "+ex.Message;}finally{busy=false;SetEnabled(true);}};
     }
+    private void FolderField(Panel panel, string label, TextBox box, string value, bool projectDestination)
+    {
+        panel.Children.Add(new TextBlock { Text = label, Margin = new Thickness(0, 5, 0, 2) });
+        var row = new DockPanel();
+        panel.Children.Add(row);
+        box.Text = value;
+        System.Windows.Automation.AutomationProperties.SetName(box, label);
+        Button(row, "Browse…", () =>
+        {
+            var picker = new OpenFolderDialog
+            {
+                Title = projectDestination ? "Choose parent folder for the new UE project" : "Select Unreal Engine 5.8 installation folder",
+                Multiselect = false
+            };
+            var initial = projectDestination ? Path.GetDirectoryName(box.Text.Trim()) : box.Text.Trim();
+            if (Directory.Exists(initial)) picker.InitialDirectory = initial;
+            if (picker.ShowDialog(this) == true)
+                box.Text = projectDestination ? Path.Combine(picker.FolderName, ueName.Text.Trim()) : picker.FolderName;
+            return Task.CompletedTask;
+        });
+        var browse = (Control)row.Children[0];
+        DockPanel.SetDock(browse, Dock.Right);
+        browse.Margin = new Thickness(8, 0, 0, 0);
+        browse.ToolTip = projectDestination ? "Choose the parent folder where the new UE project will be created" : "Choose the UE 5.8 engine installation";
+        System.Windows.Automation.AutomationProperties.SetName(browse, projectDestination ? "Browse UE project destination" : "Browse UE installation");
+        row.Children.Add(box);
+        actions.Add(box);
+    }
+
     private void Field(Panel panel,string label,TextBox box,string value)
     {panel.Children.Add(new TextBlock{Text=label,Margin=new Thickness(0,5,0,2)});box.Text=value;panel.Children.Add(box);actions.Add(box);}
     private void Button(Panel panel,string label,Func<Task> action)

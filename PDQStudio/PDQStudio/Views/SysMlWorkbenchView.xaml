@@ -1,0 +1,112 @@
+<UserControl x:Class="PDQStudio.Views.SysMlWorkbenchView"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:views="clr-namespace:PDQStudio.Views"
+ Background="{DynamicResource DwmShellBrush}" Foreground="{DynamicResource DwmTextBrush}" FontWeight="Normal">
+ <UserControl.Resources>
+  <Style x:Key="DiagramCategoryStyle" TargetType="RadioButton">
+   <Setter Property="Foreground" Value="{DynamicResource DwmMutedBrush}"/>
+   <Setter Property="Padding" Value="12 10"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
+    <Border x:Name="Underline" BorderThickness="0 0 0 3" BorderBrush="Transparent" Padding="{TemplateBinding Padding}"><ContentPresenter/></Border>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsChecked" Value="True"><Setter Property="Foreground" Value="{DynamicResource DwmCadBrush}"/><Setter Property="FontWeight" Value="SemiBold"/><Setter TargetName="Underline" Property="BorderBrush" Value="{DynamicResource DwmCadBrush}"/></Trigger>
+     <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Underline" Property="BorderBrush" Value="{DynamicResource DwmFocusBrush}"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+ </UserControl.Resources>
+ <Grid Margin="0 10 0 0">
+  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+  <Grid x:Name="WorkspaceGrid" Grid.Row="1">
+   <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+   <Grid.ColumnDefinitions>
+    <ColumnDefinition Width="220" MinWidth="175"/><ColumnDefinition Width="6"/>
+    <ColumnDefinition Width="*" MinWidth="260"/><ColumnDefinition Width="6"/>
+    <ColumnDefinition Width="310" MinWidth="260"/>
+   </Grid.ColumnDefinitions>
+   <Border Background="{DynamicResource DwmCardBrush}" BorderBrush="{DynamicResource DwmDividerBrush}" BorderThickness="1" Padding="12">
+    <DockPanel>
+     <StackPanel DockPanel.Dock="Top">
+      <TextBlock Text="Model browser" FontSize="17" FontWeight="SemiBold" Margin="0 0 0 10"/>
+      <TextBlock Text="Search model…" Style="{StaticResource MutedLabelStyle}" Margin="0 0 0 6"/>
+      <TextBox x:Name="SearchInput" TextChanged="Search_Changed" ToolTip="Filter projects and saved diagram titles" AutomationProperties.Name="Search SysML model" Margin="0 0 0 10"/>
+     </StackPanel>
+     <StackPanel DockPanel.Dock="Bottom" Margin="0 10 0 0">
+      <Button Content="New project" Command="{Binding CreateSysMlProjectCommand}" Margin="0 0 0 6"/>
+      <Button Content="Remove project" Command="{Binding RemoveSysMlProjectCommand}"/>
+     </StackPanel>
+     <TreeView x:Name="Browser" Background="Transparent" SelectedItemChanged="Browser_Selected" AutomationProperties.Name="SysML projects and diagrams"/>
+    </DockPanel>
+   </Border>
+   <GridSplitter Grid.Column="1" Width="6" HorizontalAlignment="Stretch" ResizeDirection="Columns" Background="{DynamicResource DwmDividerBrush}" AutomationProperties.Name="Resize model browser"/>
+   <Border Grid.Column="2" Background="{DynamicResource DwmCanvasBrush}" BorderBrush="{DynamicResource DwmDividerBrush}" BorderThickness="1">
+    <DockPanel>
+     <StackPanel DockPanel.Dock="Top">
+      <WrapPanel Margin="10 10 6 4">
+       <Button Content="＋ New diagram" Click="NewDiagram_Click" Style="{StaticResource PrimaryButtonStyle}" Padding="12 7" MinHeight="36" Margin="0 0 6 6"/>
+       <Button Content="Open in UModel" Command="{Binding OpenSysMlProjectCommand}" Padding="12 7" MinHeight="36" Margin="0 0 6 6"/>
+       <Button Content="Validate" Click="Validate_Click" Padding="12 7" MinHeight="36" Margin="0 0 6 6"/>
+       <Button Content="Export" Click="Export_Click" Padding="12 7" MinHeight="36" Margin="0 0 6 6"/>
+       <Button Content="↻" Click="Refresh_Click" ToolTip="Refresh models" AutomationProperties.Name="Refresh models" Padding="10 7" MinHeight="36" Margin="0 0 0 6"/>
+      </WrapPanel>
+      <Border BorderBrush="{DynamicResource DwmDividerBrush}" BorderThickness="0 0 0 1">
+       <WrapPanel Margin="6 0">
+        <RadioButton Content="All" Tag="All" GroupName="DiagramCategory" IsChecked="True" Checked="Category_Checked" Style="{StaticResource DiagramCategoryStyle}"/>
+        <RadioButton Content="Structure" Tag="Structure" GroupName="DiagramCategory" Checked="Category_Checked" Style="{StaticResource DiagramCategoryStyle}"/>
+        <RadioButton Content="Behavior" Tag="Behavior" GroupName="DiagramCategory" Checked="Category_Checked" Style="{StaticResource DiagramCategoryStyle}"/>
+        <RadioButton Content="Requirements" Tag="Requirements" GroupName="DiagramCategory" Checked="Category_Checked" Style="{StaticResource DiagramCategoryStyle}"/>
+       </WrapPanel>
+      </Border>
+      <StackPanel Margin="18">
+      <TextBlock x:Name="DiagramTitle" Text="SysML workspace" FontSize="24" FontWeight="SemiBold" TextWrapping="Wrap"/>
+      <TextBlock x:Name="PreviewHint" Text="Select a project or a saved diagram in the model browser." Style="{StaticResource MutedLabelStyle}" TextWrapping="Wrap" Margin="0 8 0 0"/>
+      </StackPanel>
+     </StackPanel>
+     <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+      <Canvas x:Name="DiagramCanvas" MinWidth="460" MinHeight="420" Background="{DynamicResource DwmCanvasBrush}" AutomationProperties.Name="Saved SysML diagram preview"/>
+     </ScrollViewer>
+    </DockPanel>
+   </Border>
+   <GridSplitter x:Name="InspectorSplitter" Grid.Column="3" Width="6" HorizontalAlignment="Stretch" ResizeDirection="Columns" Background="{DynamicResource DwmDividerBrush}" AutomationProperties.Name="Resize SysML inspector"/>
+   <TabControl x:Name="Inspector" Grid.Column="4" FontSize="13" Padding="0">
+    <TabControl.ItemContainerStyle><Style TargetType="TabItem">
+     <Setter Property="Foreground" Value="{DynamicResource DwmTextBrush}"/>
+     <Setter Property="Padding" Value="8 12"/>
+     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TabItem">
+      <Border x:Name="TabLine" BorderThickness="0 0 0 2" BorderBrush="Transparent" Padding="{TemplateBinding Padding}"><ContentPresenter x:Name="InspectorTabLabel" ContentSource="Header"/></Border>
+      <ControlTemplate.Triggers><Trigger Property="IsSelected" Value="True"><Setter TargetName="TabLine" Property="BorderBrush" Value="{DynamicResource DwmCadBrush}"/><Setter TargetName="InspectorTabLabel" Property="TextElement.Foreground" Value="{DynamicResource DwmCadBrush}"/></Trigger></ControlTemplate.Triggers>
+     </ControlTemplate></Setter.Value></Setter>
+    </Style></TabControl.ItemContainerStyle>
+    <TabItem Header="Properties">
+     <ScrollViewer VerticalScrollBarVisibility="Auto">
+      <StackPanel Margin="14">
+       <TextBlock Text="Selected element" FontSize="18" FontWeight="SemiBold" Margin="0 0 0 14"/>
+       <TextBlock Text="Name" Style="{StaticResource MutedLabelStyle}" Margin="0 0 0 6"/>
+       <TextBox x:Name="SelectedElementName" IsReadOnly="True" AutomationProperties.Name="Selected element name"/>
+       <TextBlock Text="Stereotype / type" Style="{StaticResource MutedLabelStyle}" Margin="0 12 0 6"/>
+       <TextBox x:Name="SelectedElementType" IsReadOnly="True" AutomationProperties.Name="Selected element type"/>
+       <TextBlock x:Name="ElementDetails" Text="Select a diagram node to inspect its saved properties." TextWrapping="Wrap" Margin="0 14 0 18"/>
+       <Expander Header="Project details" Margin="0 8 0 0"><StackPanel Margin="0 12 0 0">
+       <TextBlock Text="Name" Style="{StaticResource MutedLabelStyle}" Margin="0 0 0 6"/>
+       <TextBox x:Name="ProjectName" AutomationProperties.Name="SysML project name"/>
+       <TextBlock Text="Description" Style="{StaticResource MutedLabelStyle}" Margin="0 14 0 6"/>
+       <TextBox x:Name="ProjectDescription" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="90"/>
+       <TextBlock Text="UModel file" Style="{StaticResource MutedLabelStyle}" Margin="0 14 0 6"/>
+       <TextBox x:Name="ProjectFile" IsReadOnly="True" TextWrapping="Wrap"/>
+       <Button x:Name="SaveProject" Content="Save project details" Click="Save_Click" Style="{StaticResource PrimaryButtonStyle}" Margin="0 16 0 14" IsEnabled="False"/>
+       </StackPanel></Expander>
+      </StackPanel>
+     </ScrollViewer>
+    </TabItem>
+    <TabItem Header="Traceability">
+     <ScrollViewer VerticalScrollBarVisibility="Auto"><TextBlock x:Name="DiagramDetails" Margin="14" TextWrapping="Wrap" Text="Select a saved diagram to view its type, source and relationships."/></ScrollViewer>
+    </TabItem>
+    <TabItem Header="Documents">
+     <views:ProjectDocumentsView ProjectId="{Binding World.WorldId}" Section="SysML"/>
+    </TabItem>
+   </TabControl>
+  </Grid>
+  <TextBlock Grid.Row="2" x:Name="StatusText" Text="{Binding SysMlStatus}" Style="{StaticResource MutedLabelStyle}" TextWrapping="Wrap" Margin="0 12 0 0"/>
+ </Grid>
+</UserControl>

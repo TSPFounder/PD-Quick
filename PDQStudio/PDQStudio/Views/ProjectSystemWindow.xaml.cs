@@ -119,6 +119,11 @@ public partial class ProjectSystemWindow : Window
         var ancestors = new HashSet<object>(ReferenceEqualityComparer.Instance) { system };
         foreach (var property in CadPropertyEditing.Properties(typeof(SE_System)).Where(property => !omitted.Contains(property.Name) && !property.Name.StartsWith("Current", StringComparison.OrdinalIgnoreCase)))
         {
+            if (property.Name is "Analyses" or "Designs" or "InterfacingComponents")
+            {
+                PropertyFieldsPanel.Children.Add(SystemCollectionWindow.Group(_store, _projectId, system, property.Name));
+                continue;
+            }
             var setter = property.GetSetMethod(true);
             var field = new CadPropertyFields(property.Name, property.PropertyType, () => property.GetValue(system),
                 setter is null ? null : value => property.SetValue(system, value), ancestors, selectExisting: property.Name == "MyAssembly" ? type => AddExistingProjectItem(system, property.Name) : null, showFusionActions: false,

@@ -1,6 +1,8 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Data;
+using System.Windows.Markup;
 using PDQStudio.Services;
 using SE_Library;
 
@@ -55,7 +57,12 @@ public partial class MissionWindow : Window
         RelatedProperties.Children.Add(new Border { Child = panel, BorderBrush = Brushes.SlateGray, BorderThickness = new Thickness(1), Padding = new Thickness(12), Margin = new Thickness(0, 16, 0, 0) });
         var heading = new TextBlock { Text = $"{name} ({items.Count})", Foreground = Brushes.White, FontSize = 18 };
         panel.Children.Add(heading);
-        var list = new ListBox { ItemsSource = items, DisplayMemberPath = displayProperty, MinHeight = 85, MaxHeight = 180, Background = Brushes.Transparent, Foreground = Brushes.White, Margin = new Thickness(0, 8, 0, 8) };
+        ListBox list = name == "Elements" ? CreateElementsList() : new ListBox { DisplayMemberPath = displayProperty };
+        list.ItemsSource = items;
+        list.MinHeight = 85; list.MaxHeight = 180;
+        list.Margin = new Thickness(0, 8, 0, 8);
+        list.SetResourceReference(Control.BackgroundProperty, "DwmInputBrush");
+        list.SetResourceReference(Control.ForegroundProperty, "DwmTextBrush");
         panel.Children.Add(list);
         var open = new Button { Content = "Open Selected", IsEnabled = false, HorizontalAlignment = HorizontalAlignment.Left, Style = (Style)FindResource("PrimaryButtonStyle") };
         open.Click += (_, _) => { if (list.SelectedItem is { } selected) new MissionPropertyDetailsWindow(name + " — " + (selected.GetType().GetProperty(displayProperty)?.GetValue(selected) ?? "Details"), selected) { Owner = this }.ShowDialog(); };
@@ -103,6 +110,46 @@ public partial class MissionWindow : Window
             buttons.Children.Add(add);
         }
         return selector;
+    }
+
+    private static ListView CreateElementsList()
+    {
+        var list = new ListView();
+        list.SetResourceReference(Control.ForegroundProperty, "DwmTextBrush");
+        list.SetResourceReference(Control.BackgroundProperty, "DwmInputBrush");
+        list.ItemContainerStyle = (Style)XamlReader.Parse("""
+            <Style xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" TargetType="ListViewItem">
+              <Setter Property="Foreground" Value="{DynamicResource DwmTextBrush}"/>
+              <Setter Property="Background" Value="Transparent"/>
+              <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+              <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListViewItem">
+                <Border Background="{TemplateBinding Background}" Padding="4" MinHeight="32">
+                  <GridViewRowPresenter Content="{TemplateBinding Content}" Columns="{Binding View.Columns, RelativeSource={RelativeSource AncestorType=ListView}}"/>
+                </Border>
+                <ControlTemplate.Triggers>
+                  <Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="{DynamicResource DwmSelectionBrush}"/></Trigger>
+                  <MultiTrigger><MultiTrigger.Conditions><Condition Property="IsMouseOver" Value="True"/><Condition Property="IsSelected" Value="False"/></MultiTrigger.Conditions><Setter Property="Background" Value="{DynamicResource DwmHoverBrush}"/></MultiTrigger>
+                </ControlTemplate.Triggers>
+              </ControlTemplate></Setter.Value></Setter>
+            </Style>
+            """);
+        var columns = new GridView
+        {
+            ColumnHeaderContainerStyle = (Style)XamlReader.Parse("""
+                <Style xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" TargetType="GridViewColumnHeader">
+                  <Setter Property="Foreground" Value="{DynamicResource DwmTextBrush}"/>
+                  <Setter Property="Background" Value="{DynamicResource DwmNavBrush}"/>
+                  <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="GridViewColumnHeader">
+                    <Border Background="{TemplateBinding Background}" Padding="6" BorderBrush="{DynamicResource DwmDividerBrush}" BorderThickness="0 0 1 1"><ContentPresenter/></Border>
+                  </ControlTemplate></Setter.Value></Setter>
+                </Style>
+                """)
+        };
+        list.View = columns;
+        columns.Columns.Add(new GridViewColumn { Header = "Name", DisplayMemberBinding = new Binding(nameof(MissionElement.Name)), Width = 330 });
+        columns.Columns.Add(new GridViewColumn { Header = "Element Type", DisplayMemberBinding = new Binding(nameof(MissionElement.MyType)), Width = 180 });
+        System.Windows.Automation.AutomationProperties.SetName(list, "Mission elements");
+        return list;
     }
 
     private void Save_Click(object sender, RoutedEventArgs e)

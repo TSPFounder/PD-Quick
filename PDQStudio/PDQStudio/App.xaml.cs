@@ -37,6 +37,7 @@ namespace PDQStudio
             _pdqListener = PdqUriForwarder.TryListen(id => Dispatcher.BeginInvoke(() => OpenRequirement(id)));
             RegisterPdqScheme();
             Views.PopupListSearch.Register();
+            AppearanceService.Initialize();
             base.OnStartup(e);
 
             // MainWindow comes from StartupUri, which is processed after OnStartup returns.

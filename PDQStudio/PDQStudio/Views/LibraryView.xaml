@@ -16,11 +16,11 @@
             <ItemsControl ItemsSource="{Binding Systems}">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
-                        <Border Background="{StaticResource DwmCardBrush}" CornerRadius="6" Padding="18" Margin="0 0 0 12">
+                        <Border Background="{DynamicResource DwmCardBrush}" CornerRadius="6" Padding="18" Margin="0 0 0 12">
                             <StackPanel>
-                                <TextBlock Text="{Binding Name}" Foreground="#E0E4EC" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" />
-                                <TextBlock Text="{Binding SystemType}" Foreground="{StaticResource DwmCadBrush}" Margin="0 4 0 8" />
-                                <TextBlock Text="{Binding Description}" Foreground="#C8D0DC" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding Name}" Foreground="{DynamicResource DwmTextBrush}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding SystemType}" Foreground="{DynamicResource DwmCadBrush}" Margin="0 4 0 8" />
+                                <TextBlock Text="{Binding Description}" Foreground="{DynamicResource DwmTextBrush}" TextWrapping="Wrap" />
                             </StackPanel>
                         </Border>
                     </DataTemplate>

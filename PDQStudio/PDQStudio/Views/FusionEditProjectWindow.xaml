@@ -3,8 +3,8 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Edit Design" Width="900" Height="760" MinWidth="720" MinHeight="520"
         WindowStartupLocation="CenterOwner" Icon="../Resources/PDQStudio.ico"
-        Background="{StaticResource DwmShellBrush}">
-    <Border Background="{StaticResource DwmCardBrush}" CornerRadius="6" Padding="24" Margin="20">
+        Background="{DynamicResource DwmShellBrush}">
+    <Border Background="{DynamicResource DwmCardBrush}" CornerRadius="6" Padding="24" Margin="20">
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
@@ -14,7 +14,7 @@
                 <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
             <StackPanel>
-                <TextBlock Text="Edit Design" FontSize="24" FontWeight="SemiBold" Foreground="#56A5FF"/>
+                <TextBlock Text="Edit Design" FontSize="24" FontWeight="SemiBold" Foreground="{DynamicResource DwmCadBrush}"/>
                 <TextBlock Text="{Binding DesignName}" Style="{StaticResource MutedLabelStyle}" Margin="0 4 0 0"/><Button Content="Linked Work…" Click="OpenObjectLinkedWork_Click" HorizontalAlignment="Left" Margin="0 6 0 6" Style="{StaticResource GhostButtonStyle}"/>
             </StackPanel>
             <StackPanel Grid.Row="1" Margin="0 18 0 12">

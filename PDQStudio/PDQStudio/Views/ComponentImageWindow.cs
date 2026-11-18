@@ -42,14 +42,14 @@ internal sealed class ComponentImageWindow : Window
         Content = layout;
         var toolbar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 12) };
         DockPanel.SetDock(toolbar, Dock.Top); layout.Children.Add(toolbar);
-        toolbar.Children.Add(new TextBlock { Text = $"{componentType} properties", FontSize = 22, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 24, 0), Foreground = Brushes.Black });
+        toolbar.Children.Add(new TextBlock { Text = $"{componentType} properties", FontSize = 22, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 24, 0), Foreground = (Brush)Application.Current.FindResource("DwmTextBrush") });
         var fit = new Button { Content = "Fit to Window", Margin = new Thickness(0, 0, 12, 0), Padding = new Thickness(12, 6, 12, 6) };
         toolbar.Children.Add(fit);
         var actual = new Button { Content = "100%", Margin = new Thickness(0, 0, 12, 0), Padding = new Thickness(12, 6, 12, 6) };
         toolbar.Children.Add(actual);
         var zoom = new Slider { Minimum = 10, Maximum = 400, Value = 100, Width = 200, VerticalAlignment = VerticalAlignment.Center };
         toolbar.Children.Add(zoom);
-        var percent = new TextBlock { Foreground = Brushes.Black, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 12, 0) };
+        var percent = new TextBlock { Foreground = (Brush)Application.Current.FindResource("DwmTextBrush"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 12, 0) };
         toolbar.Children.Add(percent);
         var close = new Button { Content = "Close", Padding = new Thickness(12, 6, 12, 6) };
         close.Click += (_, _) => Close();
