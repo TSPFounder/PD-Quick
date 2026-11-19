@@ -4,6 +4,25 @@ using SE_Library;
 namespace PDQStudio.Tests;
 public sealed class SystemCollectionSessionTests
 {
+    [Fact]
+    public void ClearAllAssociationsClearsDesignsAnalysesAndInterfacingComponents()
+    {
+        var system = new SE_System { Name = "Vehicle", ID = "system-id" };
+        var collections = new[] { "Designs", "Analyses", "InterfacingComponents" }
+            .Select(name => (IList)typeof(SE_System).GetProperty(name)!.GetValue(system)!).ToArray();
+        foreach (var collection in collections)
+        {
+            var type = collection.GetType().GetGenericArguments()[0];
+            collection.Add(CadPropertyEditing.Create(type));
+            Assert.Single(collection.Cast<object>());
+        }
+        system.ClearAllAssociations();
+        foreach (var collection in collections) Assert.Empty(collection.Cast<object>());
+        system.ClearAllAssociations();
+        Assert.Equal("Vehicle", system.Name);
+        Assert.Equal("system-id", system.ID);
+    }
+
     [Theory]
     [InlineData("Analyses")]
     [InlineData("Designs")]

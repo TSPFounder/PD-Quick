@@ -294,13 +294,13 @@ namespace SE_Library
             _dimensions.Clear();
             _systemModels.Clear();
             _subsystems.Clear();
+            _designs.Clear();
+            _analyses.Clear();
+            _interfacingComponents.Clear();
             /*
             _users.Clear();
             _subassemblies.Clear();
-            _designs.Clear();
-            _analyses.Clear();
             _inspections.Clear();
-            _interfacingComponents.Clear();
             _simscapeElements.Clear();
             */
 
