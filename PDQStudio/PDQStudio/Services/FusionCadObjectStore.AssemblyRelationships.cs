@@ -27,7 +27,7 @@ public sealed partial class FusionCadObjectStore
             var childId=reader.GetString(0);var data=JObject.Parse(reader.GetString(1));
             var existing=assembly.MySubassemblies.FirstOrDefault(x=>x.AssemblyId==childId || (x.AssemblyId is null&&x.Name==(string?)data["Name"]));
             if(existing is not null){existing.AssemblyId=childId;continue;}
-            assembly.MySubassemblies.Add(new CAD_Assembly {AssemblyId=childId,Name=(string?)data["Name"],Version=(string?)data["Version"],Description=(string?)data["Description"],IsSubAssembly=true});
+            assembly.MySubassemblies.Add(new CAD_Assembly {AssemblyId=childId,Name=(string?)data["Name"],Version=(string?)data["Version"],Description=(string?)data["Description"],ConfigurationItemId=(string?)data["ConfigurationItemId"],IsConfigurationItem=(bool?)data["IsConfigurationItem"]??false,IsSubAssembly=true});
         }
         return assembly;
     }
@@ -64,7 +64,7 @@ public sealed partial class FusionCadObjectStore
             if(key==id)return model;
             if(!changed.TryGetValue(key,out var item)){item=Parse(records[key].Json);item.AssemblyId=key;changed.Add(key,item);}return item;
         }
-        CAD_Assembly Ref(string key){var item=Get(key);return new(){AssemblyId=key,Name=item.Name,Version=item.Version,Description=item.Description,IsSubAssembly=item.IsSubAssembly};}
+        CAD_Assembly Ref(string key){var item=Get(key);return new(){AssemblyId=key,Name=item.Name,Version=item.Version,Description=item.Description,ConfigurationItemId=item.ConfigurationItemId,IsConfigurationItem=item.IsConfigurationItem,IsSubAssembly=item.IsSubAssembly};}
         if(oldParent is not null&&oldParent!=newParent)Get(oldParent).MySubassemblies.RemoveAll(x=>Resolve(x)==id);
         if(newParent is not null)
         {
@@ -81,6 +81,11 @@ public sealed partial class FusionCadObjectStore
             var previous=parents.GetValueOrDefault(childId);
             if(previous is not null&&previous!=id)Get(previous).MySubassemblies.RemoveAll(x=>Resolve(x)==childId);
             parents[childId]=id;var actual=Get(childId);actual.MyParentAssembly=Ref(id);actual.IsSubAssembly=true;child.AssemblyId=childId;
+            if (child.ConfigurationItemId is { } configurationItemId)
+            {
+                actual.ConfigurationItemId = configurationItemId;
+                actual.IsConfigurationItem = true;
+            }
         }
         foreach(var childId in parents.Where(x=>x.Value==id&&!requested.Contains(x.Key)).Select(x=>x.Key).ToList())
         {parents[childId]=null;Get(childId).MyParentAssembly=null;Get(childId).IsSubAssembly=false;}

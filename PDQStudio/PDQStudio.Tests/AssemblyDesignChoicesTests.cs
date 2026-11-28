@@ -50,5 +50,53 @@ public sealed class AssemblyDesignChoicesTests : IDisposable
         model.MySubassemblies.Clear();store.Save(project,"Assembly",model,designId:child.Id);
         Assert.NotNull(store.LoadForDesign(project,parent.Id));
     }
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SubassemblyPickerIncludesProjectConfigurationItemsAndPersistsTheirIdentity(bool linkedAssembly)
+    {
+        var database = Path.Combine(dir, "configuration.db");
+        var designs = new DesignsStore(database);
+        var parentDesign = designs.Create("p", new CAD_Model { Name = "Parent", ModelType = CAD_Model.CAD_ModelTypeEnum.Assembly });
+        var systems = new SystemsLibraryStore(database);
+        var configuration = new SE_Library.SE_System
+        {
+            Name = "Configuration", Description = "Existing item",
+            SystemType = SE_Library.SE_System.SystemTypeEnum.ConfigurationItem
+        };
+        systems.SaveNew(configuration, "p");
+        systems.SaveNew(new SE_Library.SE_System { Name = "Other role" }, "p");
+        systems.SaveNew(new SE_Library.SE_System { Name = "Other project", SystemType = configuration.SystemType }, "other");
+        if (linkedAssembly)
+        {
+            configuration.MyAssembly = new CAD_Assembly { Name = "Existing linked assembly" };
+            systems.Update("p", configuration);
+        }
+
+        var store = new FusionCadObjectStore(database);
+        var project = new SavedFusionProject("p", "local-design:" + parentDesign.Id, "Project", "", "", "now");
+        var choice = Assert.Single(store.SubassemblyChoices("p", parentDesign.Id).Where(row => row.Kind == "Configuration Item"));
+        var reference = Assert.IsType<CAD_Assembly>(choice.Model);
+        Assert.Equal(configuration.ID, reference.ConfigurationItemId);
+        Assert.Equal("Configuration", reference.Name);
+        if (linkedAssembly)
+            Assert.Equal(Assert.Single(designs.LoadSystemDesigns("p", configuration.ID!)).CadObjectId, reference.AssemblyId);
+        else
+        {
+            Assert.StartsWith("configuration-item:", reference.AssemblyId);
+            Assert.Empty(store.LoadForProject("p", "Assembly"));
+        }
+
+        var parent = new CAD_Assembly { Name = "Parent", MySubassemblies = [reference] };
+        var saved = store.Save(project, "Assembly", parent, designId: parentDesign.Id);
+        var reopened = Assert.IsType<CAD_Assembly>(store.LoadForDesign(project, parentDesign.Id)!.Model);
+        var child = Assert.Single(reopened.MySubassemblies);
+        Assert.Equal(configuration.ID, child.ConfigurationItemId);
+        Assert.True(child.IsConfigurationItem);
+        var actual = Assert.IsType<CAD_Assembly>(Assert.Single(store.LoadForProject("p", "Assembly").Where(row => row.Id == child.AssemblyId)).Model);
+        Assert.Equal(saved.Id, actual.MyParentAssembly!.AssemblyId);
+        Assert.Equal(child.AssemblyId, Assert.Single(store.SubassemblyChoices("p", parentDesign.Id).Where(row => row.Kind == "Configuration Item")).Id);
+    }
+
     public void Dispose()=>Directory.Delete(dir,true);
 }

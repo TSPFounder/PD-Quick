@@ -7,6 +7,7 @@
     <SolidColorBrush x:Key="DwmCardBrush"    Color="#FFFFFF" />
     <SolidColorBrush x:Key="DwmDividerBrush" Color="#2E333B" />
     <SolidColorBrush x:Key="DwmMutedBrush"   Color="#45566B" />
+    <SolidColorBrush x:Key="DwmCadPropertyLabelBrush" Color="#2B91AF" />
     <SolidColorBrush x:Key="DwmSysmlBrush"   Color="#7B68EE" />
     <SolidColorBrush x:Key="DwmCadBrush"     Color="#00BCD4" />
     <SolidColorBrush x:Key="DwmSimBrush"     Color="#26A69A" />

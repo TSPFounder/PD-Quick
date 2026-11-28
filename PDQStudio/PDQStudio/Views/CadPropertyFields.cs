@@ -30,7 +30,17 @@ internal sealed class CadPropertyFields
         }
         return $"{index+1}. {item.GetType().Name}";
     }
-    private static TextBlock Label(string text)=>new() { Text=text,Foreground=Brushes.LightGray,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,4,0,5) };
+    private static TextBlock Label(string text)
+    {
+        var label = new TextBlock
+        {
+            Text = text,
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 4, 0, 5)
+        };
+        label.SetResourceReference(TextBlock.ForegroundProperty, "DwmCadPropertyLabelBrush");
+        return label;
+    }
     private static Button Button(string title,Action action)
     {
         var button=new Button { Content=title,Style=(Style)Application.Current.FindResource("GhostButtonStyle"),Margin=new Thickness(0,6,8,6),HorizontalAlignment=HorizontalAlignment.Left };
@@ -38,7 +48,9 @@ internal sealed class CadPropertyFields
     }
     public CadPropertyFields(string name,Type type,Func<object?> get,Action<object?>? set,HashSet<object>? ancestors=null,
         Func<object,Task<string>>? createInFusion=null,Func<Type,object?>? selectExisting=null,bool showFusionActions=true,
-        Func<Type,object?>? addNewItem=null,Func<Type,object?>? addExistingItem=null,string existingItemLabel="Add Existing Item")
+        Func<Type,object?>? addNewItem=null,Func<Type,object?>? addExistingItem=null,string existingItemLabel="Add Existing Item",
+        Func<CAD.CAD_FusionModelReference?, CAD.CAD_FusionModelReference?>? selectFusionModel=null,
+        Action? collectionChanged=null)
     {
         ancestors??=new HashSet<object>(ReferenceEqualityComparer.Instance);
         var panel=new StackPanel();
@@ -76,7 +88,10 @@ internal sealed class CadPropertyFields
         }
         var expander=new Expander { Header=Label(name),IsExpanded=false,Content=panel,Foreground=Brushes.White };
         View=new Border { BorderBrush=new SolidColorBrush(Color.FromRgb(75,88,105)),BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(4),Padding=new Thickness(12),Margin=new Thickness(0,8,0,4),Child=expander };
-        var error=Label("");error.Foreground=Brushes.Salmon;
+        var error = new TextBlock
+        {
+            Foreground = Brushes.Salmon, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 5)
+        };
         var built=false;
         void Safe(Action action) { try { action();error.Text=""; }catch(Exception ex){ error.Text=ex.Message; } }
         Button FusionButton(string title,Func<object?> selected,Type candidate)
@@ -105,6 +120,29 @@ internal sealed class CadPropertyFields
         {
             panel.Children.Clear();_children.Clear();
             var value=get();
+            if(selectFusionModel is not null && set is not null && type==typeof(CAD.CAD_Model))
+            {
+                var model=value as CAD.CAD_Model;
+                panel.Children.Add(Label("Linked Fusion Document"));
+                var document = new TextBlock
+                {
+                    Text = model?.FusionModel?.Name ?? "No document linked",
+                    TextWrapping = TextWrapping.Wrap
+                };
+                document.SetResourceReference(TextBlock.ForegroundProperty, "DwmTextBrush");
+                panel.Children.Add(document);
+                panel.Children.Add(Button("Add Existing Fusion Model",()=>Safe(()=>
+                {
+                    var selected=selectFusionModel(model?.FusionModel);
+                    if(selected is null)return;
+                    Apply();
+                    var draft=model??new CAD.CAD_Model();
+                    draft.FusionModel=selected;
+                    draft.CAD_AppName=CAD.CAD_Model.CAD_AppEnum.Fusion360;
+                    if(model is null)set(draft);
+                    Build();
+                })));
+            }
             if(value is null)
             {
                 if(typeof(IEnumerable).IsAssignableFrom(type))
@@ -113,7 +151,7 @@ internal sealed class CadPropertyFields
                 if(set is not null)
                 {
                     var choices=new WrapPanel();
-                    choices.Children.Add(Button("Create "+type.Name,()=>Safe(()=>{set(CadPropertyEditing.Create(type));Build();})));
+                    choices.Children.Add(Button("Create "+type.Name,()=>Safe(()=>{set(CadPropertyEditing.Create(type));Build();collectionChanged?.Invoke();})));
                     if(selectExisting is not null && type.FullName=="SE_Library.SE_System")
                         choices.Children.Add(Button("Add Existing",()=>Safe(()=>{var selected=selectExisting(type);if(selected is not null){set(selected);Build();}})));
                     if(selectExisting is not null && type.FullName=="CAD.CAD_Assembly")
@@ -175,6 +213,7 @@ internal sealed class CadPropertyFields
                     }
                     else items.RemoveAt(selected);
                     Build();
+                    collectionChanged?.Invoke();
                 }));
                 var canResize=(!items.IsReadOnly&&!items.IsFixedSize)||(items is Array && set is not null);
                 var add=Button(addNewItem is null?"Add item":"Add New",()=>Safe(()=>
@@ -186,6 +225,7 @@ internal sealed class CadPropertyFields
                         var saved=addNewItem(itemType);
                         if(saved is null)return;
                         Fill(items.Count-1);Select(items.Count-1);edit.IsEnabled=true;remove.IsEnabled=canResize;
+                        collectionChanged?.Invoke();
                         return;
                     }
                     var item=CadPropertyEditing.Create(itemType);
@@ -194,6 +234,7 @@ internal sealed class CadPropertyFields
                         var replacement=Array.CreateInstance(itemType,items.Count+1);items.CopyTo(replacement,0);replacement.SetValue(item,items.Count);set(replacement);Build();
                     }
                     else { items.Add(item);Fill(items.Count-1);Select(items.Count-1);edit.IsEnabled=true;remove.IsEnabled=canResize; }
+                    collectionChanged?.Invoke();
                 }));
                 add.IsEnabled=canResize;buttons.Children.Add(add);buttons.Children.Add(edit);buttons.Children.Add(remove);
                 if(addExistingItem is not null)
@@ -203,6 +244,7 @@ internal sealed class CadPropertyFields
                         Apply();
                         if(addExistingItem(itemType) is null)return;
                         Fill(items.Count-1);Select(items.Count-1);edit.IsEnabled=true;remove.IsEnabled=canResize;
+                        collectionChanged?.Invoke();
                     }));
                     existing.IsEnabled=canResize;buttons.Children.Insert(1,existing);
                 }
@@ -245,7 +287,10 @@ internal sealed class CadPropertyFields
             }
             else
             {
-                foreach(var p in CadPropertyEditing.Properties(value.GetType()))
+                foreach(var p in CadPropertyEditing.Properties(value.GetType())
+                    .Where(p => value is not CAD.CAD_Model ||
+                        (p.Name != nameof(CAD.CAD_Model.FusionModel) &&
+                         (selectFusionModel is null || p.Name != nameof(CAD.CAD_Model.Name)))))
                 {
                     var setter=p.GetSetMethod(true);
                     var field=new CadPropertyFields(p.Name,p.PropertyType,()=>p.GetValue(value),setter is null?null:v=>p.SetValue(value,v),next,createInFusion,selectExisting,showFusionActions);
@@ -253,7 +298,7 @@ internal sealed class CadPropertyFields
                 }
             }
             if(showFusionActions && value is not IEnumerable)panel.Children.Add(FusionButton("Create in Fusion",get,value.GetType()));
-            if(set is not null&&!type.IsValueType)panel.Children.Add(Button("Clear "+name,()=>Safe(()=>{if(!RemovalConfirmation.Confirm(View,$"Clear {name} and remove its assigned value or items?"))return;set(null);Build();})));
+            if(set is not null&&!type.IsValueType)panel.Children.Add(Button("Clear "+name,()=>Safe(()=>{if(!RemovalConfirmation.Confirm(View,$"Clear {name} and remove its assigned value or items?"))return;set(null);Build();collectionChanged?.Invoke();})));
             panel.Children.Add(error);
         }
         // Collection properties show their item list immediately, including empty lists.

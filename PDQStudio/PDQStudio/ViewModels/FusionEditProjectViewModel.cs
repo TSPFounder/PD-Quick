@@ -14,8 +14,10 @@ public sealed partial class FusionEditProjectViewModel : ObservableObject
     private readonly DesignsStore _designsStore;
     private FusionCadObject? _savedObject;
     private FusionProjectFile? _fusionModel;
+    private Task<FusionProjectContents>? _listing;
     private bool _changingType;
     private CAD_Model? _geometryDraft;
+    private CAD_Model? _seedModel;
 
     public string Title=>"Edit Design";
     public string DesignName=>_design?.Model.Name??_project.Name;
@@ -23,12 +25,15 @@ public sealed partial class FusionEditProjectViewModel : ObservableObject
     public string ProjectId=>_project.ProjectId;
     public string FusionProjectId=>_project.FusionId;
     public string FusionProjectName=>_project.Name;
+    public bool HasLinkedFusionProject => !string.IsNullOrWhiteSpace(_project.FusionId)
+        && !_project.FusionId.StartsWith("local-design:", StringComparison.Ordinal);
+    public IReadOnlyList<FusionCadObject> LoadProjectAssemblies() => _objectStore.LoadForProject(ProjectId, "Assembly");
     public IReadOnlyList<CAD_Station> SavedStations => _design?.Model.MyStations.ToArray() ?? [];
     public bool CanEditGeometry => _design is not null;
     public CAD_Model CreateGeometryDraft()
     {
         var source=_geometryDraft ?? _design?.Model ?? throw new InvalidOperationException("Select a saved project design first.");
-        return (CAD_Model)ObjectPropertyColumns.DeserializeObject(ObjectPropertyColumns.SerializeObject(source),typeof(CAD_Model));
+        return CloneModel(source);
     }
     public void SetGeometryDraft(CAD_Model draft) => _geometryDraft=draft ?? throw new ArgumentNullException(nameof(draft));
     public IReadOnlyList<string> DesignTypes { get; }=["CAD_Part","CAD_Assembly","CAD_Drawing","CAD_Library"];
@@ -62,11 +67,13 @@ public sealed partial class FusionEditProjectViewModel : ObservableObject
 
     private object BuildModel(string className)
     {
+        _seedModel=null;
         var kind=KindFor(className);var type=FusionCadObjectStore.ObjectTypes[kind];
         if(_savedObject is not null && _savedObject.Kind==kind)
             return ObjectPropertyColumns.DeserializeObject(ObjectPropertyColumns.SerializeObject(_savedObject.Model),type);
         var model=Activator.CreateInstance(type)!;
-        Seed(model,_design?.Model);
+        _seedModel=_design is null?null:CloneModel(_design.Model);
+        Seed(model,_seedModel);
         return model;
     }
 
@@ -79,10 +86,40 @@ public sealed partial class FusionEditProjectViewModel : ObservableObject
         if(target is CAD_Part part)part.CurrentModel=source;
     }
 
+    private static CAD_Model CloneModel(CAD_Model source) =>
+        (CAD_Model)ObjectPropertyColumns.DeserializeObject(ObjectPropertyColumns.SerializeObject(source), typeof(CAD_Model));
+
     private static void Set(object target,string property,object? value)
     {
         var info=target.GetType().GetProperty(property);
         if(info?.CanWrite==true && (value is null || info.PropertyType.IsInstanceOfType(value)))info.SetValue(target,value);
+    }
+
+    public CAD_FusionModelReference? SavedParentFusionModel()
+    {
+        if (_design is null || _savedObject?.Model is not CAD_Assembly { MyParentAssembly: not null })
+            return null;
+        return new FusionDesignPlacementStore(_designsStore.DatabasePath).Load(ProjectId, _design).ParentFusionModel;
+    }
+
+    public async Task<IReadOnlyList<FusionProjectFile>> ListFusionModelsAsync(string fusionProjectId, string? excludedDocumentId)
+    {
+        var contents = fusionProjectId == _project.FusionId
+            ? await (_listing is { IsCompleted: false } ? _listing : _listing = ReadFusionContentsAsync(fusionProjectId))
+            : await ReadFusionContentsAsync(fusionProjectId);
+        return contents.Files
+            .Where(file => !string.IsNullOrWhiteSpace(file.Id) && file.Id != excludedDocumentId &&
+                file.Extension.TrimStart('.').ToLowerInvariant() is "f3d" or "f3z")
+            .DistinctBy(file => file.Id)
+            .OrderBy(file => file.Name, StringComparer.CurrentCultureIgnoreCase)
+            .ThenBy(file => file.Folder, StringComparer.CurrentCultureIgnoreCase)
+            .ToArray();
+    }
+
+    private static async Task<FusionProjectContents> ReadFusionContentsAsync(string fusionProjectId)
+    {
+        using var runner = new global::Fusion.Scripting.FusionPythonHttpRunner();
+        return await new FusionProjectContentsService(runner).ListAsync(fusionProjectId);
     }
 
     public async Task InitializeAsync()
@@ -95,8 +132,7 @@ public sealed partial class FusionEditProjectViewModel : ObservableObject
         IsBusy=true;Status="Checking the linked Fusion project for a saved model...";
         try
         {
-            using var runner=new global::Fusion.Scripting.FusionPythonHttpRunner();
-            var contents=await new FusionProjectContentsService(runner).ListAsync(_project.FusionId);
+            var contents=await (_listing is { IsCompleted: false } ? _listing : _listing = ReadFusionContentsAsync(_project.FusionId));
             _fusionModel=contents.Files.FirstOrDefault(x=>x.Type is "Part" or "Assembly" or "Hybrid");
             Status=Model is CAD_Drawing && _fusionModel is null
                 ? "Save a Part, Assembly, or Hybrid model in the linked Fusion project before adding this drawing."
@@ -120,7 +156,14 @@ public sealed partial class FusionEditProjectViewModel : ObservableObject
         Model=model;
         if(_design is not null)
         {
-            var designModel=_geometryDraft ?? _design.Model;
+            var nested = model switch
+            {
+                CAD_Assembly assemblyModel => assemblyModel.MyModel,
+                CAD_Drawing drawingModel => drawingModel.MyModel,
+                CAD_Part partModel => partModel.CurrentModel,
+                _ => null
+            };
+            var designModel=_geometryDraft ?? (ReferenceEquals(nested,_seedModel)?_seedModel:null) ?? _design.Model;
             var name=(string?)(model.GetType().GetProperty("Name")??model.GetType().GetProperty("Title"))?.GetValue(model);
             var description=(string?)model.GetType().GetProperty("Description")?.GetValue(model);
             if(!string.IsNullOrWhiteSpace(name))designModel.Name=name.Trim();
@@ -132,6 +175,7 @@ public sealed partial class FusionEditProjectViewModel : ObservableObject
                 "CAD_Part"=>CAD_Model.CAD_ModelTypeEnum.Component,
                 _=>CAD_Model.CAD_ModelTypeEnum.Other
             };
+            if (model is CAD_Assembly or CAD_Drawing) designModel.FusionModel = nested?.FusionModel;
             designModel.CAD_AppName=CAD_Model.CAD_AppEnum.Fusion360;
             designModel.FileType=DesignType=="CAD_Assembly"?CAD_Model.CAD_FileTypeEnum.f3z:
                 DesignType=="CAD_Part"?CAD_Model.CAD_FileTypeEnum.f3d:CAD_Model.CAD_FileTypeEnum.other;
@@ -142,12 +186,38 @@ public sealed partial class FusionEditProjectViewModel : ObservableObject
         Status=$"Saved {_savedObject.Name} to the {model.GetType().Name} table and updated {_savedObject.JsonPath}.";
     }
 
-    public bool CanAddToCad=>!IsBusy && !_project.FusionId.StartsWith("local-design:",StringComparison.Ordinal)
+    public bool CanAddToCad=>!IsBusy && (HasLinkedFusionProject || _savedObject?.Model is CAD_Assembly { MyParentAssembly: not null })
         && Model is CAD_Part or CAD_Assembly or CAD_Drawing
         && (Model is not CAD_Drawing || _fusionModel is not null);
 
     public async Task AddToCadAsync(object model)
     {
+        if (_design is not null && model is CAD_Assembly assembly &&
+            (assembly.MyParentAssembly is not null || _savedObject?.Model is CAD_Assembly { MyParentAssembly: not null }))
+        {
+            var savedAssembly = _savedObject?.Model as CAD_Assembly;
+            if (assembly.MyParentAssembly is not { } parent || savedAssembly?.MyParentAssembly is not { } savedParent ||
+                parent.AssemblyId != savedParent.AssemblyId || parent.Name != savedParent.Name ||
+                assembly.MyModel?.FusionModel != savedAssembly.MyModel?.FusionModel)
+                throw new InvalidOperationException("Save the subassembly's parent and Fusion model link in Edit Design before adding it to Fusion.");
+
+            var placement = new FusionDesignPlacementStore(_designsStore.DatabasePath).Load(ProjectId, _design);
+            if (!placement.IsSubassembly)
+                throw new InvalidOperationException("Save the parent assembly assignment before adding the subassembly to Fusion.");
+            if (placement.SubassemblyLinkError is { } linkError)
+                throw new InvalidOperationException(linkError);
+
+            IsBusy = true;
+            Status = $"Placing {placement.Name} under {placement.ParentName} in Fusion...";
+            try
+            {
+                using var runner = new global::Fusion.Scripting.FusionPythonHttpRunner();
+                Status = await new FusionDesignPlacementService(runner).AddAsync(placement.ParentFusionModel!.ProjectId, placement);
+            }
+            finally { IsBusy = false; OnPropertyChanged(nameof(CanAddToCad)); }
+            return;
+        }
+
         var type=FusionTypeFor(model);
         if(_project.FusionId.StartsWith("local-design:",StringComparison.Ordinal))
             throw new InvalidOperationException("Create and link a Fusion project before adding this design to CAD.");

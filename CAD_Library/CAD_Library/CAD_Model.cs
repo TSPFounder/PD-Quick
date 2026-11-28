@@ -11,6 +11,8 @@ using Newtonsoft.Json;
 
 namespace CAD
 {
+    public sealed record CAD_FusionModelReference(string ProjectId, string DocumentId, string Name);
+
     public class CAD_Model 
     {
         // -----------------------------
@@ -84,6 +86,7 @@ namespace CAD
         public string? Version { get; set; }
         public string? Description { get; set; }
         public string? FilePath { get; set; }
+        public CAD_FusionModelReference? FusionModel { get; set; }
 
         // Enumerations
         public CAD_AppEnum CAD_AppName { get; set; }

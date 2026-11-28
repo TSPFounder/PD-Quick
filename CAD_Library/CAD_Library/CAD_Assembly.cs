@@ -35,6 +35,7 @@ namespace CAD
         // Identification
         // -----------------------------
         public string? AssemblyId { get; set; }
+        public string? ConfigurationItemId { get; set; }
         public string? Name { get; set; }
         public string? Version { get; set; }
         public string? Description { get; set; }
