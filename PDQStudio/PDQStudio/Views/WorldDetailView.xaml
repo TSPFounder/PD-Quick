@@ -58,6 +58,36 @@
                 <ContentPresenter Content="{Binding SelectedContent, RelativeSource={RelativeSource AncestorType=TabControl}}"/>
             </DockPanel>
         </DataTemplate>
+        <DataTemplate x:Key="SystemsTabWithItemsAndDocuments">
+            <DockPanel DataContext="{Binding DataContext, RelativeSource={RelativeSource AncestorType=TabControl}}">
+                <views:ProjectDocumentsView DockPanel.Dock="Bottom"
+                    ProjectId="{Binding World.WorldId}" Section="Systems"/>
+                <Border Background="{DynamicResource DwmCardBrush}" DockPanel.Dock="Bottom" CornerRadius="6" Padding="16 10" Margin="0 12 0 0">
+                    <StackPanel>
+                        <TextBlock Text="Subsystems and Components" Foreground="{DynamicResource DwmTextBrush}" FontSize="18" FontWeight="SemiBold"/>
+                        <WrapPanel Margin="0 14 0 8">
+                            <Button Content="New Item" Command="{Binding NewSystemItemCommand}" Style="{StaticResource PrimaryButtonStyle}" Margin="0 0 10 4"/>
+                            <Button Content="Add from DB" Command="{Binding AddSystemItemFromDbCommand}" Style="{StaticResource GhostButtonStyle}" Margin="0 0 10 4"/>
+                            <Button Content="Item Libraries" Command="{Binding SystemItemLibrariesCommand}" Style="{StaticResource GhostButtonStyle}" Margin="0 0 10 4"/>
+                            <Button Content="Edit Selected Item" Command="{Binding EditSelectedSystemItemCommand}" Style="{StaticResource PrimaryButtonStyle}" Margin="0 0 10 4"/>
+                            <Button Content="Remove" Command="{Binding RemoveSelectedSystemItemCommand}" Style="{StaticResource GhostButtonStyle}" Margin="0 0 10 4"/>
+                            <Button Content="Refresh" Command="{Binding RefreshSystemItemsCommand}" Style="{StaticResource GhostButtonStyle}" Margin="0 0 0 4"/>
+                        </WrapPanel>
+                        <ListBox ItemsSource="{Binding SystemItems}" SelectedItem="{Binding SelectedSystemItem, Mode=TwoWay}"
+                                 MinHeight="100" MaxHeight="180" Background="Transparent" Foreground="{DynamicResource DwmTextBrush}"
+                                 HorizontalContentAlignment="Stretch" AutomationProperties.Name="Subsystems and components">
+                            <ListBox.ItemTemplate><DataTemplate><StackPanel Margin="8">
+                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="15"/>
+                                <TextBlock Text="{Binding TypeLabel}" Style="{StaticResource MutedLabelStyle}" Margin="0 4 0 0"/>
+                                <TextBlock Text="{Binding Description}" TextWrapping="Wrap" Margin="0 4 0 0"/>
+                            </StackPanel></DataTemplate></ListBox.ItemTemplate>
+                        </ListBox>
+                        <TextBlock Text="{Binding SystemItemsStatus}" Style="{StaticResource MutedLabelStyle}" TextWrapping="Wrap" Margin="0 12 0 0"/>
+                    </StackPanel>
+                </Border>
+                <ContentPresenter Content="{Binding SelectedContent, RelativeSource={RelativeSource AncestorType=TabControl}}"/>
+            </DockPanel>
+        </DataTemplate>
     </UserControl.Resources>
     <Grid>
         <TabControl SelectedIndex="{Binding SelectedTabIndex}" TabStripPlacement="Left" Background="Transparent"
@@ -331,35 +361,38 @@
                     </Grid>
                 </Border>
             </TabItem>
-            <TabItem Header="Systems" ContentTemplate="{StaticResource ProjectTabWithDocuments}">
-                <Border Background="{DynamicResource DwmCardBrush}" CornerRadius="6" Padding="20" Margin="0 16 0 0">
-                    <StackPanel>
-                        <TextBlock Text="Systems" Foreground="{DynamicResource DwmTextBrush}" FontSize="18" FontWeight="SemiBold"/>
-                        <StackPanel Orientation="Horizontal" Margin="0 14 0 12">
-                            <Button Content="New System" Command="{Binding NewProjectSystemCommand}" Style="{StaticResource PrimaryButtonStyle}" Margin="0 0 10 0"/>
-                            <Button Content="Add from DB" Command="{Binding AddProjectSystemFromDbCommand}" Style="{StaticResource GhostButtonStyle}" Margin="0 0 10 0"/>
-                            <Button Content="System Libraries" Command="{Binding SystemLibrariesCommand}" Style="{StaticResource GhostButtonStyle}" Margin="0 0 10 0"/>
-                            <Button Content="Edit Selected System" Command="{Binding EditSelectedSystemCommand}" Style="{StaticResource PrimaryButtonStyle}" Margin="0 0 10 0"/>
-                            <Button Content="Remove" Command="{Binding RemoveProjectSystemCommand}" Style="{StaticResource GhostButtonStyle}" Margin="0 0 10 0"/>
-                            <Button Content="Refresh" Command="{Binding RefreshProjectSystemsCommand}" Style="{StaticResource GhostButtonStyle}"/>
+            <TabItem Header="Systems" ContentTemplate="{StaticResource SystemsTabWithItemsAndDocuments}">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <Border Background="{DynamicResource DwmCardBrush}" CornerRadius="6" Padding="20" Margin="0 16 0 0">
+                        <StackPanel>
+                            <TextBlock Text="Systems" Foreground="{DynamicResource DwmTextBrush}" FontSize="18" FontWeight="SemiBold"/>
+                            <WrapPanel Margin="0 14 0 12">
+                                <Button Content="New System" Command="{Binding NewProjectSystemCommand}" Style="{StaticResource PrimaryButtonStyle}" Margin="0 0 10 0"/>
+                                <Button Content="Add from DB" Command="{Binding AddProjectSystemFromDbCommand}" Style="{StaticResource GhostButtonStyle}" Margin="0 0 10 0"/>
+                                <Button Content="System Libraries" Command="{Binding SystemLibrariesCommand}" Style="{StaticResource GhostButtonStyle}" Margin="0 0 10 0"/>
+                                <Button Content="Build Hierarchy…" Command="{Binding BuildSystemHierarchyCommand}" Style="{StaticResource GhostButtonStyle}" Margin="0 0 10 0"/>
+                                <Button Content="Edit Selected System" Command="{Binding EditSelectedSystemCommand}" Style="{StaticResource PrimaryButtonStyle}" Margin="0 0 10 0"/>
+                                <Button Content="Remove" Command="{Binding RemoveProjectSystemCommand}" Style="{StaticResource GhostButtonStyle}" Margin="0 0 10 0"/>
+                                <Button Content="Refresh" Command="{Binding RefreshProjectSystemsCommand}" Style="{StaticResource GhostButtonStyle}"/>
+                            </WrapPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0 0 0 12">
+                                <TextBlock Text="WBS Level" Style="{StaticResource MutedLabelStyle}" VerticalAlignment="Center" Margin="0 0 10 0"/>
+                                <ComboBox ItemsSource="{Binding SystemWbsLevels}" SelectedItem="{Binding SelectedSystemWbsLevel, Mode=TwoWay}" Width="140"
+                                          AutomationProperties.Name="Systems WBS Level filter" ToolTip="All shows every system. None shows systems without a saved level or a WBS code. Levels 1–10 are always available."/>
+                            </StackPanel>
+                            <ListBox ItemsSource="{Binding ProjectSystems}" SelectedItem="{Binding SelectedProjectSystem, Mode=TwoWay}"
+                                     MinHeight="180" MaxHeight="500" Background="Transparent" Foreground="{DynamicResource DwmTextBrush}"
+                                     HorizontalContentAlignment="Stretch" AutomationProperties.Name="Project systems">
+                                <ListBox.ItemTemplate><DataTemplate><StackPanel Margin="8">
+                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="15"/>
+                                    <TextBlock Text="{Binding SystemType}" Style="{StaticResource MutedLabelStyle}" Margin="0 4 0 0"/>
+                                    <TextBlock Text="{Binding Description}" TextWrapping="Wrap" Margin="0 4 0 0"/>
+                                </StackPanel></DataTemplate></ListBox.ItemTemplate>
+                            </ListBox>
+                            <TextBlock Text="{Binding SystemsStatus}" Style="{StaticResource MutedLabelStyle}" TextWrapping="Wrap" Margin="0 12 0 0"/>
                         </StackPanel>
-                        <StackPanel Orientation="Horizontal" Margin="0 0 0 12">
-                            <TextBlock Text="WBS Level" Style="{StaticResource MutedLabelStyle}" VerticalAlignment="Center" Margin="0 0 10 0"/>
-                            <ComboBox ItemsSource="{Binding SystemWbsLevels}" SelectedItem="{Binding SelectedSystemWbsLevel, Mode=TwoWay}" Width="140"
-                                      AutomationProperties.Name="Systems WBS Level filter" ToolTip="All shows every system. None shows systems without a saved level or a WBS code. Levels 1–10 are always available."/>
-                        </StackPanel>
-                        <ListBox ItemsSource="{Binding ProjectSystems}" SelectedItem="{Binding SelectedProjectSystem, Mode=TwoWay}"
-                                 MinHeight="180" MaxHeight="500" Background="Transparent" Foreground="{DynamicResource DwmTextBrush}"
-                                 HorizontalContentAlignment="Stretch" AutomationProperties.Name="Project systems">
-                            <ListBox.ItemTemplate><DataTemplate><StackPanel Margin="8">
-                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="15"/>
-                                <TextBlock Text="{Binding SystemType}" Style="{StaticResource MutedLabelStyle}" Margin="0 4 0 0"/>
-                                <TextBlock Text="{Binding Description}" TextWrapping="Wrap" Margin="0 4 0 0"/>
-                            </StackPanel></DataTemplate></ListBox.ItemTemplate>
-                        </ListBox>
-                        <TextBlock Text="{Binding SystemsStatus}" Style="{StaticResource MutedLabelStyle}" TextWrapping="Wrap" Margin="0 12 0 0"/>
-                    </StackPanel>
-                </Border>
+                    </Border>
+                </ScrollViewer>
             </TabItem>
             <TabItem Header="Designs" ContentTemplate="{StaticResource ProjectTabWithDocuments}">
                 <Border Background="{DynamicResource DwmCardBrush}" CornerRadius="6" Padding="20" Margin="0 16 0 0">

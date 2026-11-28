@@ -14,6 +14,7 @@ public sealed record AnalysisModel(string Id, string ProjectId, string Name,
 public sealed record SimulinkAnalysisSettings
 {
     public string ModelPath { get; init; } = "";
+    public string? MatlabRelease { get; init; }
     public double StartTime { get; init; }
     public double StopTime { get; init; } = 10;
     public string Solver { get; init; } = "ode45";

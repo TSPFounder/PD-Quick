@@ -13,6 +13,10 @@ public sealed partial class WorldDetailViewModel
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(EditSelectedSystemCommand))]
     [NotifyCanExecuteChangedFor(nameof(RemoveProjectSystemCommand))]
+    [NotifyCanExecuteChangedFor(nameof(NewSystemItemCommand))]
+    [NotifyCanExecuteChangedFor(nameof(AddSystemItemFromDbCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SystemItemLibrariesCommand))]
+    [NotifyCanExecuteChangedFor(nameof(RefreshSystemItemsCommand))]
     private SE_System? _selectedProjectSystem;
     [ObservableProperty] private string _systemsStatus = "";
     private IReadOnlyList<SE_System> _allProjectSystems = [];
@@ -63,6 +67,26 @@ public sealed partial class WorldDetailViewModel
     {
         try
         {
+            var popup = new LibraryItemPickerWindow(_projectSystemsStore, World.WorldId.ToString())
+            { Owner = Application.Current?.MainWindow };
+            if (popup.ShowDialog() != true) return;
+            if (popup.SavedAsComponent)
+            {
+                SystemsStatus = "Component added to the project. Use Subsystems and Components → Add from DB to attach it.";
+                return;
+            }
+            SelectedSystemWbsLevel = "All";
+            RefreshProjectSystems();
+            SelectedProjectSystem = ProjectSystems.FirstOrDefault(system => system.ID == popup.SavedId);
+        }
+        catch (Exception ex) { SystemsStatus = "Could not open System Libraries: " + ex.Message; }
+    }
+
+    [RelayCommand]
+    private void BuildSystemHierarchy()
+    {
+        try
+        {
             var popup = new SystemLibrariesWindow(_projectSystemsStore, World.WorldId.ToString(), id =>
             {
                 SelectedSystemWbsLevel = "All";
@@ -71,7 +95,7 @@ public sealed partial class WorldDetailViewModel
             }) { Owner = Application.Current?.MainWindow };
             popup.ShowDialog();
         }
-        catch (Exception ex) { SystemsStatus = "Could not open System Libraries: " + ex.Message; }
+        catch (Exception ex) { SystemsStatus = "Could not open the hierarchy builder: " + ex.Message; }
     }
     private bool CanEditSelectedSystem() => SelectedProjectSystem is not null;
     [RelayCommand(CanExecute = nameof(CanEditSelectedSystem))]

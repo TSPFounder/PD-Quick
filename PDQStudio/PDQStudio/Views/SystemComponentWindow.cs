@@ -21,6 +21,36 @@ internal sealed class SystemComponentWindow : Window
         top.Children.Add(new TextBlock { Text="Component type",Foreground=Brushes.White });
         var types=new ComboBox { ItemsSource=SystemsLibraryStore.ComponentTypes.Keys.OrderBy(n=>n).ToList(),SelectedItem=existing?.GetType().Name??nameof(SE_Component),IsEnabled=existing==null,Margin=new Thickness(0,5,0,12) };top.Children.Add(types);
 
+        if (existing?.LibraryModel is { } libraryModel)
+        {
+            var editLibrary = new Button
+            {
+                Content = "Edit Library Properties…",
+                Style = (Style)FindResource("GhostButtonStyle"),
+                HorizontalAlignment = HorizontalAlignment.Left,
+                Margin = new Thickness(0, 0, 0, 12)
+            };
+            top.Children.Add(new TextBlock { Text = libraryModel.TypeName, TextWrapping = TextWrapping.Wrap });
+            top.Children.Add(editLibrary);
+            editLibrary.Click += (_, _) =>
+            {
+                try
+                {
+                    var current = existing.LibraryModel!;
+                    var library = SystemLibraryCatalog.Load().Single(entry => entry.Name == current.Library);
+                    var type = SystemLibraryCatalog.Types(library).Single(entry => entry.Type.FullName == current.TypeName).Type;
+                    var draft = ObjectPropertyColumns.DeserializeObject(current.DataJson, type);
+                    var popup = new LibraryObjectWindow(type.Name, draft, existing.Name ?? type.Name, editLibraryItem: true) { Owner = this };
+                    if (popup.ShowDialog() == true)
+                        existing.LibraryModel = current with { DataJson = ObjectPropertyColumns.SerializeObject(draft) };
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(this, ex.GetBaseException().Message, "Library Properties", MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
+            };
+        }
+
         var footer=new StackPanel();DockPanel.SetDock(footer,Dock.Bottom);layout.Children.Add(footer);
         var error=new TextBlock { Foreground=Brushes.Salmon,TextWrapping=TextWrapping.Wrap };footer.Children.Add(error);
         var buttons=new StackPanel { Orientation=Orientation.Horizontal,Margin=new Thickness(0,12,0,0) };footer.Children.Add(buttons);
@@ -33,7 +63,7 @@ internal sealed class SystemComponentWindow : Window
         {
             if(existing==null)model=(SE_Component)Activator.CreateInstance(SystemsLibraryStore.ComponentTypes[(string)types.SelectedItem])!;
             fields.Clear();panel.Children.Clear();var ancestors=new HashSet<object>(ReferenceEqualityComparer.Instance){model};
-            foreach(var property in CadPropertyEditing.Properties(model.GetType()).Where(p=>p.Name!=nameof(SE_Component.ID)&&p.Name!=nameof(SE_Component.MySystem)&&!p.Name.StartsWith("Current",StringComparison.OrdinalIgnoreCase)))
+            foreach(var property in CadPropertyEditing.Properties(model.GetType()).Where(p=>p.Name!=nameof(SE_Component.ID)&&p.Name!=nameof(SE_Component.MySystem)&&p.Name!=nameof(SE_Component.LibraryModel)&&!p.Name.StartsWith("Current",StringComparison.OrdinalIgnoreCase)))
             {
                 var setter=property.GetSetMethod(true);
                 var field=new CadPropertyFields(property.Name,property.PropertyType,()=>property.GetValue(model),setter==null?null:v=>property.SetValue(model,v),ancestors,showFusionActions:false);

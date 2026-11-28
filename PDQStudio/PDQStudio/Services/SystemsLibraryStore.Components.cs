@@ -92,9 +92,40 @@ public sealed partial class SystemsLibraryStore
             MySystem=new SE_System { ID=system.ID,Name=system.Name,SystemType=system.SystemType },MyCAD_Model=null! });
     }
 
-    public void SaveComponent(string projectId,SE_System system,SE_Component item,bool isNew=false,bool detach=false)
+    public static bool CanUseLibraryComponent(Type type) =>
+        SystemLibraryCatalog.IsObjectType(type) && !typeof(SE_System).IsAssignableFrom(type)
+        && (!typeof(SE_Component).IsAssignableFrom(type) || ComponentTypes.Values.Contains(type));
+
+    public string CreateLibraryComponent(string projectId, SystemLibraryType library, object model,
+        string name, string description, SE_System? parentSystem = null)
     {
-        ValidateParent(projectId,system.ID!);
+        ArgumentNullException.ThrowIfNull(model);
+        if (model.GetType() != library.Type || !CanUseLibraryComponent(library.Type))
+            throw new ArgumentException("The selected library class cannot be saved as a component.");
+
+        var component = model as SE_Component ?? new SE_Component
+        {
+            LibraryModel = new(library.Library, library.Type.FullName!, ObjectPropertyColumns.SerializeObject(model))
+        };
+        component.Name = name;
+        component.Description = description;
+        return CreateLibraryComponent(projectId, component, parentSystem);
+    }
+
+    public string CreateLibraryComponent(string projectId, SE_Component item, SE_System? parentSystem = null)
+    {
+        SaveComponentCore(projectId, parentSystem, item, isNew: true, detach: false);
+        return item.ID!;
+    }
+
+    public void SaveComponent(string projectId, SE_System system, SE_Component item, bool isNew = false, bool detach = false) =>
+        SaveComponentCore(projectId, system, item, isNew, detach);
+
+    private void SaveComponentCore(string projectId, SE_System? system, SE_Component item, bool isNew, bool detach)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(projectId);
+        if (system is not null) ValidateParent(projectId, system.ID!);
+        else if (!isNew || detach) throw new ArgumentException("Select a parent system.");
         if(string.IsNullOrWhiteSpace(item.Name))throw new ArgumentException("Enter a component name.");
         if(!ComponentTypes.Values.Contains(item.GetType()))throw new ArgumentException("Choose a supported component type.");
         if(isNew)item.ID=Guid.NewGuid().ToString();
@@ -110,8 +141,8 @@ public sealed partial class SystemsLibraryStore
                 if(reader.Read())
                 {
                     if(isNew)throw new InvalidOperationException("Component identity already exists.");
-                    if(!reader.IsDBNull(3)&&reader.GetString(3)!=system.ID)throw new InvalidOperationException("This component belongs to another system. Remove that relationship before adding it here.");
-                    if(detach&&(reader.IsDBNull(3)||reader.GetString(3)!=system.ID))throw new InvalidOperationException("The component is no longer assigned to this system.");
+                    if(!reader.IsDBNull(3)&&reader.GetString(3)!=system?.ID)throw new InvalidOperationException("This component belongs to another system. Remove that relationship before adding it here.");
+                    if(detach&&(reader.IsDBNull(3)||reader.GetString(3)!=system?.ID))throw new InvalidOperationException("The component is no longer assigned to this system.");
                     if(reader.GetString(0)!=table||reader.GetString(1)!=item.ID)throw new InvalidOperationException("The component's type or identity cannot be changed.");
                     path=reader.GetString(2);
                 }
@@ -131,19 +162,26 @@ public sealed partial class SystemsLibraryStore
             }
             ObjectPropertyColumns.Ensure(db,"SE_Component",typeof(SE_Component),"ID","Name","Version","Description","OwnerSystemId","ObjectTable","ObjectKey","JsonPath","DataJson");
         }
-        item.Name=item.Name.Trim();item.MySystem=detach?null:new SE_System { ID=system.ID,Name=system.Name,SystemType=system.SystemType };
+        item.Name=item.Name.Trim();item.MySystem=detach || system is null ? null : new SE_System { ID=system.ID,Name=system.Name,SystemType=system.SystemType };
         item.MyCAD_Model??=new CAD.CAD_Model();
-        if(detach&&item.MyCAD_Model.MySystem?.ID==system.ID)item.MyCAD_Model.MySystem=null;
+        if(detach&&item.MyCAD_Model.MySystem?.ID==system?.ID)item.MyCAD_Model.MySystem=null;
         var json=ObjectPropertyColumns.SerializeObject(item);
-        UpdateCore(projectId,system,(db,tx)=>
+        void SaveRows(SqliteConnection db, SqliteTransaction tx)
         {
             using var cmd=db.CreateCommand();cmd.Transaction=tx;
             cmd.CommandText=isNew?"INSERT INTO SE_Component(ID,Name,Version,Description,OwnerSystemId,ObjectTable,ObjectKey,JsonPath,DataJson) VALUES($id,$name,$version,$description,$owner,$table,$id,$path,$json)":
                 "UPDATE SE_Component SET Name=$name,Version=$version,Description=$description,OwnerSystemId=$owner,DataJson=$json WHERE ID=$id AND (OwnerSystemId IS NULL OR OwnerSystemId=$system)";
-            foreach(var v in new (string,object?)[]{("$id",item.ID),("$name",item.Name),("$version",item.Version),("$description",item.Description),("$owner",detach?null:system.ID),("$table",table),("$path",path),("$json",json),("$system",system.ID)})cmd.Parameters.AddWithValue(v.Item1,v.Item2??DBNull.Value);
+            foreach(var v in new (string,object?)[]{("$id",item.ID),("$name",item.Name),("$version",item.Version),("$description",item.Description),("$owner",detach?null:system?.ID),("$table",table),("$path",path),("$json",json),("$system",system?.ID)})cmd.Parameters.AddWithValue(v.Item1,v.Item2??DBNull.Value);
             if(cmd.ExecuteNonQuery()!=1)throw new InvalidOperationException("The component's assignment changed. Refresh and try again.");
-            cmd.Parameters.Clear();cmd.CommandText="INSERT OR IGNORE INTO ProjectComponent(ProjectId,ComponentId) SELECT ProjectId,$id FROM ProjectSystem WHERE SystemId=$s";cmd.Parameters.AddWithValue("$id",item.ID);cmd.Parameters.AddWithValue("$s",system.ID!);cmd.ExecuteNonQuery();
-            var reference=new SE_Component { ID=item.ID,Name=item.Name,Version=item.Version,Description=item.Description,MySystem=item.MySystem,MyCAD_Model=item.MyCAD_Model };
+            cmd.Parameters.Clear();
+            cmd.CommandText = system is null
+                ? "INSERT INTO ProjectComponent(ProjectId,ComponentId) VALUES($project,$id)"
+                : "INSERT OR IGNORE INTO ProjectComponent(ProjectId,ComponentId) SELECT ProjectId,$id FROM ProjectSystem WHERE SystemId=$s";
+            cmd.Parameters.AddWithValue("$id",item.ID);
+            if (system is null) cmd.Parameters.AddWithValue("$project", projectId);
+            else cmd.Parameters.AddWithValue("$s",system.ID!);
+            cmd.ExecuteNonQuery();
+            var reference=new SE_Component { ID=item.ID,Name=item.Name,Version=item.Version,Description=item.Description,MySystem=item.MySystem,MyCAD_Model=item.MyCAD_Model,LibraryModel=item.LibraryModel };
             reference.Requirements.AddRange(item.Requirements);reference.Interfaces.AddRange(item.Interfaces);reference.Parameters.AddRange(item.Parameters);reference.Tests.AddRange(item.Tests);
             ObjectPropertyColumns.Save(db,tx,"SE_Component","ID",item.ID!,reference,"ID","Name","Version","Description","OwnerSystemId","ObjectTable","ObjectKey","JsonPath","DataJson");
             if(table!="SE_Component")
@@ -151,10 +189,21 @@ public sealed partial class SystemsLibraryStore
                 if(isNew)
                 {
                     cmd.Parameters.Clear();cmd.CommandText=isTemplate?$"INSERT INTO [{table}](TemplateItemId,StabilizerId,ListName,JsonPath) VALUES($id,$s,'Components',$path)":$"INSERT INTO [{table}](ComponentId,JsonPath) VALUES($id,$path)";
-                    cmd.Parameters.AddWithValue("$id",item.ID);cmd.Parameters.AddWithValue("$s",system.ID!);cmd.Parameters.AddWithValue("$path",path);cmd.ExecuteNonQuery();
+                    cmd.Parameters.AddWithValue("$id",item.ID);// The legacy template table requires an owner key even for standalone components.
+                    // An empty key leaves this row outside every stabilizer template.
+                    cmd.Parameters.AddWithValue("$s",system?.ID ?? "");cmd.Parameters.AddWithValue("$path",path);cmd.ExecuteNonQuery();
                 }
                 ObjectPropertyColumns.Save(db,tx,table,key,item.ID!,item,isTemplate?new[]{"TemplateItemId","StabilizerId","ListName","JsonPath"}:new[]{"ComponentId","JsonPath"});
             }
-        },new Dictionary<string,string>{[path]=json});
+        }
+        var files = new Dictionary<string, string> { [path] = json };
+        if (system is not null) UpdateCore(projectId, system, SaveRows, files);
+        else
+        {
+            using var db = Open();
+            using var tx = db.BeginTransaction();
+            SaveRows(db, tx);
+            CommitWithJsonFiles(tx, files);
+        }
     }
 }

@@ -316,6 +316,11 @@ public sealed partial class SystemsLibraryStore
         RefreshComponentReferences(connection, transaction, system);
         ObjectPropertyColumns.Save(connection, transaction, "SE_System", "ID", systemId, system, Mapped);
         files[GetJsonPath(systemId)] = ObjectPropertyColumns.SerializeObject(system);
+        CommitWithJsonFiles(transaction, files);
+    }
+
+    private static void CommitWithJsonFiles(SqliteTransaction transaction, IReadOnlyDictionary<string, string> files)
+    {
         var writes = new List<(string Path, string Temp, string Backup, bool HadFile)>();
         var replaced = new List<(string Path, string Temp, string Backup, bool HadFile)>();
         try

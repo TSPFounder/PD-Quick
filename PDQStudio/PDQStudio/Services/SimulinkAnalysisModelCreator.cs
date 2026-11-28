@@ -32,7 +32,7 @@ public sealed class SimulinkAnalysisModelCreator
         var extension = Path.GetExtension(path).ToLowerInvariant();
         if (extension is not (".mdl" or ".slx")) throw new ArgumentException("Choose a .mdl or .slx model filename.");
         if (installation.Release == "R2011a" && extension != ".mdl")
-            throw new ArgumentException("MATLAB R2011a supports .mdl models. Choose .mdl or select R2025b in the project MATLAB settings.");
+            throw new ArgumentException("MATLAB R2011a supports .mdl models. Choose .mdl or select MATLAB release R2025b.");
         var modelName = Path.GetFileNameWithoutExtension(path);
         if (modelName.Length > 63 || !Regex.IsMatch(modelName, "^[A-Za-z][A-Za-z0-9_]*$"))
             throw new ArgumentException("The model filename must start with a letter and contain only letters, digits, or underscores (maximum 63 characters).");

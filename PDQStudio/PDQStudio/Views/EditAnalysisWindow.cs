@@ -16,6 +16,8 @@ public sealed class EditAnalysisWindow : Window
     private AnalysisModel original;
     private readonly AnalysisModelType type;
     private readonly AnalysesStore store;
+    private readonly ComboBox? simulinkRelease;
+    private readonly MatlabInstallation? projectMatlab;
     private readonly TextBox name = new(), description = new();
     private readonly Dictionary<string, TextBox> fields = new();
     private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap, Foreground = Brushes.OrangeRed };
@@ -33,6 +35,33 @@ public sealed class EditAnalysisWindow : Window
         var heading = new StackPanel(); DockPanel.SetDock(heading, Dock.Top); body.Children.Add(heading);
         heading.Children.Add(new TextBlock { Text = "Edit Analysis", FontSize = 28, Margin = new Thickness(0, 0, 0, 12) });
         heading.Children.Add(new TextBlock { Text = $"Model type: {type}", FontSize = 18, Margin = new Thickness(0, 0, 0, 8) });
+        if (type == AnalysisModelType.Simulink)
+        {
+            try
+            {
+                projectMatlab = new MatlabSelectionStore().Load(model.ProjectId);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or System.Text.Json.JsonException)
+            {
+                status.Text = "Could not read the project MATLAB settings. " + ex.Message;
+            }
+
+            var savedRelease = model.Settings.Simulink.MatlabRelease;
+            var release = MatlabInstallation.Releases.Contains(savedRelease)
+                ? savedRelease : projectMatlab?.Release ?? MatlabInstallation.Releases[0];
+            var releaseLabel = new TextBlock { Text = "MATLAB release", Margin = new Thickness(0, 0, 0, 4) };
+            heading.Children.Add(releaseLabel);
+            simulinkRelease = new ComboBox
+            {
+                ItemsSource = MatlabInstallation.Releases,
+                SelectedItem = release,
+                MinWidth = 150,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                Margin = new Thickness(0, 0, 0, 12)
+            };
+            System.Windows.Automation.AutomationProperties.SetLabeledBy(simulinkRelease, releaseLabel);
+            heading.Children.Add(simulinkRelease);
+        }
         heading.Children.Add(new TextBlock { Text = $"Choose a model filename with Browse, then Create {type} Model to create a new model and save this analysis. Save updates properties only.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12) });
         heading.Children.Add(LinkedWorkLauncher.Button(this, model.ProjectId, "Analysis", model.Id, model.Name));
         var reportsButton = new Button { Content = "Calculation Notebook / Reports…", HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(0, 4, 0, 8) };
@@ -80,7 +109,7 @@ public sealed class EditAnalysisWindow : Window
                         var draft = Draft();
                         ArgumentException.ThrowIfNullOrWhiteSpace(draft.Name);
                         draft.Settings.Validate(type);
-                        var installation = new MatlabSelectionStore().Load(original.ProjectId);
+                        var installation = SelectedMatlabInstallation();
                         var target = SimulinkAnalysisModelCreator.Destination(draft.Settings.Simulink, installation);
                         saving = true; body.IsEnabled = false;
                         status.Text = $"Creating model with MATLAB {installation.Release}. Starting MATLAB may take a moment...";
@@ -168,7 +197,7 @@ public sealed class EditAnalysisWindow : Window
             {
                 try
                 {
-                    var oldMatlab = type == AnalysisModelType.Simulink && new MatlabSelectionStore().Load(original.ProjectId).Release == "R2011a";
+                    var oldMatlab = type == AnalysisModelType.Simulink && SelectedMatlabRelease == "R2011a";
                     var extensions = type switch
                     {
                         AnalysisModelType.Mystran => new[] { ".bdf", ".dat", ".nas" },
@@ -268,12 +297,32 @@ public sealed class EditAnalysisWindow : Window
         if (!int.TryParse(Text(key), out var value)) throw new ArgumentException($"Enter a whole number for {key}.");
         return value;
     }
+    private string SelectedMatlabRelease => (string)simulinkRelease!.SelectedItem;
+
+    private MatlabInstallation SelectedMatlabInstallation()
+    {
+        var release = SelectedMatlabRelease;
+        return projectMatlab is { } installation && installation.Release == release
+            ? installation : MatlabInstallation.ForRelease(release);
+    }
+
     private AnalysisModel Draft()
     {
         var settings = original.Settings;
         settings = type switch
         {
-            AnalysisModelType.Simulink => settings with { Simulink = new() { ModelPath = Text("ModelPath"), StartTime = Number("StartTime"), StopTime = Number("StopTime"), Solver = Text("Solver"), RelativeTolerance = Number("RelativeTolerance") } },
+            AnalysisModelType.Simulink => settings with
+            {
+                Simulink = new()
+                {
+                    ModelPath = Text("ModelPath"),
+                    MatlabRelease = SelectedMatlabRelease,
+                    StartTime = Number("StartTime"),
+                    StopTime = Number("StopTime"),
+                    Solver = Text("Solver"),
+                    RelativeTolerance = Number("RelativeTolerance")
+                }
+            },
             AnalysisModelType.Mystran => settings with { Mystran = new() { InputDeckPath = Text("InputDeckPath"), OutputDirectory = Text("OutputDirectory"), TimeoutSeconds = Integer("TimeoutSeconds") } },
             AnalysisModelType.FEMAP => settings with { FEMAP = new() { ModelPath = Text("ModelPath"), AnalysisSetId = Integer("AnalysisSetId"), OutputDirectory = Text("OutputDirectory") } },
             _ => throw new ArgumentException("Choose a valid analysis model type.")

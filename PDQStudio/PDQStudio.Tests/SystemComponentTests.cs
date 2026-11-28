@@ -9,6 +9,71 @@ public sealed class SystemComponentTests : IDisposable
     readonly SystemsLibraryStore store;
     public SystemComponentTests(){Directory.CreateDirectory(folder);store=new SystemsLibraryStore(Path.Combine(folder,"test.db"));}
     SE_System System(string project,string name){var system=new SE_System { Name=name };store.SaveNew(system,project);return system;}
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void LibraryComponentPreservesTypeAndCanBeAttachedLater(bool legacyTable)
+    {
+        var parent = System("p", "Parent");
+        if (legacyTable)
+        {
+            using var db = new SqliteConnection("Data Source=" + store.DatabasePath);
+            db.Open();
+            using var command = db.CreateCommand();
+            command.CommandText = "CREATE TABLE Spar(TemplateItemId TEXT PRIMARY KEY,StabilizerId TEXT NOT NULL,ListName TEXT NOT NULL,JsonPath TEXT NOT NULL)";
+            command.ExecuteNonQuery();
+        }
+
+        var id = store.CreateLibraryComponent("p", new Structures.Spar { Name = "Spar", HasIntegralFuelCell = true });
+        Assert.Equal(id, Assert.Single(store.LoadComponents("p", available: true)).Id);
+        var component = Assert.IsType<Structures.Spar>(store.LoadComponent("p", id));
+        Assert.Null(component.MySystem);
+        Assert.True(component.HasIntegralFuelCell);
+        store.SaveComponent("p", parent, component);
+        Assert.Equal(parent.ID, store.LoadComponent("p", id).MySystem?.ID);
+        Assert.Empty(store.LoadComponents("p", available: true));
+
+        var childId = store.CreateLibraryComponent("p", new Structures.Spar { Name = "Attached Spar" }, parent);
+        Assert.Contains(store.LoadComponents("p", parent.ID), row => row.Id == childId);
+        Assert.Empty(store.LoadSubsystems(parent.ID!));
+    }
+
+    [Fact]
+    public void IndependentLibraryClassSavesAsComponentWithoutLosingItsModel()
+    {
+        var parent = System("p", "Parent");
+        var type = new SystemLibraryType("ElectricalLibrary", typeof(Electrical.Resistor));
+        var id = store.CreateLibraryComponent("p", type, new Electrical.Resistor { IsVariable = true },
+            "Trim resistor", "Library component", parent);
+
+        var saved = Assert.IsType<SE_Component>(store.LoadComponent("p", id));
+        Assert.Equal("Trim resistor", saved.Name);
+        Assert.Equal("Library component", saved.Description);
+        Assert.Equal(id, Assert.Single(store.LoadComponents("p", parent.ID)).Id);
+        Assert.Empty(store.LoadSubsystems(parent.ID!));
+        Assert.Equal(type.Type.FullName, saved.LibraryModel!.TypeName);
+        var payload = Assert.IsType<Electrical.Resistor>(ObjectPropertyColumns.DeserializeObject(saved.LibraryModel.DataJson, type.Type));
+        Assert.True(payload.IsVariable);
+
+        payload.IsVariable = false;
+        saved.LibraryModel = saved.LibraryModel with { DataJson = ObjectPropertyColumns.SerializeObject(payload) };
+        store.SaveComponent("p", parent, saved);
+        var reopened = store.LoadComponent("p", id);
+        Assert.False(Assert.IsType<Electrical.Resistor>(
+            ObjectPropertyColumns.DeserializeObject(reopened.LibraryModel!.DataJson, type.Type)).IsVariable);
+    }
+
+    [Fact]
+    public void SystemClassCannotBeSavedAsAComponent()
+    {
+        var parent = System("p", "Parent");
+        var type = new SystemLibraryType("Systems", typeof(SE_System));
+        Assert.False(SystemsLibraryStore.CanUseLibraryComponent(type.Type));
+        Assert.Throws<ArgumentException>(() =>
+            store.CreateLibraryComponent("p", type, new SE_System(), "Item", "", parent));
+        Assert.Empty(store.LoadComponents("p", parent.ID));
+    }
+
     [Fact] public void NewEditDetachAndReusePersistOwnershipAndJson()
     {
         var a=System("p","First");var b=System("p","Second");var part=new SE_Component { Name="Component A",Description="Initial" };

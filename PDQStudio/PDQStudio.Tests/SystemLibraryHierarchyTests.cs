@@ -9,6 +9,59 @@ public sealed class SystemLibraryHierarchyTests : IDisposable
     private readonly string folder=Path.Combine(Path.GetTempPath(),"LibraryHierarchy-"+Guid.NewGuid());
     private readonly SystemsLibraryStore store;
     public SystemLibraryHierarchyTests(){Directory.CreateDirectory(folder);store=new(Path.Combine(folder,"test.db"));}
+    [Fact]
+    public void SavesLibraryHierarchyUnderSelectedSystem()
+    {
+        var parent = new SE_System { Name = "Parent", Description = "Keep parent properties" };
+        store.SaveNew(parent, "project");
+        var root = Draft();
+
+        store.SaveLibraryHierarchy("project", root, parentSystem: parent);
+
+        var linkedRoot = Assert.Single(store.LoadSubsystems(parent.ID!));
+        Assert.Equal(root.System.ID, linkedRoot.ID);
+        var saved = store.LoadProjectSystem("project", root.System.ID!);
+        Assert.Equal(parent.ID, saved.ParentSystem?.ID);
+        Assert.Single(saved.Subsystems);
+        Assert.Equal("Keep parent properties", store.LoadProjectSystem("project", parent.ID!).Description);
+    }
+
+    [Fact]
+    public void CannotSaveHierarchyUnderParentOutsideProject()
+    {
+        var parent = new SE_System { Name = "Other project parent" };
+        store.SaveNew(parent, "other project");
+        var root = Draft();
+
+        Assert.Throws<InvalidOperationException>(() => store.SaveLibraryHierarchy("project", root, parentSystem: parent));
+
+        Assert.Empty(store.Load("project"));
+        Assert.Empty(store.LoadSubsystems(parent.ID!));
+    }
+
+    [Theory]
+    [InlineData(false, SE_System.SystemTypeEnum.ConfigurationItem)]
+    [InlineData(true, SE_System.SystemTypeEnum.Subsystem)]
+    public void CreatesSingleLibrarySystemWithItsOriginalObject(bool attach, SE_System.SystemTypeEnum role)
+    {
+        var parent = new SE_System { Name = "Selected parent" };
+        store.SaveNew(parent, "p");
+        var library = new SystemLibraryType("ElectricalLibrary", typeof(Electrical.Resistor));
+        var id = store.CreateLibrarySystem("p", library, new Electrical.Resistor { IsVariable = true },
+            "Trim resistor", "Selected library object", role, attach ? parent : null);
+
+        var saved = store.LoadProjectSystem("p", id);
+        Assert.Equal("Trim resistor", saved.Name);
+        Assert.Equal("Selected library object", saved.Description);
+        Assert.Equal(role, saved.SystemType);
+        Assert.Equal(attach ? parent.ID : null, saved.ParentSystem?.ID);
+        Assert.Equal(2, store.LoadProjectSummaries("p").Count);
+        var reference = Assert.Single(saved.LibraryObjects);
+        Assert.Equal(typeof(Electrical.Resistor).FullName, reference.TypeName);
+        var original = Assert.IsType<Electrical.Resistor>(ObjectPropertyColumns.DeserializeObject(File.ReadAllText(reference.JsonPath), library.Type));
+        Assert.True(original.IsVariable);
+    }
+
     private static SystemLibraryNode Draft()
     {
         var root=new SystemLibraryNode("Avionics",SE_System.SystemTypeEnum.SoI);

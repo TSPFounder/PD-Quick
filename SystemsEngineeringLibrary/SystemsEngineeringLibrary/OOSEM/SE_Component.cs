@@ -22,9 +22,17 @@ namespace SE_Library
         /// <summary>Structural representation; retaining this name supports existing JSON.</summary>
         public CAD_Model MyCAD_Model { get; set; } = new();
 
+        /// <summary>Concrete library model for a component created from an independent library class.</summary>
+        public ComponentLibraryModel? LibraryModel { get; set; }
+
+        public SE_Feature? CurrentFeature { get; set; }
+        public List<SE_Feature> Features { get; } = new();
+
         public List<SystemRequirement> Requirements { get; } = new();
         public List<SE_Interface> Interfaces { get; } = new();
         public List<CAD_Parameter> Parameters { get; } = new();
         public List<SE_Test> Tests { get; } = new();
     }
+
+    public sealed record ComponentLibraryModel(string Library, string TypeName, string DataJson);
 }

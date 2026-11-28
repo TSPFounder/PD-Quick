@@ -37,17 +37,45 @@ public sealed partial class SystemsLibraryStore
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(item.Type.FullName!)))[..8];
 
     /// <summary>Creates the whole draft in one transaction; failed JSON writes roll back every row and relationship.</summary>
-    public string SaveLibraryHierarchy(string projectId, SystemLibraryNode root,bool saveJsonFiles=true,Action<string>? progress=null)
+    public string SaveLibraryHierarchy(string projectId, SystemLibraryNode root,bool saveJsonFiles=true,Action<string>? progress=null,SE_System? parentSystem=null)
+    {
+        SystemLibraryNode.Validate(root);
+        return SaveLibraryTree(projectId, root, saveJsonFiles, progress, parentSystem);
+    }
+
+    public string CreateLibrarySystem(string projectId, SystemLibraryType item, object model, string name,
+        string description, SE_System.SystemTypeEnum role, SE_System? parentSystem = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        if (role is not (SE_System.SystemTypeEnum.ConfigurationItem or SE_System.SystemTypeEnum.Subsystem))
+            throw new ArgumentException("Choose Configuration Item or Subsystem.");
+        if (model is SE_Component || model.GetType() != item.Type || !SystemLibraryCatalog.IsObjectType(item.Type))
+            throw new ArgumentException("The selected library class cannot be saved as a system.");
+        var node = new SystemLibraryNode(name.Trim(), role, item, model);
+        node.System.Description = description.Trim();
+        if (item.Type.GetProperty("Description") is { SetMethod.IsPublic: true } property && property.PropertyType == typeof(string))
+            property.SetValue(model, node.System.Description);
+        return SaveLibraryTree(projectId, node, saveJsonFiles: true, progress: null, parentSystem);
+    }
+
+    private string SaveLibraryTree(string projectId, SystemLibraryNode root, bool saveJsonFiles,
+        Action<string>? progress, SE_System? parentSystem)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(projectId);
-        SystemLibraryNode.Validate(root);
         var nodes = new List<(SystemLibraryNode Node, SystemLibraryNode? Parent, int Level)>();
         void Flatten(SystemLibraryNode node, SystemLibraryNode? parent, int level)
         {
             nodes.Add((node,parent,level));
             foreach (var child in node.Children) Flatten(child,node,level + 1);
         }
-        Flatten(root,null,1);
+        var parentNode = parentSystem is null ? null : new SystemLibraryNode(parentSystem);
+        Flatten(root,parentNode,1);
+        if (parentNode is not null)
+        {
+            if (nodes.Any(entry => entry.Node.System.ID == parentSystem!.ID))
+                throw new ArgumentException("The parent system cannot also appear inside the new hierarchy.");
+            nodes.Add((parentNode,null,0));
+        }
         foreach(var (node,_,level) in nodes.Where(n=>!n.Node.IsExisting))
         {
             node.System.WBS_Level=(short)level;
