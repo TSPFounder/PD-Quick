@@ -4,6 +4,17 @@ namespace PDQStudio
 {
     public partial class MainWindow : Window
     {
+        private void ExportTableJson_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                new Views.ExportTableJsonWindow(Services.SystemsLibraryStore.DefaultPath) { Owner = this }.ShowDialog();
+            }
+            catch (System.Exception ex)
+            {
+                MessageBox.Show(this, ex.Message, "Export Table to JSON");
+            }
+        }
         private void OpenIntegrations_Click(object sender, RoutedEventArgs e)
         {
             try { new Views.IntegrationsWindow() { Owner = this }.Show(); }

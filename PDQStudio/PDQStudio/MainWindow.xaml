@@ -69,6 +69,7 @@
             <StackPanel Orientation="Horizontal" Margin="8 2">
                 <Button Content="Projects" Command="{Binding NavigateDashboardCommand}" Style="{StaticResource NavItemStyle}" Height="36" MinHeight="36"/>
                 <Button Content="Systems library" Command="{Binding NavigateLibraryCommand}" Style="{StaticResource NavItemStyle}" Height="36" MinHeight="36"/>
+                <Button Content="Export Table to JSON…" Click="ExportTableJson_Click" Style="{StaticResource NavItemStyle}" Height="36" MinHeight="36"/>
                 <Button Content="Connections" Click="OpenIntegrations_Click" Style="{StaticResource NavItemStyle}" Height="36" MinHeight="36"/>
             </StackPanel>
         </Border>
