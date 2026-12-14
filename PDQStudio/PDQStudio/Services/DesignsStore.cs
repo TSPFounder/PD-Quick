@@ -141,6 +141,21 @@ public sealed class DesignsStore
         return rows;
     }
 
+    public void SetOnshapeModel(string projectId, string designId, CAD.Onshape.OnshapeModelReference? model)
+    {
+        if (model is not null)
+            _ = model.BrowserUri();
+
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE Designs SET OnshapeModelJson=$model WHERE Id=$id AND ProjectId=$project;";
+        command.Parameters.AddWithValue("$model", model is null ? DBNull.Value : ObjectPropertyColumns.SerializeObject(model));
+        command.Parameters.AddWithValue("$id", designId);
+        command.Parameters.AddWithValue("$project", projectId);
+        if (command.ExecuteNonQuery() != 1)
+            throw new InvalidOperationException("The selected design no longer belongs to this project.");
+    }
+
     public void LinkToSystem(string projectId,string systemId,string designId,string designType,string cadObjectId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(projectId);ArgumentException.ThrowIfNullOrWhiteSpace(systemId);

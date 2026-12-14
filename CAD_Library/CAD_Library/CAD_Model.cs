@@ -87,6 +87,7 @@ namespace CAD
         public string? Description { get; set; }
         public string? FilePath { get; set; }
         public CAD_FusionModelReference? FusionModel { get; set; }
+        public CAD.Onshape.OnshapeModelReference? OnshapeModel { get; set; }
 
         // Enumerations
         public CAD_AppEnum CAD_AppName { get; set; }

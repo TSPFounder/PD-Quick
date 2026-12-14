@@ -51,6 +51,11 @@ public sealed class IntegrationsWindow : Window
         var connectionRow=Row();connectionRow.Children.Add(provider);connectionRow.Children.Add(accounts);
         connectionRow.Children.Add(Button("Connect…",Connect));connectionRow.Children.Add(Button("Reconnect…",Reconnect));connectionRow.Children.Add(Button("Test connection",Test));
         connectionRow.Children.Add(Button("Disconnect",Disconnect));controls.Children.Add(connectionRow);
+        connectionRow.Children.Add(Button("Onshape…", () =>
+        {
+            new OnshapeWindow { Owner = this }.ShowDialog();
+            return Task.CompletedTask;
+        }));
         controls.Children.Add(Help("Todoist: personal API token. Google: Desktop OAuth client JSON. Evernote: browser OAuth. SharePoint: Microsoft 365 desktop-client registration and selected site. Credentials stay in Windows Credential Manager."));
         if(projectId!=null) BuildProjectControls();
         ReloadAccounts();

@@ -4,6 +4,34 @@ namespace PDQStudio.Views
 {
     public partial class WorldDetailView : UserControl
     {
+        private void OnshapeDesign_Click(object sender, System.Windows.RoutedEventArgs e)
+        {
+            if (DataContext is not ViewModels.WorldDetailViewModel { SelectedDesign: { } design } model)
+                return;
+
+            var kind = design.Model.ModelType switch
+            {
+                CAD.CAD_Model.CAD_ModelTypeEnum.Component or CAD.CAD_Model.CAD_ModelTypeEnum.Body => CAD.Onshape.OnshapeElementKind.PartStudio,
+                CAD.CAD_Model.CAD_ModelTypeEnum.Assembly => CAD.Onshape.OnshapeElementKind.Assembly,
+                CAD.CAD_Model.CAD_ModelTypeEnum.Drawing => CAD.Onshape.OnshapeElementKind.Drawing,
+                _ => (CAD.Onshape.OnshapeElementKind?)null
+            };
+            var owner = System.Windows.Window.GetWindow(this);
+            try
+            {
+                var store = new Services.DesignsStore();
+                new OnshapeWindow(design.Model.Name ?? "Design", kind, design.Model.OnshapeModel, reference =>
+                {
+                    store.SetOnshapeModel(model.World.WorldId.ToString(), design.Id, reference);
+                    model.RefreshDesigns();
+                }) { Owner = owner }.ShowDialog();
+            }
+            catch (System.Exception ex)
+            {
+                System.Windows.MessageBox.Show(owner, ex.Message, "Onshape");
+            }
+        }
+
         private void ExportVisualization_Click(object sender, System.Windows.RoutedEventArgs e)
         {
             if (DataContext is not ViewModels.WorldDetailViewModel model) return;
